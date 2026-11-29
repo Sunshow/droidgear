@@ -68,7 +68,6 @@ describe('model-registry capability coverage', () => {
     })
     expect(findModelByIdOrAlias('deepseek-v4-pro')?.thinkingLevelMap).toEqual({
       minimal: null,
-      low: null,
       medium: null,
       max: 'max',
     })
@@ -111,18 +110,17 @@ describe('getSupportedEfforts', () => {
     ])
   })
 
-  it('returns grok-4.5 none-high only', () => {
+  it('returns grok-4.5 efforts including xhigh without none', () => {
     expect(getSupportedEfforts('grok-4.5', 'openai')).toEqual([
-      'none',
       'low',
       'medium',
       'high',
+      'xhigh',
     ])
   })
 
-  it('returns grok-4.6 efforts including xhigh', () => {
+  it('returns grok-4.6 efforts including xhigh without none', () => {
     expect(getSupportedEfforts('grok-4.6', 'openai')).toEqual([
-      'none',
       'low',
       'medium',
       'high',
@@ -189,6 +187,7 @@ describe('getSupportedEfforts', () => {
   it('returns deepseek whitelist', () => {
     expect(getSupportedEfforts('deepseek-v4-pro', 'openai')).toEqual([
       'none',
+      'low',
       'high',
       'max',
     ])
@@ -216,41 +215,55 @@ describe('getSupportedEfforts', () => {
     ])
   })
 
-  it('returns kimi-k3 efforts with max but no medium', () => {
+  it('returns kimi-k3 efforts with max but no medium or none', () => {
     expect(getSupportedEfforts('kimi-k3', 'openai')).toEqual([
-      'none',
       'low',
       'high',
       'max',
     ])
   })
 
-  it('returns qwen3.8-max efforts with xhigh but no high', () => {
+  it('returns qwen3.8-max and qwen4-max efforts with xhigh', () => {
     expect(getSupportedEfforts('qwen3.8-max', 'openai')).toEqual([
       'none',
       'low',
       'medium',
       'xhigh',
     ])
+    expect(getSupportedEfforts('qwen4-max', 'openai')).toEqual([
+      'none',
+      'low',
+      'high',
+      'xhigh',
+    ])
   })
 
-  it('returns gemini-4-hydrogen efforts with xhigh but no max', () => {
+  it('returns gemini-4 series efforts per models.dev without none or max', () => {
+    expect(getSupportedEfforts('gemini-4-argon', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+    ])
+    expect(getSupportedEfforts('gemini-4-carbon', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+    ])
     expect(getSupportedEfforts('gemini-4-hydrogen', 'openai')).toEqual([
-      'none',
       'low',
       'medium',
       'high',
       'xhigh',
     ])
-    expect(getSupportedEfforts('gemini-4-carbon', 'openai')).toEqual([
-      'none',
+    expect(getSupportedEfforts('gemini-4-neon', 'openai')).toEqual([
       'low',
       'medium',
       'high',
+      'xhigh',
     ])
   })
 
-  it('returns the GPT-6.1 Terra, Kimi K3.1 Pro and MiniMax M3.1 Flash efforts', () => {
+  it('returns the GPT-6.1 Terra, Kimi K3.1 Pro, MiniMax M3/M3.1, GLM 5.2/5.3, Mistral 4 and Fable 5 efforts', () => {
     expect(getSupportedEfforts('gpt-6.1-terra', 'openai')).toEqual([
       'none',
       'low',
@@ -259,15 +272,60 @@ describe('getSupportedEfforts', () => {
       'xhigh',
       'max',
     ])
-    // Kimi K3.1 Pro skips medium
+    // Kimi K3.1 Pro skips medium and has no toggle
     expect(getSupportedEfforts('kimi-k3.1-pro', 'openai')).toEqual([
-      'none',
       'low',
       'high',
       'max',
     ])
-    expect(getSupportedEfforts('minimax-m3.1-flash', 'openai')).toEqual([
+    expect(getSupportedEfforts('minimax-m3', 'openai')).toEqual([
       'none',
+      'low',
+      'medium',
+      'high',
+    ])
+    expect(getSupportedEfforts('minimax-m3.1-flash', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
+    expect(getSupportedEfforts('glm-5.2', 'anthropic')).toEqual([
+      'none',
+      'high',
+      'max',
+    ])
+    expect(getSupportedEfforts('glm-5.3', 'openai')).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+    expect(getSupportedEfforts('glm-5.3-flash', 'openai')).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+    expect(getSupportedEfforts('glm-5.3-flashx', 'openai')).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+    expect(getSupportedEfforts('mistral-large-4', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+    ])
+    expect(getSupportedEfforts('mistral-small-latest', 'openai')).toEqual([
+      'none',
+      'high',
+    ])
+    expect(getSupportedEfforts('gpt-5.4-pro', 'openai')).toEqual([
+      'medium',
+      'high',
+      'xhigh',
+    ])
+    expect(getSupportedEfforts('claude-fable-5-2', 'anthropic')).toEqual([
       'low',
       'medium',
       'high',

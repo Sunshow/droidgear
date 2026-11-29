@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { ModelDialog } from './ModelDialog'
+import { DefaultModelDialog } from './DefaultModelDialog'
 
 describe('ModelDialog', () => {
   it('does not clear api url when switching provider in add mode', async () => {
@@ -291,6 +292,100 @@ describe('ModelDialog', () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         extraArgs: { thinking: { type: 'disabled' } },
+      })
+    )
+  })
+
+  it('offers up to xhigh (without none or max) for gemini-4-neon', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+
+    render(
+      <ModelDialog
+        open
+        onOpenChange={() => undefined}
+        mode="edit"
+        model={{
+          provider: 'openai',
+          model: 'gemini-4-neon',
+          baseUrl: 'https://example.com/v1',
+          apiKey: 'test-key',
+          displayName: 'Gemini 4 Neon',
+        }}
+        onSave={onSave}
+      />
+    )
+
+    const comboboxes = screen.getAllByRole('combobox')
+    const effortSelect = comboboxes[1]
+    if (!effortSelect) throw new Error('Reasoning effort combobox not found')
+    await user.click(effortSelect)
+
+    expect(screen.queryByRole('option', { name: /^none$/i })).toBeNull()
+    expect(screen.getByRole('option', { name: /^low$/i })).toBeInTheDocument()
+    expect(
+      screen.getByRole('option', { name: /^medium$/i })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /^high$/i })).toBeInTheDocument()
+    const xhighOption = screen.getByRole('option', { name: /extra high/i })
+    expect(xhighOption).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /^max$/i })).toBeNull()
+
+    await user.click(xhighOption)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: 'gemini-4-neon',
+        extraArgs: { reasoning: { effort: 'xhigh' } },
+      })
+    )
+  })
+
+  it('clamps max to xhigh and omits max in DefaultModelDialog for gemini-4-neon', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+
+    render(
+      <DefaultModelDialog
+        open
+        onOpenChange={() => undefined}
+        model={{
+          id: 'custom:Gemini-4-Neon-0',
+          provider: 'openai',
+          model: 'gemini-4-neon',
+          baseUrl: 'https://example.com/v1',
+          apiKey: 'test-key',
+          displayName: 'Gemini 4 Neon',
+        }}
+        currentSettings={{
+          model: 'custom:Gemini-4-Neon-0',
+          reasoningEffort: 'max',
+          specModeModel: 'custom:Gemini-4-Neon-0',
+          specModeReasoningEffort: 'max',
+          autonomyMode: null,
+          autonomyLevel: null,
+          interactionMode: null,
+        }}
+        onSave={onSave}
+      />
+    )
+
+    const comboboxes = screen.getAllByRole('combobox')
+    const defaultEffortSelect = comboboxes[0]
+    if (!defaultEffortSelect)
+      throw new Error('Default effort combobox not found')
+    await user.click(defaultEffortSelect)
+    expect(screen.queryByRole('option', { name: /^none$/i })).toBeNull()
+    expect(screen.queryByRole('option', { name: /^max$/i })).toBeNull()
+    await user.click(screen.getByRole('option', { name: /extra high/i }))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasoningEffort: 'xhigh',
+        specModeReasoningEffort: 'xhigh',
       })
     )
   })

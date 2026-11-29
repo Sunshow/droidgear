@@ -66,8 +66,15 @@ describe('isStrictSamplingModel', () => {
     expect(isStrictSamplingModel('gemini-4-argon')).toBe(false)
     expect(isStrictSamplingModel('gemini-4-carbon')).toBe(false)
     expect(isStrictSamplingModel('gemini-4-hydrogen')).toBe(false)
+    expect(isStrictSamplingModel('gemini-4-neon')).toBe(false)
+    expect(isStrictSamplingModel('glm-5.3')).toBe(false)
+    expect(isStrictSamplingModel('glm-5.3-flash')).toBe(false)
+    expect(isStrictSamplingModel('glm-5.3-flashx')).toBe(false)
     expect(isStrictSamplingModel('gpt-6.1-terra')).toBe(false)
+    expect(isStrictSamplingModel('minimax-m3')).toBe(false)
     expect(isStrictSamplingModel('minimax-m3.1-flash')).toBe(false)
+    expect(isStrictSamplingModel('mistral-large-4')).toBe(false)
+    expect(isStrictSamplingModel('qwen4-max')).toBe(false)
   })
 })
 
@@ -139,6 +146,9 @@ describe('supportsMaxEffort', () => {
     expect(supportsMaxEffort('kimi-k3')).toBe(true)
     expect(supportsMaxEffort('claude-fable-5-1')).toBe(true)
     expect(supportsMaxEffort('claude-fable-5-2')).toBe(true)
+    expect(supportsMaxEffort('glm-5.3')).toBe(true)
+    expect(supportsMaxEffort('glm-5.3-flash')).toBe(true)
+    expect(supportsMaxEffort('glm-5.3-flashx')).toBe(true)
     expect(supportsMaxEffort('gpt-6.1-terra')).toBe(true)
     expect(supportsMaxEffort('kimi-k3.1-pro')).toBe(true)
     expect(supportsMaxEffort('minimax-m3.1-flash')).toBe(true)
@@ -148,10 +158,15 @@ describe('supportsMaxEffort', () => {
     expect(supportsMaxEffort('gpt-5.2')).toBe(false)
     expect(supportsMaxEffort('o3-mini')).toBe(false)
     expect(supportsMaxEffort('gemini-3.8-flash')).toBe(false)
+    expect(supportsMaxEffort('gemini-4-argon')).toBe(false)
     expect(supportsMaxEffort('gemini-4-carbon')).toBe(false)
     expect(supportsMaxEffort('gemini-4-hydrogen')).toBe(false)
+    expect(supportsMaxEffort('gemini-4-neon')).toBe(false)
     expect(supportsMaxEffort('grok-4.7')).toBe(false)
+    expect(supportsMaxEffort('minimax-m3')).toBe(false)
+    expect(supportsMaxEffort('mistral-large-4')).toBe(false)
     expect(supportsMaxEffort('qwen3.8-max')).toBe(false)
+    expect(supportsMaxEffort('qwen4-max')).toBe(false)
   })
 })
 
@@ -171,6 +186,7 @@ describe('supportsXhighEffort', () => {
     expect(supportsXhighEffort('claude-sonnet-5')).toBe(true)
     expect(supportsXhighEffort('gpt-5.2')).toBe(true)
     expect(supportsXhighEffort('o3-mini')).toBe(true)
+    expect(supportsXhighEffort('grok-4.5')).toBe(true)
     expect(supportsXhighEffort('grok-4.6')).toBe(true)
     expect(supportsXhighEffort('gpt-6-astra')).toBe(true)
     expect(supportsXhighEffort('gpt-6.1-sol')).toBe(true)
@@ -184,8 +200,9 @@ describe('supportsXhighEffort', () => {
     expect(supportsXhighEffort('claude-haiku-5.5')).toBe(true)
     expect(supportsXhighEffort('claude-fable-5-1')).toBe(true)
     expect(supportsXhighEffort('claude-fable-5-2')).toBe(true)
-    // Gemini 4 Hydrogen advertises xhigh alongside low / medium / high.
+    // Gemini 4 Hydrogen and Neon advertise xhigh alongside low / medium / high.
     expect(supportsXhighEffort('gemini-4-hydrogen')).toBe(true)
+    expect(supportsXhighEffort('gemini-4-neon')).toBe(true)
     // GPT-6.1 Terra and MiniMax M3.1 Flash expose xhigh as well.
     expect(supportsXhighEffort('gpt-6.1-terra')).toBe(true)
     expect(supportsXhighEffort('minimax-m3.1-flash')).toBe(true)
@@ -193,27 +210,33 @@ describe('supportsXhighEffort', () => {
     expect(supportsXhighEffort('claude-sonnet-5-5')).toBe(true)
     expect(supportsXhighEffort('claude-haiku-5-5')).toBe(true)
     expect(supportsXhighEffort('qwen3.8-max')).toBe(true)
+    expect(supportsXhighEffort('qwen4-max')).toBe(true)
   })
 
   it('respects registry whitelist for xhigh', () => {
-    // deepseek-v4-pro has whitelist: ["none", "high", "max"] — no xhigh
+    // deepseek-v4-pro has whitelist: ["none", "low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('deepseek-v4-pro')).toBe(false)
     // deepseek-v4-flash-vision-exp whitelist: ["none", "low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('deepseek-v4-flash-vision-exp')).toBe(false)
     // deepseek-v4.1-flash whitelist: ["none", "low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('deepseek-v4.1-flash')).toBe(false)
     expect(supportsXhighEffort('deepseek-flash')).toBe(false)
-    // kimi-k3 whitelist: ["none", "low", "high", "max"] — no xhigh
+    // kimi-k3 whitelist: ["low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('kimi-k3')).toBe(false)
+    // glm-5.3 family whitelist: ["low", "high", "max"] — no xhigh
+    expect(supportsXhighEffort('glm-5.3')).toBe(false)
+    expect(supportsXhighEffort('glm-5.3-flash')).toBe(false)
+    expect(supportsXhighEffort('glm-5.3-flashx')).toBe(false)
   })
 
   it('rejects xhigh on non-reasoning registry models', () => {
     expect(supportsXhighEffort('gemini-2.5-pro')).toBe(false)
-    expect(supportsXhighEffort('grok-4.5')).toBe(false)
     expect(supportsXhighEffort('gemini-3.8-flash')).toBe(false)
     expect(supportsXhighEffort('gemini-4-argon')).toBe(false)
     expect(supportsXhighEffort('gemini-4-carbon')).toBe(false)
-    // kimi-k3.1-pro whitelist: ["none", "low", "high", "max"] — no xhigh
+    expect(supportsXhighEffort('minimax-m3')).toBe(false)
+    expect(supportsXhighEffort('mistral-large-4')).toBe(false)
+    // kimi-k3.1-pro whitelist: ["low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('kimi-k3.1-pro')).toBe(false)
   })
 
@@ -291,9 +314,16 @@ describe('getDefaultMaxOutputTokens', () => {
     expect(getDefaultMaxOutputTokens('gemini-4-argon')).toBe(65536)
     expect(getDefaultMaxOutputTokens('gemini-4-carbon')).toBe(65536)
     expect(getDefaultMaxOutputTokens('gemini-4-hydrogen')).toBe(65536)
+    expect(getDefaultMaxOutputTokens('gemini-4-neon')).toBe(65536)
+    expect(getDefaultMaxOutputTokens('glm-5.3')).toBe(131072)
+    expect(getDefaultMaxOutputTokens('glm-5.3-flash')).toBe(131072)
+    expect(getDefaultMaxOutputTokens('glm-5.3-flashx')).toBe(131072)
     expect(getDefaultMaxOutputTokens('gpt-6.1-terra')).toBe(128000)
     expect(getDefaultMaxOutputTokens('kimi-k3.1-pro')).toBe(1048576)
+    expect(getDefaultMaxOutputTokens('minimax-m3')).toBe(524288)
     expect(getDefaultMaxOutputTokens('minimax-m3.1-flash')).toBe(524288)
+    expect(getDefaultMaxOutputTokens('mistral-large-4')).toBe(262144)
+    expect(getDefaultMaxOutputTokens('qwen4-max')).toBe(262144)
   })
 
   it('falls back to generic rules for unregistered IDs', () => {

@@ -47,6 +47,7 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh",
       "max": "max"
@@ -55,7 +56,7 @@
     "maxOutputTokens": 128000,
     "strictSampling": true,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
       "profiles": {
         "anthropic": "anthropic-adaptive",
         "openai": "openai-reasoning",
@@ -71,6 +72,7 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh",
       "max": "max"
@@ -79,7 +81,7 @@
     "maxOutputTokens": 128000,
     "strictSampling": true,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
       "profiles": {
         "anthropic": "anthropic-adaptive",
         "openai": "openai-reasoning",
@@ -95,6 +97,7 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh",
       "max": "max"
@@ -103,7 +106,7 @@
     "maxOutputTokens": 128000,
     "strictSampling": true,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
       "profiles": {
         "anthropic": "anthropic-adaptive",
         "openai": "openai-reasoning",
@@ -762,14 +765,13 @@
     "input": ["text"],
     "thinkingLevelMap": {
       "minimal": null,
-      "low": null,
       "medium": null,
       "max": "max"
     },
     "contextWindow": 1000000,
     "maxOutputTokens": 393216,
     "reasoningConfig": {
-      "efforts": ["none", "high", "max"],
+      "efforts": ["none", "low", "high", "max"],
       "encoding": {
         "openai": {
           "none": {
@@ -777,6 +779,14 @@
               "thinking": {
                 "type": "disabled"
               }
+            }
+          },
+          "low": {
+            "extraArgsFragment": {
+              "thinking": {
+                "type": "enabled"
+              },
+              "reasoning_effort": "low"
             }
           },
           "high": {
@@ -801,6 +811,16 @@
             "extraArgsFragment": {
               "thinking": {
                 "type": "disabled"
+              }
+            }
+          },
+          "low": {
+            "extraArgsFragment": {
+              "thinking": {
+                "type": "enabled"
+              },
+              "output_config": {
+                "effort": "low"
               }
             }
           },
@@ -1177,12 +1197,13 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null
     },
     "contextWindow": 1048576,
     "maxOutputTokens": 65536,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["low", "medium", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -1198,12 +1219,13 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null
     },
     "contextWindow": 1048576,
     "maxOutputTokens": 65536,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["low", "medium", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -1219,12 +1241,13 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null
     },
     "contextWindow": 1048576,
     "maxOutputTokens": 65536,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["low", "medium", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -1240,12 +1263,13 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null
     },
     "contextWindow": 1048576,
     "maxOutputTokens": 65536,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["low", "medium", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -1261,13 +1285,37 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh"
     },
     "contextWindow": 1048576,
     "maxOutputTokens": 65536,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh"],
+      "efforts": ["low", "medium", "high", "xhigh"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "gemini-4-neon",
+    "name": "Gemini 4 Neon",
+    "aliases": [],
+    "platform": "gemini",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "xhigh": "xhigh"
+    },
+    "contextWindow": 1048576,
+    "maxOutputTokens": 65536,
+    "reasoningConfig": {
+      "efforts": ["low", "medium", "high", "xhigh"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -1472,7 +1520,6 @@
     "reasoning": true,
     "input": ["text"],
     "thinkingLevelMap": {
-      "off": null,
       "minimal": null,
       "low": null,
       "medium": null,
@@ -1481,7 +1528,7 @@
     "contextWindow": 1000000,
     "maxOutputTokens": 131072,
     "reasoningConfig": {
-      "efforts": ["high", "max"],
+      "efforts": ["none", "high", "max"],
       "encoding": {
         "anthropic": {
           "high": {
@@ -1507,6 +1554,78 @@
         }
       },
       "profiles": {
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "glm-5.3",
+    "name": "GLM 5.3",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "medium": null,
+      "max": "max"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 131072,
+    "reasoningConfig": {
+      "efforts": ["low", "high", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "glm-5.3-flash",
+    "name": "GLM 5.3 Flash",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "medium": null,
+      "max": "max"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 131072,
+    "reasoningConfig": {
+      "efforts": ["low", "high", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "glm-5.3-flashx",
+    "name": "GLM 5.3 FlashX",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "medium": null,
+      "max": "max"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 131072,
+    "reasoningConfig": {
+      "efforts": ["low", "high", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
         "generic-chat-completion-api": "openai-reasoning"
       }
@@ -1928,13 +2047,15 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
+      "low": null,
       "xhigh": "xhigh"
     },
     "contextWindow": 1050000,
     "maxOutputTokens": 128000,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh"],
+      "efforts": ["medium", "high", "xhigh"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2297,12 +2418,14 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
-      "minimal": null
+      "off": null,
+      "minimal": null,
+      "xhigh": "xhigh"
     },
     "contextWindow": 500000,
     "maxOutputTokens": 500000,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["low", "medium", "high", "xhigh"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2318,13 +2441,14 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh"
     },
     "contextWindow": 500000,
     "maxOutputTokens": 500000,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh"],
+      "efforts": ["low", "medium", "high", "xhigh"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2463,6 +2587,7 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "medium": null,
       "max": "max"
@@ -2471,7 +2596,7 @@
     "maxOutputTokens": 1048576,
     "strictSampling": true,
     "reasoningConfig": {
-      "efforts": ["none", "low", "high", "max"],
+      "efforts": ["low", "high", "max"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2487,6 +2612,7 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "medium": null,
       "max": "max"
@@ -2495,7 +2621,7 @@
     "maxOutputTokens": 1048576,
     "strictSampling": true,
     "reasoningConfig": {
-      "efforts": ["none", "low", "high", "max"],
+      "efforts": ["low", "high", "max"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2735,6 +2861,27 @@
     }
   },
   {
+    "id": "minimax-m3",
+    "name": "MiniMax M3",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "minimal": null
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 524288,
+    "reasoningConfig": {
+      "efforts": ["none", "low", "medium", "high"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
     "id": "minimax-m3.1-flash",
     "name": "MiniMax M3.1 Flash",
     "aliases": [],
@@ -2742,6 +2889,7 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh",
       "max": "max"
@@ -2749,7 +2897,29 @@
     "contextWindow": 1000000,
     "maxOutputTokens": 524288,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "mistral-large-4",
+    "name": "Mistral Large 4",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null
+    },
+    "contextWindow": 1048576,
+    "maxOutputTokens": 262144,
+    "reasoningConfig": {
+      "efforts": ["low", "medium", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2762,12 +2932,16 @@
     "name": "Mistral Large",
     "aliases": [],
     "platform": "openai-completions",
-    "reasoning": false,
+    "reasoning": true,
     "input": ["text", "image"],
-    "contextWindow": 262144,
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null
+    },
+    "contextWindow": 1048576,
     "maxOutputTokens": 262144,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["low", "medium", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -2783,12 +2957,14 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
-      "minimal": null
+      "minimal": null,
+      "low": null,
+      "medium": null
     },
     "contextWindow": 262144,
     "maxOutputTokens": 256000,
     "reasoningConfig": {
-      "efforts": ["none", "low", "medium", "high"],
+      "efforts": ["none", "high"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
@@ -3021,6 +3197,29 @@
     "maxOutputTokens": 131072,
     "reasoningConfig": {
       "efforts": ["none", "low", "medium", "xhigh"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "qwen4-max",
+    "name": "Qwen4 Max",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "minimal": null,
+      "medium": null,
+      "xhigh": "xhigh"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 262144,
+    "reasoningConfig": {
+      "efforts": ["none", "low", "high", "xhigh"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
