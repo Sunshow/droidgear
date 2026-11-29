@@ -381,6 +381,7 @@
   "droid.sessions.cacheWrite": "Cache Write",
   "droid.sessions.outputTokens": "Output",
   "droid.sessions.thinkingTokens": "Thinking",
+  "droid.sessions.cost": "Cost",
   "droid.sessions.inclSubagents": "Incl. Subagents",
   "droid.sessions.cacheHitFormula": "Cache Read / Total Input ({{read}} / {{total}})",
   "droid.sessions.totalInputTooltip": "Uncached {{uncached}} + Cache Read {{read}} + Cache Write {{write}} = {{total}}",

@@ -2514,3 +2514,102 @@ fn format_session_detail_includes_token_and_cache_breakdown() {
         "{formatted}"
     );
 }
+
+#[test]
+fn format_codex_dsh_and_pi_session_details_include_token_and_cache_breakdown() {
+    let codex_detail = droidgear_core::codex_sessions::CodexSessionDetail {
+        id: "codex-1".to_string(),
+        title: "Codex cache".to_string(),
+        cwd: "/work/repo".to_string(),
+        model: "gpt-5.4".to_string(),
+        model_provider: "openai".to_string(),
+        modified_at: 0.0,
+        token_usage: droidgear_core::codex_sessions::CodexTokenUsage {
+            input_tokens: 100_000.0,
+            output_tokens: 2_000.0,
+            cache_creation_tokens: 0.0,
+            cache_read_tokens: 80_000.0,
+            reasoning_tokens: 500.0,
+            total_tokens: 102_000.0,
+        },
+        messages: Vec::new(),
+    };
+    let codex_formatted = super::actions::format_codex_session_detail(&codex_detail);
+    assert!(
+        codex_formatted
+            .contains("Tokens: 102.0K total (Input: 100.0K, Output: 2.0K, Thinking: 500)"),
+        "{codex_formatted}"
+    );
+    assert!(
+        codex_formatted.contains(
+            "Cache: 80.0% hit (Read: 80.0K [80.0%], Write: 0 [0.0%], Uncached: 20.0K [20.0%])"
+        ),
+        "{codex_formatted}"
+    );
+
+    let dsh_detail = droidgear_core::dsh_sessions::DshSessionDetail {
+        summary: droidgear_core::dsh_sessions::DshSessionSummary {
+            id: "dsh-1".to_string(),
+            title: "Dsh cache".to_string(),
+            project: "/work/repo".to_string(),
+            model: "deepseek-flash".to_string(),
+            model_provider: "deepseek-official".to_string(),
+            modified_at: 0.0,
+            token_usage: droidgear_core::dsh_sessions::DshTokenUsage {
+                input_tokens: 20_000.0,
+                output_tokens: 5_000.0,
+                cache_read_tokens: 180_000.0,
+                cache_creation_tokens: 0.0,
+                total_tokens: 205_000.0,
+            },
+            path: "/tmp/session.v4.jsonl.zstd".to_string(),
+        },
+        messages: Vec::new(),
+    };
+    let dsh_formatted = super::actions::format_dsh_session_detail(&dsh_detail);
+    assert!(
+        dsh_formatted.contains("Tokens: 205.0K total (Input: 200.0K, Output: 5.0K)"),
+        "{dsh_formatted}"
+    );
+    assert!(
+        dsh_formatted.contains(
+            "Cache: 90.0% hit (Read: 180.0K [90.0%], Write: 0 [0.0%], Uncached: 20.0K [10.0%])"
+        ),
+        "{dsh_formatted}"
+    );
+
+    let pi_detail = droidgear_core::pi_sessions::PiSessionDetail {
+        summary: droidgear_core::pi_sessions::PiSessionSummary {
+            id: "pi-1".to_string(),
+            title: "Pi cache".to_string(),
+            project: "/work/repo".to_string(),
+            model: "gpt-5".to_string(),
+            model_provider: "openai".to_string(),
+            modified_at: 0.0,
+            message_count: 2,
+            token_usage: droidgear_core::pi_sessions::PiTokenUsage {
+                input_tokens: 1_000.0,
+                output_tokens: 500.0,
+                cache_read_tokens: 3_000.0,
+                cache_creation_tokens: 1_000.0,
+                reasoning_tokens: 200.0,
+                total_tokens: 5_500.0,
+                cost: 0.04,
+            },
+            path: "/tmp/session.jsonl".to_string(),
+        },
+        messages: Vec::new(),
+    };
+    let pi_formatted = super::actions::format_pi_session_detail(&pi_detail);
+    assert!(
+        pi_formatted.contains("Tokens: 5.5K total (Input: 5.0K, Output: 500, Thinking: 200)"),
+        "{pi_formatted}"
+    );
+    assert!(
+        pi_formatted.contains(
+            "Cache: 60.0% hit (Read: 3.0K [60.0%], Write: 1.0K [20.0%], Uncached: 1.0K [20.0%])"
+        ),
+        "{pi_formatted}"
+    );
+    assert!(pi_formatted.contains("Cost: $0.04"), "{pi_formatted}");
+}

@@ -5,29 +5,101 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import type { TokenUsage } from '@/lib/bindings'
 import {
   computeTokenStats,
   formatCacheRate,
   formatCompactTokens,
   formatExactTokens,
+  formatSessionCost,
   getCacheRateBadgeClass,
+  type SessionTokenUsageInput,
 } from '@/lib/session-tokens'
 import { cn } from '@/lib/utils'
 
+interface SessionTokenBadgesProps {
+  tokenUsage: SessionTokenUsageInput | null | undefined
+  inputIncludesCache?: boolean
+  className?: string
+}
+
+export function SessionTokenBadges({
+  tokenUsage,
+  inputIncludesCache = false,
+  className,
+}: SessionTokenBadgesProps) {
+  const { t } = useTranslation()
+  const stats = computeTokenStats(tokenUsage, { inputIncludesCache })
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground',
+            className
+          )}
+        >
+          <Badge
+            variant="outline"
+            className="text-xs px-1.5 py-0 font-mono tabular-nums"
+          >
+            {formatCompactTokens(stats.totalTokens)}{' '}
+            {t('droid.sessions.tokensUnit')}
+          </Badge>
+          {stats.cacheHitRate !== null && (
+            <Badge
+              variant="outline"
+              className={cn(
+                'text-xs px-1.5 py-0 font-mono tabular-nums',
+                getCacheRateBadgeClass(stats.cacheHitRate)
+              )}
+            >
+              {t('droid.sessions.cacheHitShort', {
+                rate: formatCacheRate(stats.cacheHitRate),
+              })}
+            </Badge>
+          )}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="right" className="text-xs space-y-0.5">
+        <div className="font-mono tabular-nums">
+          {t('droid.sessions.totalInput')}:{' '}
+          {formatCompactTokens(stats.totalInputTokens)} (
+          {t('droid.sessions.cacheRead')}{' '}
+          {formatCompactTokens(stats.cacheReadTokens)},{' '}
+          {t('droid.sessions.cacheWrite')}{' '}
+          {formatCompactTokens(stats.cacheCreationTokens)},{' '}
+          {t('droid.sessions.uncachedInput')}{' '}
+          {formatCompactTokens(stats.inputTokens)})
+        </div>
+        <div className="font-mono tabular-nums">
+          {t('droid.sessions.outputTokens')}:{' '}
+          {formatCompactTokens(stats.outputTokens)}
+          {stats.thinkingTokens > 0 &&
+            ` · ${t('droid.sessions.thinkingTokens')}: ${formatCompactTokens(stats.thinkingTokens)}`}
+          {stats.cost > 0 &&
+            ` · ${t('droid.sessions.cost')}: ${formatSessionCost(stats.cost)}`}
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 interface SessionTokenStatsProps {
-  tokenUsage: TokenUsage
-  inclusiveTokenUsage?: TokenUsage | null
+  tokenUsage: SessionTokenUsageInput
+  inclusiveTokenUsage?: SessionTokenUsageInput | null
+  inputIncludesCache?: boolean
 }
 
 export function SessionTokenStats({
   tokenUsage,
   inclusiveTokenUsage,
+  inputIncludesCache = false,
 }: SessionTokenStatsProps) {
   const { t } = useTranslation()
-  const stats = computeTokenStats(tokenUsage)
+  const stats = computeTokenStats(tokenUsage, { inputIncludesCache })
   const inclusiveStats = inclusiveTokenUsage
-    ? computeTokenStats(inclusiveTokenUsage)
+    ? computeTokenStats(inclusiveTokenUsage, { inputIncludesCache })
     : null
 
   const cacheHitLabel = formatCacheRate(stats.cacheHitRate)
@@ -112,6 +184,17 @@ export function SessionTokenStats({
                 {t('droid.sessions.tokensUnit')}
               </TooltipContent>
             </Tooltip>
+          )}
+
+          {stats.cost > 0 && (
+            <span className="inline-flex items-baseline gap-1.5 cursor-default">
+              <span className="text-muted-foreground">
+                {t('droid.sessions.cost')}
+              </span>
+              <span className="font-mono tabular-nums text-foreground">
+                {formatSessionCost(stats.cost)}
+              </span>
+            </span>
           )}
         </div>
 

@@ -1,11 +1,30 @@
-import type { TokenUsage } from '@/lib/bindings'
+export interface SessionTokenUsageInput {
+  inputTokens?: number | null
+  outputTokens?: number | null
+  cacheCreationTokens?: number | null
+  cacheReadTokens?: number | null
+  thinkingTokens?: number | null
+  reasoningTokens?: number | null
+  cost?: number | null
+}
+
+export interface ComputeTokenStatsOptions {
+  /**
+   * True when `inputTokens` already includes `cacheReadTokens` and
+   * `cacheCreationTokens` (e.g. OpenAI / Codex Responses API).
+   * Defaults to false (Droid, Dsh, Pi, OMP).
+   */
+  inputIncludesCache?: boolean
+}
 
 export interface ComputedTokenStats {
+  /** Uncached input tokens */
   inputTokens: number
   outputTokens: number
   cacheCreationTokens: number
   cacheReadTokens: number
   thinkingTokens: number
+  cost: number
   totalInputTokens: number
   totalTokens: number
   cacheHitRate: number | null
@@ -22,24 +41,41 @@ function sanitizeTokenCount(value: number | null | undefined): number {
 }
 
 /**
- * Computes derived token totals and prompt cache ratios from Factory Droid's
- * `TokenUsage` payload.
+ * Computes normalized token totals and prompt cache ratios across all session
+ * formats (Droid, Codex, Dsh, Pi, OMP).
  *
- * In Droid session settings, `inputTokens` represents only uncached input
- * tokens, while `cacheCreationTokens` and `cacheReadTokens` are stored
- * separately. Total input is therefore their sum, and `cacheHitRate` is
- * `cacheReadTokens / totalInputTokens * 100`.
+ * - By default (`inputIncludesCache = false`), `inputTokens` is treated as
+ *   uncached input (Droid, Dsh, Pi, OMP), so `totalInputTokens = input +
+ *   cacheCreation + cacheRead`.
+ * - When `inputIncludesCache = true` (Codex / OpenAI Responses API),
+ *   `inputTokens` already includes cached tokens, so uncached input is derived
+ *   as `max(0, totalInputTokens - cacheRead - cacheCreation)`.
  */
 export function computeTokenStats(
-  usage: TokenUsage | null | undefined
+  usage: SessionTokenUsageInput | null | undefined,
+  options?: ComputeTokenStatsOptions
 ): ComputedTokenStats {
-  const inputTokens = sanitizeTokenCount(usage?.inputTokens)
+  const rawInput = sanitizeTokenCount(usage?.inputTokens)
   const outputTokens = sanitizeTokenCount(usage?.outputTokens)
   const cacheCreationTokens = sanitizeTokenCount(usage?.cacheCreationTokens)
   const cacheReadTokens = sanitizeTokenCount(usage?.cacheReadTokens)
-  const thinkingTokens = sanitizeTokenCount(usage?.thinkingTokens)
+  const thinkingTokens =
+    sanitizeTokenCount(usage?.thinkingTokens) ||
+    sanitizeTokenCount(usage?.reasoningTokens)
+  const cost = sanitizeTokenCount(usage?.cost)
 
-  const totalInputTokens = inputTokens + cacheCreationTokens + cacheReadTokens
+  const cachedTotal = cacheCreationTokens + cacheReadTokens
+  let inputTokens: number
+  let totalInputTokens: number
+
+  if (options?.inputIncludesCache) {
+    totalInputTokens = Math.max(rawInput, cachedTotal)
+    inputTokens = Math.max(0, totalInputTokens - cachedTotal)
+  } else {
+    inputTokens = rawInput
+    totalInputTokens = inputTokens + cachedTotal
+  }
+
   const totalTokens = totalInputTokens + outputTokens
 
   const cacheHitRate =
@@ -55,6 +91,7 @@ export function computeTokenStats(
     cacheCreationTokens,
     cacheReadTokens,
     thinkingTokens,
+    cost,
     totalInputTokens,
     totalTokens,
     cacheHitRate,
@@ -84,6 +121,14 @@ export function formatCacheRate(rate: number | null): string {
     return '—'
   }
   return `${rate.toFixed(1)}%`
+}
+
+export function formatSessionCost(cost: number): string {
+  const value = sanitizeTokenCount(cost)
+  if (value >= 0.01) {
+    return `$${value.toFixed(2)}`
+  }
+  return `$${value.toFixed(4)}`
 }
 
 export function getCacheRateBadgeClass(rate: number | null): string {

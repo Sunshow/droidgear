@@ -32,7 +32,7 @@ vi.mock('streamdown', () => ({
   ),
 }))
 
-import { render, screen, waitFor } from '@/test/test-utils'
+import { render, screen, waitFor, within } from '@/test/test-utils'
 import { DshSessionsPage } from './DshSessionsPage'
 
 Object.defineProperty(Element.prototype, 'scrollTo', {
@@ -202,5 +202,44 @@ describe('DshSessionsPage', () => {
       expect(commandMocks.deleteDshSession).toHaveBeenCalledWith(session.path)
     })
     expect(commandMocks.listDshSessions).toHaveBeenCalledTimes(2)
+  })
+
+  it('displays total tokens including cache read and cache hit rate in list and detail', async () => {
+    const cachedSession = {
+      ...session,
+      tokenUsage: {
+        inputTokens: 174_838,
+        outputTokens: 59_112,
+        cacheReadTokens: 8_755_072,
+        cacheCreationTokens: 0,
+        totalTokens: 8_989_022,
+      },
+    }
+    commandMocks.listDshSessions.mockResolvedValue({
+      status: 'ok',
+      data: [cachedSession],
+    })
+    commandMocks.getDshSessionDetail.mockResolvedValue({
+      status: 'ok',
+      data: { ...detail, summary: cachedSession },
+    })
+
+    const user = userEvent.setup()
+    render(<DshSessionsPage />)
+
+    expect(await screen.findByText('9.0M tokens')).toBeInTheDocument()
+    expect(screen.getByText('Cache 98.0%')).toBeInTheDocument()
+
+    await user.click(screen.getByText('Inspect the parser'))
+
+    const statsCard = await screen.findByTestId('session-token-stats')
+    expect(
+      within(statsCard).getByTestId('session-cache-hit-badge')
+    ).toHaveTextContent('Cache Hit 98.0%')
+    expect(within(statsCard).getByText('9.0M')).toBeInTheDocument()
+    expect(within(statsCard).getByText('8.9M')).toBeInTheDocument()
+    expect(within(statsCard).getByText('8.8M')).toBeInTheDocument()
+    expect(within(statsCard).getByText('174.8K')).toBeInTheDocument()
+    expect(within(statsCard).getByText('59.1K')).toBeInTheDocument()
   })
 })

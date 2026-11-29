@@ -43,6 +43,35 @@ pub struct CodexTokenUsage {
     pub total_tokens: f64,
 }
 
+fn sanitize_token_count(value: f64) -> f64 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
+
+impl CodexTokenUsage {
+    /// Normalizes Codex token usage into the canonical [`crate::sessions::TokenUsage`]
+    /// representation where `input_tokens` stores only uncached input tokens.
+    ///
+    /// In Codex / OpenAI Responses API events, `input_tokens` already includes
+    /// `cached_input_tokens` and `cache_write_input_tokens`.
+    pub fn to_token_usage(&self) -> crate::sessions::TokenUsage {
+        let cache_read = sanitize_token_count(self.cache_read_tokens);
+        let cache_creation = sanitize_token_count(self.cache_creation_tokens);
+        let total_input = sanitize_token_count(self.input_tokens).max(cache_read + cache_creation);
+        let uncached_input = (total_input - cache_read - cache_creation).max(0.0);
+        crate::sessions::TokenUsage {
+            input_tokens: uncached_input,
+            output_tokens: sanitize_token_count(self.output_tokens),
+            cache_creation_tokens: cache_creation,
+            cache_read_tokens: cache_read,
+            thinking_tokens: sanitize_token_count(self.reasoning_tokens),
+        }
+    }
+}
+
 /// A Codex model provider aggregated from all configured profiles.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -1377,5 +1406,23 @@ mod tests {
 
         let sessions = list_codex_sessions_for_home(&fixture.home).unwrap();
         assert_eq!(sessions[0].model_provider, "deepseek");
+    }
+
+    #[test]
+    fn codex_token_usage_normalizes_inclusive_input_tokens() {
+        let usage = super::CodexTokenUsage {
+            input_tokens: 442_797.0,
+            output_tokens: 4_322.0,
+            cache_creation_tokens: 0.0,
+            cache_read_tokens: 372_224.0,
+            reasoning_tokens: 554.0,
+            total_tokens: 447_119.0,
+        };
+        let normalized = usage.to_token_usage();
+        assert_eq!(normalized.input_tokens, 70_573.0);
+        assert_eq!(normalized.total_input_tokens(), 442_797.0);
+        assert_eq!(normalized.total_tokens(), 447_119.0);
+        assert_eq!(normalized.thinking_tokens, 554.0);
+        assert!((normalized.cache_hit_rate().unwrap() - 84.062).abs() < 0.01);
     }
 }

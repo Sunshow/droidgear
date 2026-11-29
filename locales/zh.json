@@ -381,6 +381,7 @@
   "droid.sessions.cacheWrite": "缓存写入",
   "droid.sessions.outputTokens": "输出",
   "droid.sessions.thinkingTokens": "思考",
+  "droid.sessions.cost": "费用",
   "droid.sessions.inclSubagents": "含子会话",
   "droid.sessions.cacheHitFormula": "缓存读取 / 总输入（{{read}} / {{total}}）",
   "droid.sessions.totalInputTooltip": "未缓存 {{uncached}} + 缓存读取 {{read}} + 缓存写入 {{write}} = {{total}}",

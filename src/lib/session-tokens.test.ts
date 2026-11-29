@@ -4,6 +4,7 @@ import {
   formatCacheRate,
   formatCompactTokens,
   formatExactTokens,
+  formatSessionCost,
   getCacheRateBadgeClass,
 } from './session-tokens'
 
@@ -58,12 +59,35 @@ describe('session-tokens', () => {
     expect(stats.hasUsage).toBe(true)
   })
 
-  it('formats compact, exact, and percentage values cleanly', () => {
+  it('normalizes Codex/OpenAI usage where inputTokens already includes cached tokens', () => {
+    const stats = computeTokenStats(
+      {
+        inputTokens: 442_797,
+        outputTokens: 4_322,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 372_224,
+        reasoningTokens: 554,
+      },
+      { inputIncludesCache: true }
+    )
+
+    expect(stats.totalInputTokens).toBe(442_797)
+    expect(stats.inputTokens).toBe(70_573)
+    expect(stats.totalTokens).toBe(447_119)
+    expect(stats.cacheHitRate).toBeCloseTo(84.062, 2)
+    expect(stats.uncachedInputRate).toBeCloseTo(15.938, 2)
+    expect(stats.thinkingTokens).toBe(554)
+    expect(stats.hasUsage).toBe(true)
+  })
+
+  it('formats compact, exact, cost, and percentage values cleanly', () => {
     expect(formatCompactTokens(0)).toBe('0')
     expect(formatCompactTokens(950)).toBe('950')
     expect(formatCompactTokens(12500)).toBe('12.5K')
     expect(formatCompactTokens(14_645_967)).toBe('14.6M')
     expect(formatExactTokens(14_645_967)).toBe((14_645_967).toLocaleString())
+    expect(formatSessionCost(0.04)).toBe('$0.04')
+    expect(formatSessionCost(0.0025)).toBe('$0.0025')
     expect(formatCacheRate(null)).toBe('—')
     expect(formatCacheRate(81.24)).toBe('81.2%')
   })

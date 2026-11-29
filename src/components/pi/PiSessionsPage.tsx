@@ -39,6 +39,11 @@ import {
 } from '@/lib/bindings'
 import { useTheme } from '@/hooks/use-theme'
 import { showContextMenu } from '@/lib/context-menu'
+import { computeTokenStats } from '@/lib/session-tokens'
+import {
+  SessionTokenBadges,
+  SessionTokenStats,
+} from '@/components/sessions/SessionTokenStats'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -235,18 +240,10 @@ export function PiSessionsPage() {
       minute: '2-digit',
     })
 
-  const formatTokens = (tokens: number) => {
-    if (tokens >= 1000000) return `${(tokens / 1000000).toFixed(1)}M`
-    if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`
-    return tokens.toString()
-  }
-
   const filteredSessions = hideEmptySessions
     ? sessions.filter(session => {
-        const totalTokens =
-          (session.tokenUsage?.inputTokens ?? 0) +
-          (session.tokenUsage?.outputTokens ?? 0)
-        return !(totalTokens === 0 && session.title === 'New Session')
+        const stats = computeTokenStats(session.tokenUsage)
+        return !(!stats.hasUsage && session.title === 'New Session')
       })
     : sessions
 
@@ -279,21 +276,15 @@ export function PiSessionsPage() {
     >
       <div className="font-medium text-sm truncate">{session.title}</div>
       <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-        <Clock className="h-3 w-3" />
-        {formatDate(session.modifiedAt)}
+        <Clock className="h-3 w-3 shrink-0" />
+        <span className="truncate">{formatDate(session.modifiedAt)}</span>
       </div>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-        {projectLabel(session.project) && (
-          <span className="truncate">{projectLabel(session.project)}</span>
-        )}
-        <Badge variant="outline" className="text-xs px-1 py-0">
-          {formatTokens(
-            (session.tokenUsage?.inputTokens ?? 0) +
-              (session.tokenUsage?.outputTokens ?? 0)
-          )}{' '}
-          tokens
-        </Badge>
-      </div>
+      {projectLabel(session.project) && (
+        <div className="text-xs text-muted-foreground mt-1 truncate">
+          {projectLabel(session.project)}
+        </div>
+      )}
+      <SessionTokenBadges tokenUsage={session.tokenUsage} className="mt-1.5" />
     </button>
   )
 
@@ -477,48 +468,44 @@ export function PiSessionsPage() {
               </div>
             ) : summary ? (
               <>
-                <div className="p-4 border-b flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-medium truncate">{summary.title}</h2>
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
-                      <span>{formatDate(summary.modifiedAt)}</span>
-                      <span>
-                        {summary.modelProvider
-                          ? `${summary.modelProvider}/`
-                          : ''}
-                        {summary.model}
-                      </span>
-                      <span>
-                        {formatTokens(
-                          summary.tokenUsage.inputTokens +
-                            summary.tokenUsage.outputTokens
-                        )}{' '}
-                        tokens
-                      </span>
-                    </div>
-                    {summary.project && (
-                      <div className="text-xs text-muted-foreground mt-1 truncate">
-                        {summary.project}
+                <div className="p-4 border-b">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-medium truncate">{summary.title}</h2>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
+                        <span>{formatDate(summary.modifiedAt)}</span>
+                        <span>
+                          {summary.modelProvider
+                            ? `${summary.modelProvider}/`
+                            : ''}
+                          {summary.model}
+                        </span>
                       </div>
-                    )}
+                      {summary.project && (
+                        <div className="text-xs text-muted-foreground mt-1 truncate">
+                          {summary.project}
+                        </div>
+                      )}
+                    </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant={followMode ? 'default' : 'outline'}
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          onClick={handleFollowToggle}
+                        >
+                          <ArrowDownToLine className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {followMode
+                          ? t('pi.sessions.followModeOn')
+                          : t('pi.sessions.followModeOff')}
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant={followMode ? 'default' : 'outline'}
-                        size="icon"
-                        className="h-8 w-8 shrink-0"
-                        onClick={handleFollowToggle}
-                      >
-                        <ArrowDownToLine className="h-4 w-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {followMode
-                        ? t('pi.sessions.followModeOn')
-                        : t('pi.sessions.followModeOff')}
-                    </TooltipContent>
-                  </Tooltip>
+                  <SessionTokenStats tokenUsage={summary.tokenUsage} />
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">

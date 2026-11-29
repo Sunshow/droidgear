@@ -327,21 +327,29 @@ fn format_session_cache_summary(usage: &droidgear_core::sessions::TokenUsage) ->
     }
 }
 
-pub(super) fn format_session_detail(detail: &droidgear_core::sessions::SessionDetail) -> String {
-    let mut out = String::new();
-    out.push_str(&format!("Title: {}\n", detail.title));
-    out.push_str(&format!("Project: {}\n", detail.project));
-    out.push_str(&format!("Model: {}\n", detail.model));
-    out.push_str(&format!("CWD: {}\n", detail.cwd));
+fn format_session_cost(cost: f64) -> String {
+    if cost >= 0.01 {
+        format!("${cost:.2}")
+    } else {
+        format!("${cost:.4}")
+    }
+}
+
+fn append_token_detail_lines(
+    out: &mut String,
+    usage: &droidgear_core::sessions::TokenUsage,
+    inclusive: Option<&droidgear_core::sessions::TokenUsage>,
+    cost: Option<f64>,
+) {
     out.push_str(&format!(
         "Tokens: {}\n",
-        format_session_token_summary(&detail.token_usage)
+        format_session_token_summary(usage)
     ));
-    out.push_str(&format!(
-        "Cache: {}\n",
-        format_session_cache_summary(&detail.token_usage)
-    ));
-    if let Some(inclusive) = detail.inclusive_token_usage.as_ref() {
+    out.push_str(&format!("Cache: {}\n", format_session_cache_summary(usage)));
+    if let Some(cost_val) = cost.filter(|c| c.is_finite() && *c > 0.0) {
+        out.push_str(&format!("Cost: {}\n", format_session_cost(cost_val)));
+    }
+    if let Some(inclusive) = inclusive {
         let cache_hit = inclusive
             .cache_hit_rate()
             .map(|r| format!("{r:.1}%"))
@@ -351,6 +359,20 @@ pub(super) fn format_session_detail(detail: &droidgear_core::sessions::SessionDe
             format_session_token_summary(inclusive)
         ));
     }
+}
+
+pub(super) fn format_session_detail(detail: &droidgear_core::sessions::SessionDetail) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("Title: {}\n", detail.title));
+    out.push_str(&format!("Project: {}\n", detail.project));
+    out.push_str(&format!("Model: {}\n", detail.model));
+    out.push_str(&format!("CWD: {}\n", detail.cwd));
+    append_token_detail_lines(
+        &mut out,
+        &detail.token_usage,
+        detail.inclusive_token_usage.as_ref(),
+        None,
+    );
     out.push('\n');
 
     for m in &detail.messages {
@@ -386,6 +408,12 @@ pub(super) fn format_pi_session_detail(
     out.push_str(&format!("Model: {}\n", summary.model));
     out.push_str(&format!("Provider: {}\n", summary.model_provider));
     out.push_str(&format!("Messages: {}\n", summary.message_count));
+    append_token_detail_lines(
+        &mut out,
+        &summary.token_usage.to_token_usage(),
+        None,
+        Some(summary.token_usage.cost),
+    );
     out.push('\n');
 
     for message in &detail.messages {
@@ -428,6 +456,7 @@ pub(super) fn format_dsh_session_detail(
     out.push_str(&format!("Project: {}\n", summary.project));
     out.push_str(&format!("Model: {}\n", summary.model));
     out.push_str(&format!("Provider: {}\n", summary.model_provider));
+    append_token_detail_lines(&mut out, &summary.token_usage.to_token_usage(), None, None);
     out.push('\n');
 
     for message in &detail.messages {
@@ -461,6 +490,7 @@ pub(super) fn format_codex_session_detail(
     out.push_str(&format!("Model: {}\n", detail.model));
     out.push_str(&format!("Provider: {}\n", detail.model_provider));
     out.push_str(&format!("CWD: {}\n", detail.cwd));
+    append_token_detail_lines(&mut out, &detail.token_usage.to_token_usage(), None, None);
     out.push('\n');
 
     for m in &detail.messages {

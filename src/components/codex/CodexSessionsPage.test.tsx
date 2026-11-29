@@ -33,7 +33,7 @@ vi.mock('streamdown', () => ({
   ),
 }))
 
-import { render, screen, waitFor } from '@/test/test-utils'
+import { render, screen, waitFor, within } from '@/test/test-utils'
 import { CodexSessionsPage } from './CodexSessionsPage'
 
 // jsdom does not implement element scrolling (used by the follow-mode logic)
@@ -70,7 +70,14 @@ const sampleSessions = [
     model: 'gpt-5',
     modelProvider: 'openai',
     modifiedAt: 1600000000000,
-    tokenUsage: { ...sampleTokenUsage, inputTokens: 0, outputTokens: 0 },
+    tokenUsage: {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+      reasoningTokens: 0,
+      totalTokens: 0,
+    },
     path: '/home/user/.codex/sessions/2026/09/07/rollout-b.jsonl',
   },
 ]
@@ -176,6 +183,14 @@ describe('CodexSessionsPage', () => {
     expect(
       await screen.findByText('Fix the bug', { selector: 'h2' })
     ).toBeInTheDocument()
+    // Codex inputTokens (100) includes cacheRead (10) + cacheCreation (5) => 120 total, 10.0% cache hit
+    const statsCard = screen.getByTestId('session-token-stats')
+    expect(
+      within(statsCard).getByTestId('session-cache-hit-badge')
+    ).toHaveTextContent('Cache Hit 10.0%')
+    expect(within(statsCard).getByText('120')).toBeInTheDocument()
+    expect(within(statsCard).getByText('85')).toBeInTheDocument()
+    expect(within(statsCard).getByText('30')).toBeInTheDocument()
     expect(screen.getByText('Done **now**.')).toBeInTheDocument()
     // Thinking stays collapsed by default
     const thinking = screen.getByText('I should check the parser.')

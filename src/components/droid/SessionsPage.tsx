@@ -40,13 +40,11 @@ import {
 } from '@/lib/bindings'
 import { useTheme } from '@/hooks/use-theme'
 import { showContextMenu } from '@/lib/context-menu'
+import { computeTokenStats } from '@/lib/session-tokens'
 import {
-  computeTokenStats,
-  formatCacheRate,
-  formatCompactTokens,
-  getCacheRateBadgeClass,
-} from '@/lib/session-tokens'
-import { SessionTokenStats } from './SessionTokenStats'
+  SessionTokenBadges,
+  SessionTokenStats,
+} from '@/components/sessions/SessionTokenStats'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -318,71 +316,24 @@ export function SessionsPage() {
     return acc
   }, {})
 
-  const renderSessionItem = (session: SessionSummary, isSelected: boolean) => {
-    const stats = computeTokenStats(session.tokenUsage)
-
-    return (
-      <button
-        key={session.id}
-        onClick={() => handleSessionSelect(session)}
-        onContextMenu={e => handleSessionContextMenu(e, session)}
-        className={cn(
-          'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
-          isSelected && 'bg-accent'
-        )}
-      >
-        <div className="font-medium text-sm truncate">{session.title}</div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-          <Clock className="h-3 w-3 shrink-0" />
-          <span className="truncate">{formatDate(session.modifiedAt)}</span>
-        </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-1.5">
-              <Badge
-                variant="outline"
-                className="text-xs px-1.5 py-0 font-mono tabular-nums"
-              >
-                {formatCompactTokens(stats.totalTokens)}{' '}
-                {t('droid.sessions.tokensUnit')}
-              </Badge>
-              {stats.cacheHitRate !== null && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'text-xs px-1.5 py-0 font-mono tabular-nums',
-                    getCacheRateBadgeClass(stats.cacheHitRate)
-                  )}
-                >
-                  {t('droid.sessions.cacheHitShort', {
-                    rate: formatCacheRate(stats.cacheHitRate),
-                  })}
-                </Badge>
-              )}
-            </div>
-          </TooltipTrigger>
-          <TooltipContent side="right" className="text-xs space-y-0.5">
-            <div className="font-mono tabular-nums">
-              {t('droid.sessions.totalInput')}:{' '}
-              {formatCompactTokens(stats.totalInputTokens)} (
-              {t('droid.sessions.cacheRead')}{' '}
-              {formatCompactTokens(stats.cacheReadTokens)},{' '}
-              {t('droid.sessions.cacheWrite')}{' '}
-              {formatCompactTokens(stats.cacheCreationTokens)},{' '}
-              {t('droid.sessions.uncachedInput')}{' '}
-              {formatCompactTokens(stats.inputTokens)})
-            </div>
-            <div className="font-mono tabular-nums">
-              {t('droid.sessions.outputTokens')}:{' '}
-              {formatCompactTokens(stats.outputTokens)}
-              {stats.thinkingTokens > 0 &&
-                ` · ${t('droid.sessions.thinkingTokens')}: ${formatCompactTokens(stats.thinkingTokens)}`}
-            </div>
-          </TooltipContent>
-        </Tooltip>
-      </button>
-    )
-  }
+  const renderSessionItem = (session: SessionSummary, isSelected: boolean) => (
+    <button
+      key={session.id}
+      onClick={() => handleSessionSelect(session)}
+      onContextMenu={e => handleSessionContextMenu(e, session)}
+      className={cn(
+        'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
+        isSelected && 'bg-accent'
+      )}
+    >
+      <div className="font-medium text-sm truncate">{session.title}</div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+        <Clock className="h-3 w-3 shrink-0" />
+        <span className="truncate">{formatDate(session.modifiedAt)}</span>
+      </div>
+      <SessionTokenBadges tokenUsage={session.tokenUsage} className="mt-1.5" />
+    </button>
+  )
 
   const renderListView = () => (
     <div className="p-2 space-y-1">

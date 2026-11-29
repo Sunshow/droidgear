@@ -120,6 +120,16 @@ struct Cost {
 }
 
 impl PiTokenUsage {
+    pub fn to_token_usage(&self) -> crate::sessions::TokenUsage {
+        crate::sessions::TokenUsage {
+            input_tokens: self.input_tokens,
+            output_tokens: self.output_tokens,
+            cache_creation_tokens: self.cache_creation_tokens,
+            cache_read_tokens: self.cache_read_tokens,
+            thinking_tokens: self.reasoning_tokens,
+        }
+    }
+
     fn add(&mut self, usage: &Usage) {
         self.input_tokens += usage.input;
         self.output_tokens += usage.output;
