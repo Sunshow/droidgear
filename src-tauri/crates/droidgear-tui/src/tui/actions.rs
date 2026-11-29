@@ -283,12 +283,74 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
     }
 }
 
+fn format_compact_tokens(tokens: f64) -> String {
+    let value = if tokens.is_finite() && tokens > 0.0 {
+        tokens
+    } else {
+        0.0
+    };
+    if value >= 1_000_000.0 {
+        format!("{:.1}M", value / 1_000_000.0)
+    } else if value >= 1_000.0 {
+        format!("{:.1}K", value / 1_000.0)
+    } else {
+        format!("{:.0}", value)
+    }
+}
+
+fn format_session_token_summary(usage: &droidgear_core::sessions::TokenUsage) -> String {
+    let total = format_compact_tokens(usage.total_tokens());
+    let total_in = format_compact_tokens(usage.total_input_tokens());
+    let output = format_compact_tokens(usage.output_tokens);
+    let mut line = format!("{total} total (Input: {total_in}, Output: {output}");
+    if usage.thinking_tokens > 0.0 {
+        let thinking = format_compact_tokens(usage.thinking_tokens);
+        line.push_str(&format!(", Thinking: {thinking}"));
+    }
+    line.push(')');
+    line
+}
+
+fn format_session_cache_summary(usage: &droidgear_core::sessions::TokenUsage) -> String {
+    match usage.cache_hit_rate() {
+        Some(hit_rate) => {
+            let read = format_compact_tokens(usage.cache_read_tokens);
+            let write = format_compact_tokens(usage.cache_creation_tokens);
+            let uncached = format_compact_tokens(usage.input_tokens);
+            let write_rate = usage.cache_creation_rate().unwrap_or(0.0);
+            let uncached_rate = usage.uncached_input_rate().unwrap_or(0.0);
+            format!(
+                "{hit_rate:.1}% hit (Read: {read} [{hit_rate:.1}%], Write: {write} [{write_rate:.1}%], Uncached: {uncached} [{uncached_rate:.1}%])"
+            )
+        }
+        None => "-".to_string(),
+    }
+}
+
 pub(super) fn format_session_detail(detail: &droidgear_core::sessions::SessionDetail) -> String {
     let mut out = String::new();
     out.push_str(&format!("Title: {}\n", detail.title));
     out.push_str(&format!("Project: {}\n", detail.project));
     out.push_str(&format!("Model: {}\n", detail.model));
     out.push_str(&format!("CWD: {}\n", detail.cwd));
+    out.push_str(&format!(
+        "Tokens: {}\n",
+        format_session_token_summary(&detail.token_usage)
+    ));
+    out.push_str(&format!(
+        "Cache: {}\n",
+        format_session_cache_summary(&detail.token_usage)
+    ));
+    if let Some(inclusive) = detail.inclusive_token_usage.as_ref() {
+        let cache_hit = inclusive
+            .cache_hit_rate()
+            .map(|r| format!("{r:.1}%"))
+            .unwrap_or_else(|| "-".to_string());
+        out.push_str(&format!(
+            "Incl. Subagents: {}, Cache hit: {cache_hit}\n",
+            format_session_token_summary(inclusive)
+        ));
+    }
     out.push('\n');
 
     for m in &detail.messages {

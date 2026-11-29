@@ -40,6 +40,13 @@ import {
 } from '@/lib/bindings'
 import { useTheme } from '@/hooks/use-theme'
 import { showContextMenu } from '@/lib/context-menu'
+import {
+  computeTokenStats,
+  formatCacheRate,
+  formatCompactTokens,
+  getCacheRateBadgeClass,
+} from '@/lib/session-tokens'
+import { SessionTokenStats } from './SessionTokenStats'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -292,24 +299,12 @@ export function SessionsPage() {
     })
   }
 
-  const formatTokens = (tokens: number) => {
-    if (tokens >= 1000000) {
-      return `${(tokens / 1000000).toFixed(1)}M`
-    }
-    if (tokens >= 1000) {
-      return `${(tokens / 1000).toFixed(1)}K`
-    }
-    return tokens.toString()
-  }
-
   // Filter empty sessions (0 tokens and named "New Session")
   const filteredSessions = hideEmptySessions
     ? sessions.filter(session => {
-        const totalTokens =
-          (session.tokenUsage?.inputTokens ?? 0) +
-          (session.tokenUsage?.outputTokens ?? 0)
+        const stats = computeTokenStats(session.tokenUsage)
         const isNewSession = session.title === 'New Session'
-        return !(totalTokens === 0 && isNewSession)
+        return !(!stats.hasUsage && isNewSession)
       })
     : sessions
 
@@ -323,32 +318,71 @@ export function SessionsPage() {
     return acc
   }, {})
 
-  const renderSessionItem = (session: SessionSummary, isSelected: boolean) => (
-    <button
-      key={session.id}
-      onClick={() => handleSessionSelect(session)}
-      onContextMenu={e => handleSessionContextMenu(e, session)}
-      className={cn(
-        'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
-        isSelected && 'bg-accent'
-      )}
-    >
-      <div className="font-medium text-sm truncate">{session.title}</div>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-        <Clock className="h-3 w-3" />
-        {formatDate(session.modifiedAt)}
-      </div>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-        <Badge variant="outline" className="text-xs px-1 py-0">
-          {formatTokens(
-            (session.tokenUsage?.inputTokens ?? 0) +
-              (session.tokenUsage?.outputTokens ?? 0)
-          )}{' '}
-          tokens
-        </Badge>
-      </div>
-    </button>
-  )
+  const renderSessionItem = (session: SessionSummary, isSelected: boolean) => {
+    const stats = computeTokenStats(session.tokenUsage)
+
+    return (
+      <button
+        key={session.id}
+        onClick={() => handleSessionSelect(session)}
+        onContextMenu={e => handleSessionContextMenu(e, session)}
+        className={cn(
+          'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
+          isSelected && 'bg-accent'
+        )}
+      >
+        <div className="font-medium text-sm truncate">{session.title}</div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+          <Clock className="h-3 w-3 shrink-0" />
+          <span className="truncate">{formatDate(session.modifiedAt)}</span>
+        </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-1.5">
+              <Badge
+                variant="outline"
+                className="text-xs px-1.5 py-0 font-mono tabular-nums"
+              >
+                {formatCompactTokens(stats.totalTokens)}{' '}
+                {t('droid.sessions.tokensUnit')}
+              </Badge>
+              {stats.cacheHitRate !== null && (
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'text-xs px-1.5 py-0 font-mono tabular-nums',
+                    getCacheRateBadgeClass(stats.cacheHitRate)
+                  )}
+                >
+                  {t('droid.sessions.cacheHitShort', {
+                    rate: formatCacheRate(stats.cacheHitRate),
+                  })}
+                </Badge>
+              )}
+            </div>
+          </TooltipTrigger>
+          <TooltipContent side="right" className="text-xs space-y-0.5">
+            <div className="font-mono tabular-nums">
+              {t('droid.sessions.totalInput')}:{' '}
+              {formatCompactTokens(stats.totalInputTokens)} (
+              {t('droid.sessions.cacheRead')}{' '}
+              {formatCompactTokens(stats.cacheReadTokens)},{' '}
+              {t('droid.sessions.cacheWrite')}{' '}
+              {formatCompactTokens(stats.cacheCreationTokens)},{' '}
+              {t('droid.sessions.uncachedInput')}{' '}
+              {formatCompactTokens(stats.inputTokens)})
+            </div>
+            <div className="font-mono tabular-nums">
+              {t('droid.sessions.outputTokens')}:{' '}
+              {formatCompactTokens(stats.outputTokens)}
+              {stats.thinkingTokens > 0 &&
+                ` · ${t('droid.sessions.thinkingTokens')}: ${formatCompactTokens(stats.thinkingTokens)}`}
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      </button>
+    )
+  }
 
   const renderListView = () => (
     <div className="p-2 space-y-1">
@@ -527,45 +561,44 @@ export function SessionsPage() {
               </div>
             ) : selectedSession ? (
               <>
-                <div className="p-4 border-b flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-medium truncate">
-                      {selectedSession.title}
-                    </h2>
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
-                      <span>{formatDate(selectedSession.modifiedAt)}</span>
-                      <span>{selectedSession.model}</span>
-                      <span>
-                        {formatTokens(
-                          selectedSession.tokenUsage.inputTokens +
-                            selectedSession.tokenUsage.outputTokens
-                        )}{' '}
-                        tokens
-                      </span>
-                    </div>
-                    {selectedSession.cwd && (
-                      <div className="text-xs text-muted-foreground mt-1 truncate">
-                        {selectedSession.cwd}
+                <div className="p-4 border-b">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-medium truncate">
+                        {selectedSession.title}
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
+                        <span>{formatDate(selectedSession.modifiedAt)}</span>
+                        <span>{selectedSession.model}</span>
                       </div>
-                    )}
+                      {selectedSession.cwd && (
+                        <div className="text-xs text-muted-foreground mt-1 truncate">
+                          {selectedSession.cwd}
+                        </div>
+                      )}
+                    </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant={followMode ? 'default' : 'outline'}
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          onClick={handleFollowToggle}
+                        >
+                          <ArrowDownToLine className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {followMode
+                          ? t('droid.sessions.followModeOn')
+                          : t('droid.sessions.followModeOff')}
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant={followMode ? 'default' : 'outline'}
-                        size="icon"
-                        className="h-8 w-8 shrink-0"
-                        onClick={handleFollowToggle}
-                      >
-                        <ArrowDownToLine className="h-4 w-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {followMode
-                        ? t('droid.sessions.followModeOn')
-                        : t('droid.sessions.followModeOff')}
-                    </TooltipContent>
-                  </Tooltip>
+                  <SessionTokenStats
+                    tokenUsage={selectedSession.tokenUsage}
+                    inclusiveTokenUsage={selectedSession.inclusiveTokenUsage}
+                  />
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">

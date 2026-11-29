@@ -4266,7 +4266,7 @@ export type SessionDefaultSettings = { model?: string | null; reasoningEffort?: 
 /**
  * Session detail with messages
  */
-export type SessionDetail = { id: string; title: string; project: string; model: string; cwd: string; modifiedAt: number; tokenUsage: TokenUsage; messages: SessionMessage[] }
+export type SessionDetail = { id: string; title: string; project: string; model: string; cwd: string; modifiedAt: number; tokenUsage: TokenUsage; inclusiveTokenUsage?: TokenUsage | null; messages: SessionMessage[] }
 /**
  * Session message
  */
@@ -4319,6 +4319,11 @@ modifiedAt: number;
  * Token usage
  */
 tokenUsage: TokenUsage; 
+/**
+ * Inclusive token usage including child/subagent sessions, when present and
+ * different from `token_usage`
+ */
+inclusiveTokenUsage?: TokenUsage | null; 
 /**
  * Full path to the session files (without extension)
  */

@@ -26,7 +26,7 @@ pub struct SessionProject {
 }
 
 /// Token usage statistics
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsage {
     pub input_tokens: f64,
@@ -34,6 +34,62 @@ pub struct TokenUsage {
     pub cache_creation_tokens: f64,
     pub cache_read_tokens: f64,
     pub thinking_tokens: f64,
+}
+
+fn sanitize_token_count(value: f64) -> f64 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
+
+impl TokenUsage {
+    /// Total input tokens across uncached input, cache creation, and cache read.
+    ///
+    /// In Factory Droid session settings, `inputTokens` stores only uncached
+    /// input tokens, while `cacheCreationTokens` and `cacheReadTokens` are
+    /// tracked separately.
+    pub fn total_input_tokens(&self) -> f64 {
+        sanitize_token_count(self.input_tokens)
+            + sanitize_token_count(self.cache_creation_tokens)
+            + sanitize_token_count(self.cache_read_tokens)
+    }
+
+    /// Total session tokens (total input + output; thinking tokens are reported
+    /// separately to avoid double-counting provider totals that include them in
+    /// output tokens).
+    pub fn total_tokens(&self) -> f64 {
+        self.total_input_tokens() + sanitize_token_count(self.output_tokens)
+    }
+
+    /// Prompt cache hit rate as a percentage (`0.0..=100.0`), or `None` when
+    /// there are no input tokens.
+    pub fn cache_hit_rate(&self) -> Option<f64> {
+        let total_input = self.total_input_tokens();
+        (total_input > 0.0)
+            .then(|| (sanitize_token_count(self.cache_read_tokens) / total_input) * 100.0)
+    }
+
+    /// Cache write share of total input tokens as a percentage (`0.0..=100.0`),
+    /// or `None` when there are no input tokens.
+    pub fn cache_creation_rate(&self) -> Option<f64> {
+        let total_input = self.total_input_tokens();
+        (total_input > 0.0)
+            .then(|| (sanitize_token_count(self.cache_creation_tokens) / total_input) * 100.0)
+    }
+
+    /// Uncached input share of total input tokens as a percentage (`0.0..=100.0`),
+    /// or `None` when there are no input tokens.
+    pub fn uncached_input_rate(&self) -> Option<f64> {
+        let total_input = self.total_input_tokens();
+        (total_input > 0.0).then(|| (sanitize_token_count(self.input_tokens) / total_input) * 100.0)
+    }
+
+    /// Whether any non-zero token usage was recorded.
+    pub fn has_usage(&self) -> bool {
+        self.total_tokens() > 0.0 || sanitize_token_count(self.thinking_tokens) > 0.0
+    }
 }
 
 /// Session summary for list view
@@ -52,6 +108,10 @@ pub struct SessionSummary {
     pub modified_at: f64,
     /// Token usage
     pub token_usage: TokenUsage,
+    /// Inclusive token usage including child/subagent sessions, when present and
+    /// different from `token_usage`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inclusive_token_usage: Option<TokenUsage>,
     /// Full path to the session files (without extension)
     pub path: String,
 }
@@ -89,7 +149,40 @@ pub struct SessionDetail {
     pub cwd: String,
     pub modified_at: f64,
     pub token_usage: TokenUsage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inclusive_token_usage: Option<TokenUsage>,
     pub messages: Vec<SessionMessage>,
+}
+
+fn parse_token_usage(value: &Value) -> TokenUsage {
+    TokenUsage {
+        input_tokens: value["inputTokens"].as_f64().unwrap_or(0.0),
+        output_tokens: value["outputTokens"].as_f64().unwrap_or(0.0),
+        cache_creation_tokens: value["cacheCreationTokens"].as_f64().unwrap_or(0.0),
+        cache_read_tokens: value["cacheReadTokens"].as_f64().unwrap_or(0.0),
+        thinking_tokens: value["thinkingTokens"].as_f64().unwrap_or(0.0),
+    }
+}
+
+fn read_session_settings(settings_path: &Path) -> (String, TokenUsage, Option<TokenUsage>) {
+    if !settings_path.exists() {
+        return ("unknown".to_string(), TokenUsage::default(), None);
+    }
+
+    match fs::read_to_string(settings_path) {
+        Ok(content) => {
+            let json: Value = serde_json::from_str(&content).unwrap_or_default();
+            let model = json["model"].as_str().unwrap_or("unknown").to_string();
+            let token_usage = parse_token_usage(&json["tokenUsage"]);
+            let inclusive_token_usage = json
+                .get("inclusiveTokenUsage")
+                .filter(|value| value.is_object())
+                .map(parse_token_usage)
+                .filter(|inclusive| inclusive != &token_usage);
+            (model, token_usage, inclusive_token_usage)
+        }
+        Err(_) => ("unknown".to_string(), TokenUsage::default(), None),
+    }
 }
 
 fn sessions_dir_for_home(home_dir: &Path) -> Result<PathBuf, String> {
@@ -225,34 +318,7 @@ pub fn list_sessions_for_home(
                 .to_string();
 
             let settings_path = project_dir.join(format!("{session_id}.settings.json"));
-
-            let (model, token_usage) = if settings_path.exists() {
-                match fs::read_to_string(&settings_path) {
-                    Ok(content) => {
-                        let json: Value = serde_json::from_str(&content).unwrap_or_default();
-                        let model = json["model"].as_str().unwrap_or("unknown").to_string();
-                        let tu = TokenUsage {
-                            input_tokens: json["tokenUsage"]["inputTokens"].as_f64().unwrap_or(0.0),
-                            output_tokens: json["tokenUsage"]["outputTokens"]
-                                .as_f64()
-                                .unwrap_or(0.0),
-                            cache_creation_tokens: json["tokenUsage"]["cacheCreationTokens"]
-                                .as_f64()
-                                .unwrap_or(0.0),
-                            cache_read_tokens: json["tokenUsage"]["cacheReadTokens"]
-                                .as_f64()
-                                .unwrap_or(0.0),
-                            thinking_tokens: json["tokenUsage"]["thinkingTokens"]
-                                .as_f64()
-                                .unwrap_or(0.0),
-                        };
-                        (model, tu)
-                    }
-                    Err(_) => ("unknown".to_string(), TokenUsage::default()),
-                }
-            } else {
-                ("unknown".to_string(), TokenUsage::default())
-            };
+            let (model, token_usage, inclusive_token_usage) = read_session_settings(&settings_path);
 
             // Read first line of jsonl for session title
             let title = match fs::File::open(&path) {
@@ -286,6 +352,7 @@ pub fn list_sessions_for_home(
                 model,
                 modified_at,
                 token_usage,
+                inclusive_token_usage,
                 path: path.with_extension("").to_string_lossy().to_string(),
             });
         }
@@ -322,29 +389,7 @@ pub fn get_session_detail_for_home(
         .unwrap_or("")
         .to_string();
 
-    let (model, token_usage) = if settings_path.exists() {
-        match fs::read_to_string(&settings_path) {
-            Ok(content) => {
-                let json: Value = serde_json::from_str(&content).unwrap_or_default();
-                let model = json["model"].as_str().unwrap_or("unknown").to_string();
-                let tu = TokenUsage {
-                    input_tokens: json["tokenUsage"]["inputTokens"].as_f64().unwrap_or(0.0),
-                    output_tokens: json["tokenUsage"]["outputTokens"].as_f64().unwrap_or(0.0),
-                    cache_creation_tokens: json["tokenUsage"]["cacheCreationTokens"]
-                        .as_f64()
-                        .unwrap_or(0.0),
-                    cache_read_tokens: json["tokenUsage"]["cacheReadTokens"]
-                        .as_f64()
-                        .unwrap_or(0.0),
-                    thinking_tokens: json["tokenUsage"]["thinkingTokens"].as_f64().unwrap_or(0.0),
-                };
-                (model, tu)
-            }
-            Err(_) => ("unknown".to_string(), TokenUsage::default()),
-        }
-    } else {
-        ("unknown".to_string(), TokenUsage::default())
-    };
+    let (model, token_usage, inclusive_token_usage) = read_session_settings(&settings_path);
 
     let modified_at = fs::metadata(&jsonl_path)
         .ok()
@@ -433,6 +478,7 @@ pub fn get_session_detail_for_home(
         cwd,
         modified_at,
         token_usage,
+        inclusive_token_usage,
         messages,
     })
 }
@@ -505,5 +551,93 @@ mod tests {
             assert!(err.contains("not found"));
         }
         assert!(outside.exists());
+    }
+
+    #[test]
+    fn token_usage_calculates_totals_and_cache_rates() {
+        let usage = TokenUsage {
+            input_tokens: 100.0,
+            output_tokens: 50.0,
+            cache_creation_tokens: 200.0,
+            cache_read_tokens: 700.0,
+            thinking_tokens: 25.0,
+        };
+
+        assert_eq!(usage.total_input_tokens(), 1000.0);
+        assert_eq!(usage.total_tokens(), 1050.0);
+        assert!((usage.cache_hit_rate().unwrap() - 70.0).abs() < 1e-6);
+        assert!((usage.cache_creation_rate().unwrap() - 20.0).abs() < 1e-6);
+        assert!((usage.uncached_input_rate().unwrap() - 10.0).abs() < 1e-6);
+        assert!(usage.has_usage());
+
+        let empty = TokenUsage::default();
+        assert_eq!(empty.total_input_tokens(), 0.0);
+        assert_eq!(empty.total_tokens(), 0.0);
+        assert_eq!(empty.cache_hit_rate(), None);
+        assert_eq!(empty.cache_creation_rate(), None);
+        assert_eq!(empty.uncached_input_rate(), None);
+        assert!(!empty.has_usage());
+    }
+
+    #[test]
+    fn list_and_detail_parse_inclusive_token_usage_only_when_different() {
+        let temp = TempDir::new().unwrap();
+        let dir = temp.path().join(".factory/sessions/-work-repo");
+        fs::create_dir_all(&dir).unwrap();
+
+        let same_base = dir.join("same");
+        fs::write(
+            dir.join("same.jsonl"),
+            r#"{"type":"session_start","id":"same","sessionTitle":"Same","cwd":"/work/repo"}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("same.settings.json"),
+            r#"{
+                "model": "claude-opus",
+                "tokenUsage": { "inputTokens": 100, "outputTokens": 20, "cacheCreationTokens": 50, "cacheReadTokens": 850, "thinkingTokens": 10 },
+                "inclusiveTokenUsage": { "inputTokens": 100, "outputTokens": 20, "cacheCreationTokens": 50, "cacheReadTokens": 850, "thinkingTokens": 10 }
+            }"#,
+        )
+        .unwrap();
+
+        let diff_base = dir.join("diff");
+        fs::write(
+            dir.join("diff.jsonl"),
+            r#"{"type":"session_start","id":"diff","sessionTitle":"With Subagents","cwd":"/work/repo"}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("diff.settings.json"),
+            r#"{
+                "model": "claude-opus",
+                "tokenUsage": { "inputTokens": 100, "outputTokens": 20, "cacheCreationTokens": 50, "cacheReadTokens": 850, "thinkingTokens": 10 },
+                "inclusiveTokenUsage": { "inputTokens": 200, "outputTokens": 40, "cacheCreationTokens": 50, "cacheReadTokens": 1750, "thinkingTokens": 30 }
+            }"#,
+        )
+        .unwrap();
+
+        let sessions = list_sessions_for_home(temp.path(), None).unwrap();
+        let same_summary = sessions.iter().find(|s| s.id == "same").unwrap();
+        assert!(same_summary.inclusive_token_usage.is_none());
+
+        let diff_summary = sessions.iter().find(|s| s.id == "diff").unwrap();
+        let inc = diff_summary.inclusive_token_usage.as_ref().unwrap();
+        assert_eq!(inc.cache_read_tokens, 1750.0);
+
+        let same_detail =
+            get_session_detail_for_home(temp.path(), &same_base.to_string_lossy()).unwrap();
+        assert!(same_detail.inclusive_token_usage.is_none());
+
+        let diff_detail =
+            get_session_detail_for_home(temp.path(), &diff_base.to_string_lossy()).unwrap();
+        assert_eq!(
+            diff_detail
+                .inclusive_token_usage
+                .as_ref()
+                .unwrap()
+                .total_tokens(),
+            2040.0
+        );
     }
 }

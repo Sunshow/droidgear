@@ -2469,3 +2469,48 @@ fn dsh_official_key_empty_value_clears_ref() {
     );
     assert!(!app.dsh_official_api_key_configured);
 }
+
+#[test]
+fn format_session_detail_includes_token_and_cache_breakdown() {
+    let detail = droidgear_core::sessions::SessionDetail {
+        id: "sess-1".to_string(),
+        title: "Cache check".to_string(),
+        project: "-work-repo".to_string(),
+        model: "claude-opus".to_string(),
+        cwd: "/work/repo".to_string(),
+        modified_at: 0.0,
+        token_usage: droidgear_core::sessions::TokenUsage {
+            input_tokens: 1_000.0,
+            output_tokens: 500.0,
+            cache_creation_tokens: 2_000.0,
+            cache_read_tokens: 7_000.0,
+            thinking_tokens: 250.0,
+        },
+        inclusive_token_usage: Some(droidgear_core::sessions::TokenUsage {
+            input_tokens: 1_500.0,
+            output_tokens: 1_000.0,
+            cache_creation_tokens: 2_500.0,
+            cache_read_tokens: 16_000.0,
+            thinking_tokens: 300.0,
+        }),
+        messages: Vec::new(),
+    };
+
+    let formatted = super::actions::format_session_detail(&detail);
+    assert!(
+        formatted.contains("Tokens: 10.5K total (Input: 10.0K, Output: 500, Thinking: 250)"),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains(
+            "Cache: 70.0% hit (Read: 7.0K [70.0%], Write: 2.0K [20.0%], Uncached: 1.0K [10.0%])"
+        ),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains(
+            "Incl. Subagents: 21.0K total (Input: 20.0K, Output: 1.0K, Thinking: 300), Cache hit: 80.0%"
+        ),
+        "{formatted}"
+    );
+}

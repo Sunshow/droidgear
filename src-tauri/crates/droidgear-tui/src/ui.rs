@@ -2564,6 +2564,21 @@ fn draw_codex_provider(frame: &mut Frame, app: &app::App, area: Rect) {
     frame.render_widget(help, chunks[1]);
 }
 
+fn format_compact_tokens(tokens: f64) -> String {
+    let value = if tokens.is_finite() && tokens > 0.0 {
+        tokens
+    } else {
+        0.0
+    };
+    if value >= 1_000_000.0 {
+        format!("{:.1}M", value / 1_000_000.0)
+    } else if value >= 1_000.0 {
+        format!("{:.1}K", value / 1_000.0)
+    } else {
+        format!("{:.0}", value)
+    }
+}
+
 fn draw_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
     let t = theme();
     let chunks = Layout::default()
@@ -2574,23 +2589,42 @@ fn draw_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
     let mut items: Vec<ListItem> = Vec::new();
     for (i, s) in app.sessions.iter().enumerate() {
         let selected = i == app.sessions_index;
-        if selected {
-            items.push(ListItem::new(Line::from(vec![
-                Span::raw(s.title.clone()),
-                Span::raw("  "),
-                Span::raw(format!("[{}]", s.project)),
-                Span::raw("  "),
-                Span::styled(s.model.clone(), t.key_style()),
-            ])));
-        } else {
-            items.push(ListItem::new(Line::from(vec![
-                Span::raw(s.title.clone()),
-                Span::raw("  "),
-                Span::styled(format!("[{}]", s.project), t.dim_style()),
-                Span::raw("  "),
-                Span::styled(s.model.clone(), t.key_style()),
-            ])));
+        let total_tokens = format_compact_tokens(s.token_usage.total_tokens());
+        let cache_rate = s.token_usage.cache_hit_rate();
+        let mut spans = vec![
+            Span::raw(s.title.clone()),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("[{}]", s.project))
+            } else {
+                Span::styled(format!("[{}]", s.project), t.dim_style())
+            },
+            Span::raw("  "),
+            Span::styled(s.model.clone(), t.key_style()),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("{total_tokens} tok"))
+            } else {
+                Span::styled(format!("{total_tokens} tok"), t.dim_style())
+            },
+        ];
+        if let Some(rate) = cache_rate {
+            spans.push(Span::raw("  "));
+            let cache_text = format!("cache {rate:.1}%");
+            if selected {
+                spans.push(Span::raw(cache_text));
+            } else {
+                let style = if rate >= 70.0 {
+                    t.success_fg_style()
+                } else if rate >= 30.0 {
+                    t.warning_fg_style()
+                } else {
+                    t.dim_style()
+                };
+                spans.push(Span::styled(cache_text, style));
+            }
         }
+        items.push(ListItem::new(Line::from(spans)));
     }
     if items.is_empty() {
         items.push(ListItem::new(Line::from(Span::styled(
