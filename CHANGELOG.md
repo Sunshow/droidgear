@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.4
+
+**New Features / 新功能**
+
+- Unified session token and prompt cache hit rate stats across Droid, Codex, Dsh, Pi, and OMP (GUI + TUI): session lists show compact token totals and color-coded cache hit rate badges (`cacheRead / totalInput`), and detail headers display an input composition bar (cache read / cache write / uncached input) with tooltips, output and thinking tokens, cost where available, and Droid inclusive subagent totals when present. Codex inclusive `input_tokens` are normalized to the same uncached-input basis as Droid, Dsh, Pi, and OMP so totals and hit rates stay comparable across tools / 跨 Droid、Codex、Dsh、Pi 与 OMP 统一会话 Token 与缓存命中率统计（GUI + TUI）：会话列表展示紧凑的 Token 总量与按命中率着色的缓存徽章（`缓存读取 / 总输入`），详情页头部展示输入组成条（缓存读取 / 缓存写入 / 未缓存输入）与悬浮明细、输出与思考 Token、可用时的费用，以及 Droid 存在子会话时的含子会话汇总。Codex 包含缓存的 `input_tokens` 会归一化到与 Droid、Dsh、Pi、OMP 相同的未缓存输入口径，确保各工具间统计可比
+- Model registry: add Gemini 4 Neon (`gemini-4-neon`), GLM 5.3 (`glm-5.3`), GLM 5.3 Flash (`glm-5.3-flash`), GLM 5.3 FlashX (`glm-5.3-flashx`), MiniMax M3 (`minimax-m3`), Mistral Large 4 (`mistral-large-4`), and Qwen4 Max (`qwen4-max`); update Mistral Large (`mistral-large-latest`) to 1M context with reasoning enabled; and sync `reasoningConfig.efforts` and `thinkingLevelMap` across existing entries / 模型注册表：新增 Gemini 4 Neon（`gemini-4-neon`）、GLM 5.3（`glm-5.3`）、GLM 5.3 Flash（`glm-5.3-flash`）、GLM 5.3 FlashX（`glm-5.3-flashx`）、MiniMax M3（`minimax-m3`）、Mistral Large 4（`mistral-large-4`）与 Qwen4 Max（`qwen4-max`）；将 Mistral Large（`mistral-large-latest`）更新为 1M 上下文并启用推理；同步既有条目的 `reasoningConfig.efforts` 与 `thinkingLevelMap`
+
 ## v1.4.3
 
 **New Features / 新功能**
