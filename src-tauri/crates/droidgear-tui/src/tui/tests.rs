@@ -1137,6 +1137,24 @@ fn nav_groups_cover_all_screens_exactly_once() {
 }
 
 #[test]
+fn nav_group_order_matches_gui_sidebar() {
+    // The GUI tool switcher in LeftSideBar.tsx is authoritative; the TUI must
+    // list harnesses in the same order.
+    let labels: Vec<&str> = app::App::nav_groups()
+        .iter()
+        .filter(|group| !group.system)
+        .map(|group| group.label)
+        .collect();
+    assert_eq!(
+        labels,
+        vec![
+            "Droid", "OpenCode", "Codex", "Claude", "OpenClaw", "Hermes", "Pi", "OMP", "Copilot",
+            "Dsh",
+        ]
+    );
+}
+
+#[test]
 fn trusted_folders_state_initializes_and_is_navigable() {
     let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
     assert!(app.trusted_folders.is_empty());

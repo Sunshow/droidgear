@@ -1339,6 +1339,13 @@ impl App {
                 ],
                 system: false,
             },
+            // Harness order below mirrors the GUI sidebar tool switcher
+            // (`src/components/layout/LeftSideBar.tsx`), which is authoritative.
+            NavGroup {
+                label: "OpenCode",
+                items: &[("Providers", Screen::OpenCode)],
+                system: false,
+            },
             NavGroup {
                 label: "Codex",
                 items: &[
@@ -1349,22 +1356,17 @@ impl App {
                 system: false,
             },
             NavGroup {
+                label: "Claude",
+                items: &[("Settings", Screen::ClaudeSettings)],
+                system: false,
+            },
+            NavGroup {
                 label: "OpenClaw",
                 items: &[
                     ("Providers", Screen::OpenClaw),
                     ("Subagents", Screen::OpenClawSubagents),
                     ("Helpers", Screen::OpenClawHelpers),
                 ],
-                system: false,
-            },
-            NavGroup {
-                label: "OpenCode",
-                items: &[("Providers", Screen::OpenCode)],
-                system: false,
-            },
-            NavGroup {
-                label: "Claude",
-                items: &[("Settings", Screen::ClaudeSettings)],
                 system: false,
             },
             NavGroup {

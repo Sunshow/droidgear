@@ -10,17 +10,19 @@ interface FeatureItem {
   icon: React.ElementType
 }
 
+// Item order mirrors the other harness sidebars (Droid is the reference):
+// configuration first, then Sessions, then Terminal.
 const features: FeatureItem[] = [
   { id: 'config', labelKey: 'omp.features.config', icon: Settings },
-  {
-    id: 'terminal',
-    labelKey: 'omp.features.terminal',
-    icon: TerminalSquare,
-  },
   {
     id: 'sessions',
     labelKey: 'omp.features.sessions',
     icon: MessageSquare,
+  },
+  {
+    id: 'terminal',
+    labelKey: 'omp.features.terminal',
+    icon: TerminalSquare,
   },
 ]
 
