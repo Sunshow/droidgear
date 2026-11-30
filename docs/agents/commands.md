@@ -27,7 +27,7 @@ npm run check:all        # All checks: typecheck, lint, ast-grep, format, rust c
 
 ```bash
 npm run typecheck        # TypeScript type checking
-npm run lint             # ESLint (strict, zero warnings allowed)
+npm run lint             # ESLint (strict, zero warnings allowed; cached in .eslintcache)
 npm run lint:fix         # ESLint with auto-fix
 npm run format           # Prettier format all files
 npm run format:check     # Check formatting without changes

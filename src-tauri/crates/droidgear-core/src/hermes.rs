@@ -282,6 +282,20 @@ fn hermes_config_path() -> Result<PathBuf, String> {
     Ok(hermes_config_dir()?.join("config.yaml"))
 }
 
+/// Hermes home directory for the current user (WSL-aware on Windows).
+///
+/// Sessions live in `state.db` directly under this directory; the session
+/// reader in `hermes_sessions` resolves the same path so a custom `paths.hermes`
+/// override moves both surfaces together.
+pub fn hermes_home_dir() -> Result<PathBuf, String> {
+    hermes_config_dir()
+}
+
+/// Hermes home directory for an explicit home directory (tests / custom paths).
+pub fn hermes_home_dir_for_home(home_dir: &Path) -> Result<PathBuf, String> {
+    hermes_config_dir_for_home(home_dir)
+}
+
 fn validate_profile_id(id: &str) -> Result<(), String> {
     let ok = id
         .chars()

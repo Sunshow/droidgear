@@ -1112,6 +1112,7 @@ fn nav_groups_cover_all_screens_exactly_once() {
         app::Screen::OpenClaw,
         app::Screen::Pi,
         app::Screen::Hermes,
+        app::Screen::HermesSessions,
         app::Screen::Sessions,
         app::Screen::Specs,
         app::Screen::Channels,
@@ -1134,6 +1135,24 @@ fn nav_groups_cover_all_screens_exactly_once() {
             .count();
         assert_eq!(occurrences, 1, "{screen:?} should appear exactly once");
     }
+}
+
+#[test]
+fn nav_group_order_matches_gui_sidebar() {
+    // The GUI tool switcher in LeftSideBar.tsx is authoritative; the TUI must
+    // list harnesses in the same order.
+    let labels: Vec<&str> = app::App::nav_groups()
+        .iter()
+        .filter(|group| !group.system)
+        .map(|group| group.label)
+        .collect();
+    assert_eq!(
+        labels,
+        vec![
+            "Droid", "OpenCode", "Codex", "Claude", "OpenClaw", "Hermes", "Pi", "OMP", "Copilot",
+            "Dsh",
+        ]
+    );
 }
 
 #[test]
@@ -2612,4 +2631,162 @@ fn format_codex_dsh_and_pi_session_details_include_token_and_cache_breakdown() {
         "{pi_formatted}"
     );
     assert!(pi_formatted.contains("Cost: $0.04"), "{pi_formatted}");
+}
+
+// --- Hermes sessions ---
+
+fn hermes_session_summary() -> droidgear_core::hermes_sessions::HermesSessionSummary {
+    droidgear_core::hermes_sessions::HermesSessionSummary {
+        id: "local-abc".to_string(),
+        title: "Summarize the article".to_string(),
+        source: "cli".to_string(),
+        model: "gpt-5".to_string(),
+        model_provider: "openai".to_string(),
+        project: "/work/demo".to_string(),
+        started_at: 1_700_000_000_000.0,
+        modified_at: 1_700_000_060_000.0,
+        message_count: 2,
+        tool_call_count: 1,
+        token_usage: droidgear_core::hermes_sessions::HermesTokenUsage {
+            input_tokens: 1_000.0,
+            output_tokens: 500.0,
+            cache_read_tokens: 3_000.0,
+            cache_creation_tokens: 1_000.0,
+            reasoning_tokens: 200.0,
+            total_tokens: 5_500.0,
+            cost: 0.04,
+        },
+        pinned: false,
+        archived: false,
+        parent_session_id: None,
+        profile: "default".to_string(),
+    }
+}
+
+#[test]
+fn hermes_is_in_hermes_nav_group() {
+    let group = app::App::group_of_screen(app::Screen::HermesSessions)
+        .expect("HermesSessions should be a nav item");
+    assert_eq!(app::App::nav_groups()[group].label, "Hermes");
+    assert!(app::App::nav_groups()[group]
+        .items
+        .iter()
+        .any(|(label, screen)| *label == "Sessions" && *screen == app::Screen::HermesSessions));
+}
+
+#[test]
+fn hermes_sessions_state_initializes_and_clamps() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    assert!(app.hermes_sessions.is_empty());
+    assert_eq!(app.hermes_sessions_index, 0);
+
+    app.hermes_sessions = vec![hermes_session_summary()];
+    app.hermes_sessions_index = 5;
+    app.clamp_indices();
+    assert_eq!(app.hermes_sessions_index, 0);
+}
+
+#[test]
+fn hermes_sessions_key_routes_view_action() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.hermes_sessions = vec![hermes_session_summary()];
+
+    let view = super::keys_hermes_sessions::handle_hermes_sessions_key(&mut app, KeyCode::Enter);
+    match view {
+        Some(super::Action::ViewHermesSession { id }) => assert_eq!(id, "local-abc"),
+        other => panic!("expected ViewHermesSession action, got {other:?}"),
+    }
+
+    // Read-only surface: `d` must not open a delete confirmation.
+    super::keys_hermes_sessions::handle_hermes_sessions_key(&mut app, KeyCode::Char('d'));
+    assert!(app.modal.is_none());
+
+    let down = super::keys_hermes_sessions::handle_hermes_sessions_key(&mut app, KeyCode::Down);
+    assert!(down.is_none());
+    assert_eq!(app.hermes_sessions_index, 1);
+    app.clamp_indices();
+    assert_eq!(app.hermes_sessions_index, 0);
+}
+
+#[test]
+fn format_hermes_session_detail_reports_tokens_and_roles() {
+    let detail = droidgear_core::hermes_sessions::HermesSessionDetail {
+        summary: hermes_session_summary(),
+        messages: vec![droidgear_core::hermes_sessions::HermesSessionMessage {
+            id: "message-1".to_string(),
+            role: "tool".to_string(),
+            tool_name: Some("terminal".to_string()),
+            content: vec![droidgear_core::sessions::ContentBlock {
+                content_type: "text".to_string(),
+                text: Some("command output".to_string()),
+                thinking: None,
+            }],
+            timestamp: "2023-11-14T22:13:20.000Z".to_string(),
+            is_active: true,
+        }],
+        usage_breakdown: vec![
+            droidgear_core::sessions::SessionUsageBreakdown {
+                label: String::new(),
+                detail: None,
+                model: "gpt-5".to_string(),
+                model_provider: "openai".to_string(),
+                call_count: Some(4),
+                token_usage: hermes_session_summary().token_usage.to_token_usage(),
+                cost: 0.04,
+            },
+            droidgear_core::sessions::SessionUsageBreakdown {
+                label: "title_generation".to_string(),
+                detail: None,
+                model: "gpt-5-mini".to_string(),
+                model_provider: "openai".to_string(),
+                call_count: Some(1),
+                token_usage: droidgear_core::sessions::TokenUsage {
+                    input_tokens: 200.0,
+                    output_tokens: 20.0,
+                    ..Default::default()
+                },
+                cost: 0.0,
+            },
+        ],
+    };
+
+    let formatted = super::actions::format_hermes_session_detail(&detail);
+    assert!(formatted.contains("Source: cli"), "{formatted}");
+    assert!(formatted.contains("Messages: 2"), "{formatted}");
+    assert!(formatted.contains("Tool calls: 1"), "{formatted}");
+    assert!(
+        formatted.contains("Tokens: 5.5K total (Input: 5.0K, Output: 500, Thinking: 200)"),
+        "{formatted}"
+    );
+    assert!(formatted.contains("Cost: $0.04"), "{formatted}");
+    // Auxiliary task rows explain why the session total exceeds the transcript.
+    assert!(
+        formatted.contains("Usage by task (220 outside the transcript):"),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains("  conversation: openai/gpt-5, 4 calls, 5.5K tok, $0.04"),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains("  title_generation: openai/gpt-5-mini, 1 calls, 220 tok"),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains("[tool | active | 2023-11-14T22:13:20.000Z] · terminal"),
+        "{formatted}"
+    );
+    assert!(formatted.contains("command output"), "{formatted}");
+}
+
+#[test]
+fn format_hermes_session_detail_skips_empty_usage_breakdown() {
+    let detail = droidgear_core::hermes_sessions::HermesSessionDetail {
+        summary: hermes_session_summary(),
+        messages: Vec::new(),
+        usage_breakdown: Vec::new(),
+    };
+
+    let formatted = super::actions::format_hermes_session_detail(&detail);
+    assert!(!formatted.contains("Usage by task"), "{formatted}");
 }

@@ -33,6 +33,7 @@ vi.mock('streamdown', () => ({
 }))
 
 import { render, screen, waitFor } from '@/test/test-utils'
+import { stubIntersectionObserver } from '@/test/intersection-observer'
 import { OmpSessionsPage } from './OmpSessionsPage'
 
 Object.defineProperty(Element.prototype, 'scrollTo', {
@@ -190,40 +191,7 @@ describe('OmpSessionsPage', () => {
       status: 'ok',
       data: manySessions,
     })
-
-    // Stub IntersectionObserver and capture the sentinel callback so the
-    // test can simulate scrolling to the bottom of the list.
-    let triggerSentinel: (() => void) | undefined
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        root = null
-        rootMargin = ''
-        thresholds: number[] = []
-        constructor(
-          callback: IntersectionObserverCallback,
-          _options?: IntersectionObserverInit
-        ) {
-          triggerSentinel = () =>
-            callback(
-              [{ isIntersecting: true } as IntersectionObserverEntry],
-              this as unknown as IntersectionObserver
-            )
-        }
-        observe() {
-          /* no-op in tests */
-        }
-        unobserve() {
-          /* no-op in tests */
-        }
-        disconnect() {
-          /* no-op in tests */
-        }
-        takeRecords(): IntersectionObserverEntry[] {
-          return []
-        }
-      }
-    )
+    const triggerSentinel = stubIntersectionObserver()
 
     render(<OmpSessionsPage />)
 
@@ -231,7 +199,7 @@ describe('OmpSessionsPage', () => {
     expect(screen.getByText('Session 19')).toBeInTheDocument()
     expect(screen.queryByText('Session 20')).not.toBeInTheDocument()
 
-    act(() => triggerSentinel?.())
+    act(() => triggerSentinel())
 
     expect(await screen.findByText('Session 39')).toBeInTheDocument()
     expect(screen.queryByText('Session 40')).not.toBeInTheDocument()

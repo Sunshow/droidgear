@@ -41,3 +41,6 @@ openspec/
 
 # Local cargo config (e.g. sccache rustc-wrapper) — machine-specific, never committed
 .cargo/config.toml
+
+# ESLint type-aware lint cache (npm run lint)
+.eslintcache

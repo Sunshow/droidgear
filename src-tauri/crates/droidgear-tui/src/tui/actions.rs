@@ -232,6 +232,20 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
             editor::open_in_pager(temp.path())?;
             Ok(())
         }
+        Action::ViewHermesSession { id } => {
+            let detail = droidgear_core::hermes_sessions::get_hermes_session_detail_for_home(
+                &app.home_dir,
+                &id,
+            )
+            .map_err(anyhow::Error::msg)?;
+            let text = format_hermes_session_detail(&detail);
+
+            let mut temp = NamedTempFile::new().context("create temp file")?;
+            temp.write_all(text.as_bytes()).context("write temp file")?;
+            temp.flush().context("flush temp file")?;
+            editor::open_in_pager(temp.path())?;
+            Ok(())
+        }
         Action::EditSpec { path } => {
             let path = PathBuf::from(path);
             editor::open_in_editor(&path)?;
@@ -361,6 +375,60 @@ fn append_token_detail_lines(
     }
 }
 
+/// Renders the shared usage split (Hermes tasks, OMP auxiliary calls).
+///
+/// Kept to one line per row and skipped entirely when it would only restate
+/// the headline totals, so the pager stays transcript-first.
+fn append_usage_breakdown(
+    out: &mut String,
+    rows: &[droidgear_core::sessions::SessionUsageBreakdown],
+) {
+    use droidgear_core::sessions::SessionUsageBreakdown;
+    if !SessionUsageBreakdown::is_informative(rows) {
+        return;
+    }
+    let auxiliary = SessionUsageBreakdown::auxiliary_tokens(rows);
+    if auxiliary > 0.0 {
+        out.push_str(&format!(
+            "Usage by task ({} outside the transcript):\n",
+            format_compact_tokens(auxiliary)
+        ));
+    } else {
+        out.push_str("Usage by task:\n");
+    }
+    for row in rows {
+        let usage = &row.token_usage;
+        let task = if row.label.is_empty() {
+            "conversation"
+        } else {
+            row.label.as_str()
+        };
+        let model = if row.model_provider.is_empty() {
+            row.model.clone()
+        } else {
+            format!("{}/{}", row.model_provider, row.model)
+        };
+        let calls = row
+            .call_count
+            .map(|count| format!(", {count} calls"))
+            .unwrap_or_default();
+        let hint = row
+            .detail
+            .as_deref()
+            .map(|detail| format!(" ({detail})"))
+            .unwrap_or_default();
+        let cost = if row.cost > 0.0 {
+            format!(", {}", format_session_cost(row.cost))
+        } else {
+            String::new()
+        };
+        out.push_str(&format!(
+            "  {task}{hint}: {model}{calls}, {} tok{cost}\n",
+            format_compact_tokens(usage.total_tokens())
+        ));
+    }
+}
+
 pub(super) fn format_session_detail(detail: &droidgear_core::sessions::SessionDetail) -> String {
     let mut out = String::new();
     out.push_str(&format!("Title: {}\n", detail.title));
@@ -379,6 +447,66 @@ pub(super) fn format_session_detail(detail: &droidgear_core::sessions::SessionDe
         out.push_str(&format!("[{}] {}\n", m.role, m.timestamp));
         for block in &m.content {
             if let Some(text) = block.text.as_deref() {
+                out.push_str(text);
+                if !text.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+            if let Some(thinking) = block.thinking.as_deref() {
+                out.push_str("(thinking)\n");
+                out.push_str(thinking);
+                if !thinking.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+        }
+        out.push('\n');
+    }
+
+    out
+}
+
+pub(super) fn format_hermes_session_detail(
+    detail: &droidgear_core::hermes_sessions::HermesSessionDetail,
+) -> String {
+    let summary = &detail.summary;
+    let mut out = String::new();
+    out.push_str(&format!("Title: {}\n", summary.title));
+    out.push_str(&format!("Source: {}\n", summary.source));
+    out.push_str(&format!("Project: {}\n", summary.project));
+    out.push_str(&format!("Model: {}\n", summary.model));
+    out.push_str(&format!("Provider: {}\n", summary.model_provider));
+    out.push_str(&format!("Messages: {}\n", summary.message_count));
+    out.push_str(&format!("Tool calls: {}\n", summary.tool_call_count));
+    append_token_detail_lines(
+        &mut out,
+        &summary.token_usage.to_token_usage(),
+        None,
+        Some(summary.token_usage.cost),
+    );
+
+    // Auxiliary calls (title/vision generation, approval, review, probes) are
+    // billed to the session but never appear in the transcript.
+    append_usage_breakdown(&mut out, &detail.usage_breakdown);
+    out.push('\n');
+
+    for message in &detail.messages {
+        let state = if message.is_active {
+            "active"
+        } else {
+            "compacted"
+        };
+        let mut header = format!("[{} | {} | {}]", message.role, state, message.timestamp);
+        if let Some(name) = message.tool_name.as_deref() {
+            header.push_str(&format!(" · {name}"));
+        }
+        out.push_str(&header);
+        out.push('\n');
+        for block in &message.content {
+            if let Some(text) = block.text.as_deref() {
+                if block.content_type == "toolCall" {
+                    out.push_str("-> call: ");
+                }
                 out.push_str(text);
                 if !text.ends_with('\n') {
                     out.push('\n');

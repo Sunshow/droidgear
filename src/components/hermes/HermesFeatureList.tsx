@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Cpu, TerminalSquare } from 'lucide-react'
+import { Cpu, MessageSquare, TerminalSquare } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ActionButton } from '@/components/ui/action-button'
 import { useUIStore, type HermesSubView } from '@/store/ui-store'
@@ -12,6 +12,11 @@ interface FeatureItem {
 
 const features: FeatureItem[] = [
   { id: 'model', labelKey: 'hermes.features.model', icon: Cpu },
+  {
+    id: 'sessions',
+    labelKey: 'hermes.features.sessions',
+    icon: MessageSquare,
+  },
   {
     id: 'terminal',
     labelKey: 'hermes.features.terminal',

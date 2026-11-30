@@ -51,6 +51,7 @@ pub(super) fn handle_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
         app::Screen::Hermes => handle_hermes_key(app, code),
         app::Screen::HermesProfile => handle_hermes_profile_key(app, code),
         app::Screen::HermesProvider => handle_hermes_provider_key(app, code),
+        app::Screen::HermesSessions => handle_hermes_sessions_key(app, code),
         app::Screen::Sessions => handle_sessions_key(app, code),
         app::Screen::Specs => handle_specs_key(app, code),
         app::Screen::Channels => handle_channels_key(app, code),

@@ -123,6 +123,7 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 - **Configuration Management** - Hermes Agent YAML profile management
 - **Reasoning Effort** - Set reasoning effort independently for each Hermes profile (none/minimal/low/medium/high/xhigh/max/ultra)
 - **Channel Import** - Import Hermes Agent configuration from channels
+- **Session History** - Read-only browser for the sessions Hermes records in `~/.hermes/state.db` (CLI / TUI / Desktop / gateway platforms), with thinking streams, tool calls, token/cache stats, and a per-task usage split (conversation / approval / title generation / vision / background review / compression); the same widget renders OMP's auxiliary calls; the database is only ever opened read-only, so deleting and renaming stay in `hermes sessions`
 
 ### Pi Support
 
@@ -162,7 +163,7 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 - **Model Roles** - Manage all 15 model roles in `~/.omp/agent/config.yml` (including `vision`, `memory`, `image`, `judge` …), `defaultThinkingLevel`, and `modelPresets`, and load them from the live config; deleting a provider or shrinking a model list repairs roles that would dangle
 - **Channel Import** - Create or update a provider from a channel in three steps (channel, token, models); protocol, base URL and model specs are inferred by the same core routine the TUI uses
 - **Model Fields** - Edit `maxContextWindow`, `imageInputDecoder`, `omitMaxOutputTokens` and `preferWebsockets` per model, plus the provider `transport`
-- **Session History** - Browse `~/.omp/agent/sessions` JSONL logs (GUI): list or project-grouped views, active-branch rendering with thinking blocks, follow new messages, hide empty sessions, and delete. The list loads in batches as you scroll
+- **Session History** - Browse `~/.omp/agent/sessions` JSONL logs (GUI): list or project-grouped views, active-branch rendering with thinking blocks, follow new messages, hide empty sessions, and delete. The list loads in batches as you scroll. The detail header also shows OMP's auxiliary `model_usage` calls (judges, completion probes, auto-thinking) that are billed to the session but never appear in the transcript
 
 ### Playground
 
@@ -221,7 +222,7 @@ The TUI version supports the following configuration management features:
 - **Codex Profiles**: Configuration file management, change preview, one-click apply
 - **OpenCode Profiles**: Provider/Auth configuration management
 - **OpenClaw Profiles**: Configuration management and apply (with Subagents/Helpers nav entries)
-- **Hermes Profiles**: Configuration management and apply
+- **Hermes Profiles**: Configuration management and apply, including a read-only session browser (`state.db`)
 - **Pi Profiles**: Provider/Model configuration management and apply, with `D` / `M` / `T` / `x` for the startup model
 - **Dsh**: Visual profile configuration (`c`), plus `llm-pi-ai.providers` and credential management (channel import, model fetching, the official DeepSeek API key, default reasoning, and the default model)
 - **Copilot Profiles**: BYOK profile configuration and apply (with channel import and temporary run)
@@ -286,7 +287,7 @@ DroidGear reads and writes to `~/.factory/settings.json`:
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 20.11+
 - Rust (latest stable)
 - Platform-specific dependencies: https://tauri.app/start/prerequisites/
 
