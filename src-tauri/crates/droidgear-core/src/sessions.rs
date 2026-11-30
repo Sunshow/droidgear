@@ -116,6 +116,51 @@ pub struct SessionSummary {
     pub path: String,
 }
 
+/// One row of a session's usage breakdown.
+///
+/// Some harnesses book work the transcript never shows under its own label:
+/// Hermes splits the conversation from auxiliary calls (`approval`,
+/// `title_generation`, `vision`, `background_review`, `compression`), OMP does
+/// the same for judge / probe calls (`role` + `purpose`). Both map onto this
+/// shape so the GUI and TUI can render one shared widget.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionUsageBreakdown {
+    /// Stable machine label (`""` = the conversation itself). The UI
+    /// translates the labels it knows and otherwise shows the raw value.
+    pub label: String,
+    /// Optional human hint shown after the label (e.g. OMP's `role`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub model: String,
+    pub model_provider: String,
+    /// API calls attributed to this row, when the harness records it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_count: Option<u32>,
+    pub token_usage: TokenUsage,
+    /// Cost attributed to this row, when the harness records it.
+    #[serde(default)]
+    pub cost: f64,
+}
+
+impl SessionUsageBreakdown {
+    /// Token total of the auxiliary rows only — the part of the spend the
+    /// transcript cannot explain.
+    pub fn auxiliary_tokens(rows: &[Self]) -> f64 {
+        rows.iter()
+            .filter(|row| !row.label.is_empty())
+            .map(|row| row.token_usage.total_tokens())
+            .sum()
+    }
+
+    /// True when the rows carry more than the transcript already shows: some
+    /// auxiliary task, or several models in one session. Callers use this to
+    /// keep the (collapsed) breakdown out of the UI when it adds nothing.
+    pub fn is_informative(rows: &[Self]) -> bool {
+        rows.iter().any(|row| !row.label.is_empty()) || rows.len() > 1
+    }
+}
+
 /// Message content block
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]

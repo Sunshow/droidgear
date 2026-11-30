@@ -115,6 +115,9 @@ pub fn run() {
         .manage(commands::dsh_sessions::DshSessionsWatcherState(Mutex::new(
             None,
         )))
+        .manage(commands::hermes_sessions::HermesSessionsWatcherState(
+            Mutex::new(None),
+        ))
         .setup(|app| {
             log::info!("Application starting up");
             log::debug!(

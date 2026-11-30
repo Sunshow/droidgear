@@ -97,6 +97,11 @@ const HermesConfigPage = lazy(() =>
     default: m.HermesConfigPage,
   }))
 )
+const HermesSessionsPage = lazy(() =>
+  import('@/components/hermes/HermesSessionsPage').then(m => ({
+    default: m.HermesSessionsPage,
+  }))
+)
 const PiConfigPage = lazy(() =>
   import('@/components/pi/PiConfigPage').then(m => ({
     default: m.PiConfigPage,
@@ -263,7 +268,12 @@ export function MainWindowContent({
     }
 
     if (currentView === 'hermes') {
-      return hermesSubView === 'terminal' ? null : <HermesConfigPage />
+      return (
+        <>
+          {hermesSubView === 'model' && <HermesConfigPage />}
+          {hermesSubView === 'sessions' && <HermesSessionsPage />}
+        </>
+      )
     }
 
     if (currentView === 'pi') {

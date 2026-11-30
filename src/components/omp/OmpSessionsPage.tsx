@@ -46,6 +46,7 @@ import {
   SessionTokenBadges,
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
+import { SessionUsageBreakdown } from '@/components/sessions/SessionUsageBreakdown'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -623,6 +624,9 @@ export function OmpSessionsPage() {
                     </Tooltip>
                   </div>
                   <SessionTokenStats tokenUsage={summary.tokenUsage} />
+                  <SessionUsageBreakdown
+                    rows={selectedSession.usageBreakdown}
+                  />
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">

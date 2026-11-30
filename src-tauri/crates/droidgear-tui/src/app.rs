@@ -13,6 +13,7 @@ use droidgear_core::{
     factory_auth_profiles::AuthProfile,
     factory_settings::{CustomModel, MissionModelSettings, ModelInfo},
     hermes::HermesProfile,
+    hermes_sessions::HermesSessionSummary,
     mcp::McpServer,
     omp::{OmpCustomProviderEntry, OmpProfile},
     openclaw::{OpenClawProfile, OpenClawSubAgent},
@@ -75,6 +76,7 @@ pub enum Screen {
     DshSessions,
     Hermes,
     HermesProfile,
+    HermesSessions,
     HermesProvider,
     Sessions,
     Specs,
@@ -1117,6 +1119,8 @@ pub struct App {
     pub copilot_index: usize,
     pub pi_sessions: Vec<PiSessionSummary>,
     pub pi_sessions_index: usize,
+    pub hermes_sessions: Vec<HermesSessionSummary>,
+    pub hermes_sessions_index: usize,
 }
 
 /// A navigation group shown in the left sidebar. Groups mirror the GUI's
@@ -1314,6 +1318,8 @@ impl App {
             copilot_index: 0,
             pi_sessions: Vec::new(),
             pi_sessions_index: 0,
+            hermes_sessions: Vec::new(),
+            hermes_sessions_index: 0,
             dsh_sessions: Vec::new(),
             dsh_sessions_index: 0,
         }
@@ -1339,6 +1345,13 @@ impl App {
                 ],
                 system: false,
             },
+            // Harness order below mirrors the GUI sidebar tool switcher
+            // (`src/components/layout/LeftSideBar.tsx`), which is authoritative.
+            NavGroup {
+                label: "OpenCode",
+                items: &[("Providers", Screen::OpenCode)],
+                system: false,
+            },
             NavGroup {
                 label: "Codex",
                 items: &[
@@ -1346,6 +1359,11 @@ impl App {
                     ("Auth Profiles", Screen::CodexAuth),
                     ("Sessions", Screen::CodexSessions),
                 ],
+                system: false,
+            },
+            NavGroup {
+                label: "Claude",
+                items: &[("Settings", Screen::ClaudeSettings)],
                 system: false,
             },
             NavGroup {
@@ -1358,18 +1376,11 @@ impl App {
                 system: false,
             },
             NavGroup {
-                label: "OpenCode",
-                items: &[("Providers", Screen::OpenCode)],
-                system: false,
-            },
-            NavGroup {
-                label: "Claude",
-                items: &[("Settings", Screen::ClaudeSettings)],
-                system: false,
-            },
-            NavGroup {
                 label: "Hermes",
-                items: &[("Profiles", Screen::Hermes)],
+                items: &[
+                    ("Profiles", Screen::Hermes),
+                    ("Sessions", Screen::HermesSessions),
+                ],
                 system: false,
             },
             NavGroup {
@@ -1908,6 +1919,9 @@ impl App {
         }
         if self.pi_sessions_index >= self.pi_sessions.len() {
             self.pi_sessions_index = self.pi_sessions.len().saturating_sub(1);
+        }
+        if self.hermes_sessions_index >= self.hermes_sessions.len() {
+            self.hermes_sessions_index = self.hermes_sessions.len().saturating_sub(1);
         }
         if self.specs_index >= self.specs.len() {
             self.specs_index = self.specs.len().saturating_sub(1);

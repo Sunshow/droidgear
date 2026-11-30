@@ -4,9 +4,9 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::commands::{
         channel, channel_export, claude, claude_settings, codex, codex_auth_profiles,
         codex_sessions, config, connectivity, copilot, droid_settings, dsh, dsh_config,
-        dsh_sessions, env, factory_auth_profiles, hermes, image, mcp, notifications, omp,
-        omp_sessions, openclaw, opencode, paths, pi, pi_sessions, playground, preferences,
-        recovery, sessions, specs, updater, video, window,
+        dsh_sessions, env, factory_auth_profiles, hermes, hermes_sessions, image, mcp,
+        notifications, omp, omp_sessions, openclaw, opencode, paths, pi, pi_sessions, playground,
+        preferences, recovery, sessions, specs, updater, video, window,
     };
 
     Builder::<tauri::Wry>::new().commands(collect_commands![
@@ -141,6 +141,10 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         hermes::apply_hermes_profile,
         hermes::get_hermes_config_status,
         hermes::read_hermes_current_config,
+        hermes_sessions::list_hermes_sessions,
+        hermes_sessions::get_hermes_session_detail,
+        hermes_sessions::start_hermes_sessions_watcher,
+        hermes_sessions::stop_hermes_sessions_watcher,
         pi::list_pi_profiles,
         pi::get_pi_profile,
         pi::save_pi_profile,

@@ -544,6 +544,15 @@ pub(super) fn refresh_hermes(app: &mut app::App) {
     }
 }
 
+/// Read-only Hermes transcript list from `$HERMES_HOME/state.db`. Nothing is
+/// created or migrated here — an absent database simply means "no sessions".
+pub(super) fn refresh_hermes_sessions(app: &mut app::App) {
+    match droidgear_core::hermes_sessions::list_hermes_sessions_for_home(&app.home_dir) {
+        Ok(list) => app.hermes_sessions = list,
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
 pub(super) fn refresh_hermes_detail(app: &mut app::App) {
     let Some(id) = app.hermes_detail_id.clone() else {
         app.hermes_detail = None;
