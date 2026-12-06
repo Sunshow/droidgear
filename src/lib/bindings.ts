@@ -1443,6 +1443,41 @@ async readHermesCurrentConfig() : Promise<Result<HermesCurrentConfig, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listHermesSessions() : Promise<Result<HermesSessionSummary[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_hermes_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getHermesSessionDetail(sessionId: string) : Promise<Result<HermesSessionDetail, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_hermes_session_detail", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Watches the Hermes home directory (not the database) for `state.db` writes.
+ */
+async startHermesSessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_hermes_sessions_watcher") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopHermesSessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_hermes_sessions_watcher") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * List all Pi profiles
  */
@@ -3780,6 +3815,47 @@ models: HermesModelConfig[];
  * 选项：none, minimal, low, medium, high, xhigh, max, ultra
  */
 reasoningEffort?: string | null }
+export type HermesSessionDetail = { summary: HermesSessionSummary; messages: HermesSessionMessage[]; 
+/**
+ * Per-task usage from `session_model_usage`. Hermes books the main turn
+ * under `task = ""` and everything it runs on the side (approval,
+ * title/vision generation, background review, compression) under its own
+ * task, so these rows explain why the session total can exceed the
+ * transcript's usage. See [`crate::sessions::SessionUsageBreakdown`].
+ */
+usageBreakdown: SessionUsageBreakdown[] }
+export type HermesSessionMessage = { id: string; role: string; toolName?: string | null; content: ContentBlock[]; 
+/**
+ * Message timestamp (RFC 3339), matching the other session readers.
+ */
+timestamp: string; 
+/**
+ * False for rows Hermes compacted or deactivated (kept for context).
+ */
+isActive: boolean }
+export type HermesSessionSummary = { id: string; title: string; 
+/**
+ * Where the conversation came from (`cli`, `desktop`, `tui`, `local`,
+ * `weixin`, `kanban`, …).
+ */
+source: string; model: string; modelProvider: string; 
+/**
+ * The session's working directory, used as the project label.
+ */
+project: string; 
+/**
+ * Start of the conversation, milliseconds since the Unix epoch.
+ */
+startedAt: number; 
+/**
+ * Last activity (falls back to the start), milliseconds.
+ */
+modifiedAt: number; messageCount: number; toolCallCount: number; tokenUsage: HermesTokenUsage; pinned: boolean; archived: boolean; parentSessionId?: string | null; profile: string }
+/**
+ * Token accounting for one session, mirroring the other session readers so
+ * the GUI/TUI token widgets work unchanged.
+ */
+export type HermesTokenUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheCreationTokens: number; reasoningTokens: number; totalTokens: number; cost: number }
 /**
  * One generated image, surfaced to the UI and stored with the task.
  */
@@ -4057,7 +4133,14 @@ export type OmpRoleOptions = { providers: string[]; models: Partial<{ [key in st
  * The repair pass. `adjusted` is true when config.yml was rewritten.
  */
 export type OmpRoleReconcile = { adjusted: boolean; adjustments: OmpRoleAdjustment[]; thinking?: OmpThinkingAdjustment | null; roles: OmpModelRoles }
-export type OmpSessionDetail = { summary: OmpSessionSummary; messages: OmpSessionMessage[] }
+export type OmpSessionDetail = { summary: OmpSessionSummary; messages: OmpSessionMessage[]; 
+/**
+ * Auxiliary calls straight from OMP's `model_usage` entries (judges,
+ * completion probes, auto-thinking), which never appear in the transcript
+ * yet are billed to the session. Same shape as Hermes', see
+ * [`crate::sessions::SessionUsageBreakdown`].
+ */
+usageBreakdown: SessionUsageBreakdown[] }
 export type OmpSessionMessage = { id: string; role: string; content: ContentBlock[]; timestamp: string; isActiveBranch: boolean }
 export type OmpSessionSummary = { id: string; title: string; project: string; model: string; modelProvider: string; modifiedAt: number; messageCount: number; tokenUsage: OmpTokenUsage; path: string }
 /**
@@ -4328,6 +4411,33 @@ inclusiveTokenUsage?: TokenUsage | null;
  * Full path to the session files (without extension)
  */
 path: string }
+/**
+ * One row of a session's usage breakdown.
+ * 
+ * Some harnesses book work the transcript never shows under its own label:
+ * Hermes splits the conversation from auxiliary calls (`approval`,
+ * `title_generation`, `vision`, `background_review`, `compression`), OMP does
+ * the same for judge / probe calls (`role` + `purpose`). Both map onto this
+ * shape so the GUI and TUI can render one shared widget.
+ */
+export type SessionUsageBreakdown = { 
+/**
+ * Stable machine label (`""` = the conversation itself). The UI
+ * translates the labels it knows and otherwise shows the raw value.
+ */
+label: string; 
+/**
+ * Optional human hint shown after the label (e.g. OMP's `role`).
+ */
+detail?: string | null; model: string; modelProvider: string; 
+/**
+ * API calls attributed to this row, when the harness records it.
+ */
+callCount?: number | null; tokenUsage: TokenUsage; 
+/**
+ * Cost attributed to this row, when the harness records it.
+ */
+cost?: number }
 /**
  * Information about a single settings file
  */

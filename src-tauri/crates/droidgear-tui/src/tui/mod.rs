@@ -31,6 +31,7 @@ mod keys_dsh_sessions;
 mod keys_factory;
 mod keys_factory_auth;
 mod keys_hermes;
+mod keys_hermes_sessions;
 mod keys_main;
 mod keys_mcp;
 mod keys_missions;
@@ -72,6 +73,7 @@ use keys_dsh_config::handle_dsh_config_key;
 use keys_dsh_sessions::handle_dsh_sessions_key;
 use keys_factory::{handle_factory_key, handle_factory_model_key, normalize_factory_models};
 use keys_hermes::{handle_hermes_key, handle_hermes_profile_key, handle_hermes_provider_key};
+use keys_hermes_sessions::handle_hermes_sessions_key;
 use keys_main::handle_key;
 use keys_mcp::{
     handle_mcp_args_key, handle_mcp_key, handle_mcp_key_values_key, handle_mcp_server_key,
@@ -190,6 +192,9 @@ enum Action {
     },
     ViewDshSession {
         path: String,
+    },
+    ViewHermesSession {
+        id: String,
     },
     EditSpec {
         path: String,
@@ -343,6 +348,7 @@ fn refresh_screen_data(app: &mut app::App) {
             refresh_hermes(app);
             refresh_hermes_detail(app);
         }
+        app::Screen::HermesSessions => refresh_hermes_sessions(app),
         app::Screen::Sessions => refresh_sessions(app),
         app::Screen::CodexSessions => refresh_codex_sessions(app),
         app::Screen::Copilot => refresh_copilot(app),

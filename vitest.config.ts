@@ -1,13 +1,13 @@
 import path from 'path'
 import { defineConfig } from 'vitest/config'
-import react, { reactCompilerPreset } from '@vitejs/plugin-react'
-import babel from '@rolldown/plugin-babel'
+import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  plugins: [
-    react(),
-    babel({ presets: [reactCompilerPreset()] }),
-  ],
+  // No `@rolldown/plugin-babel` + React Compiler preset here on purpose: the
+  // compiler only adds memoization (it does not change behaviour), and running
+  // it over every test module graph costs ~9s per suite run. `vite build`
+  // still applies it, so the shipped bundle is compiler output.
+  plugins: [react()],
   test: {
     globals: true,
     environment: 'jsdom',
@@ -40,9 +40,9 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
       'tauri-pty': path.resolve(
-        __dirname,
+        import.meta.dirname,
         './node_modules/tauri-pty/dist/index.es.js'
       ),
     },

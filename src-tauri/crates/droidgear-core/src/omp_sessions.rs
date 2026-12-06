@@ -61,6 +61,11 @@ pub struct OmpSessionDetail {
     pub summary: OmpSessionSummary,
     // Displayable history in append order.
     pub messages: Vec<OmpSessionMessage>,
+    /// Auxiliary calls straight from OMP's `model_usage` entries (judges,
+    /// completion probes, auto-thinking), which never appear in the transcript
+    /// yet are billed to the session. Same shape as Hermes', see
+    /// [`crate::sessions::SessionUsageBreakdown`].
+    pub usage_breakdown: Vec<crate::sessions::SessionUsageBreakdown>,
 }
 
 // Deserialize only the fields needed for history. Tool arguments, images and
@@ -77,6 +82,11 @@ struct Entry {
     cwd: String,
     title: Option<String>,
     model: Option<String>,
+    /// `model_usage` entries: what the auxiliary call was for, and which slot
+    /// asked for it (`judge`, `advisor`, …).
+    purpose: Option<String>,
+    role: Option<String>,
+    provider: Option<String>,
     message: Option<Message>,
     content: Option<Content>,
     display: bool,
@@ -284,6 +294,7 @@ fn read_session(path: &Path, include_messages: bool) -> Result<OmpSessionDetail,
     let mut last_title_change: Option<String> = None;
     let mut first_message = String::new();
     let mut usage = OmpTokenUsage::default();
+    let mut usage_breakdown: Vec<crate::sessions::SessionUsageBreakdown> = Vec::new();
     let mut message_count = 0;
     let mut activity: Option<f64> = None;
 
@@ -390,8 +401,70 @@ fn read_session(path: &Path, include_messages: bool) -> Result<OmpSessionDetail,
                 }
             }
             "model_usage" => {
-                // Auxiliary (e.g. judge) usage entries are intentionally not
-                // summed; assistant message usage is the session's headline.
+                // Auxiliary (e.g. judge) usage entries are not summed into the
+                // headline; they are reported separately in the breakdown.
+                if let Some(usage) = entry.usage.as_ref() {
+                    let purpose = entry
+                        .purpose
+                        .take()
+                        .map(|value| value.trim().to_string())
+                        .filter(|value| !value.is_empty());
+                    let role = entry
+                        .role
+                        .take()
+                        .map(|value| value.trim().to_string())
+                        .filter(|value| !value.is_empty());
+                    // Prefer the purpose ("auto-thinking") and keep the slot
+                    // (`judge`) as the hint; fall back to whichever exists.
+                    let (label, detail) = match (purpose, role) {
+                        (Some(purpose), role) => (purpose, role),
+                        (None, Some(role)) => (role, None),
+                        (None, None) => ("auxiliary".to_string(), None),
+                    };
+                    let model = entry.model.take().unwrap_or_default();
+                    let provider = entry.provider.take().unwrap_or_default();
+                    let (provider, model) = if model.contains('/') {
+                        split_model(&model)
+                    } else {
+                        (provider, model)
+                    };
+                    let row = crate::sessions::SessionUsageBreakdown {
+                        label,
+                        detail,
+                        model,
+                        model_provider: provider,
+                        call_count: Some(1),
+                        token_usage: crate::sessions::TokenUsage {
+                            input_tokens: usage.input,
+                            output_tokens: usage.output,
+                            cache_read_tokens: usage.cache_read,
+                            cache_creation_tokens: usage.cache_write,
+                            thinking_tokens: usage.reasoning_tokens,
+                        },
+                        cost: usage.cost.total,
+                    };
+                    // One row per (label, detail, provider, model): a session
+                    // can run the same probe dozens of times.
+                    match usage_breakdown.iter_mut().find(|existing| {
+                        existing.label == row.label
+                            && existing.detail == row.detail
+                            && existing.model == row.model
+                            && existing.model_provider == row.model_provider
+                    }) {
+                        Some(existing) => {
+                            existing.token_usage.input_tokens += row.token_usage.input_tokens;
+                            existing.token_usage.output_tokens += row.token_usage.output_tokens;
+                            existing.token_usage.cache_read_tokens +=
+                                row.token_usage.cache_read_tokens;
+                            existing.token_usage.cache_creation_tokens +=
+                                row.token_usage.cache_creation_tokens;
+                            existing.token_usage.thinking_tokens += row.token_usage.thinking_tokens;
+                            existing.cost += row.cost;
+                            existing.call_count = Some(existing.call_count.unwrap_or(0) + 1);
+                        }
+                        None => usage_breakdown.push(row),
+                    }
+                }
             }
             "custom_message" if entry.display => {
                 blocks = display_blocks(entry.content, false);
@@ -477,6 +550,19 @@ fn read_session(path: &Path, include_messages: bool) -> Result<OmpSessionDetail,
                 .replace('/', std::path::MAIN_SEPARATOR_STR),
         },
         messages,
+        usage_breakdown: if include_messages {
+            // Sort the biggest spend first; the conversation itself is not a
+            // row here because assistant messages already carry it.
+            usage_breakdown.sort_by(|a, b| {
+                b.token_usage
+                    .total_tokens()
+                    .total_cmp(&a.token_usage.total_tokens())
+                    .then_with(|| a.label.cmp(&b.label))
+            });
+            usage_breakdown
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -573,6 +659,9 @@ mod tests {
 {"type":"message","id":"result-1","parentId":"assistant-1","timestamp":"2026-01-01T00:00:03.000Z","message":{"role":"toolResult","content":[{"type":"text","text":"ok"}]}}
 {"type":"title_change","id":"name-1","parentId":"result-1","timestamp":"2026-01-01T00:00:04.000Z","title":"Old title","source":"auto"}
 {"type":"message","id":"branch-1","parentId":"user-1","timestamp":"2026-01-01T00:00:05.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5","content":"Alternate answer","usage":{"input":1,"output":1,"totalTokens":2}}}
+{"type":"model_usage","id":"mu-1","parentId":"branch-1","timestamp":"2026-01-01T00:00:06.000Z","purpose":"auto-thinking","role":"judge","provider":"openai","model":"gpt-5-mini","usage":{"input":200,"output":20,"cacheRead":0,"cacheWrite":0,"totalTokens":220,"reasoningTokens":10,"cost":{"total":0.001}}}
+{"type":"model_usage","id":"mu-2","parentId":"mu-1","timestamp":"2026-01-01T00:00:07.000Z","purpose":"task-completion-probe","provider":"openai","model":"gpt-5-mini","usage":{"input":30,"output":10,"cacheRead":100,"cacheWrite":5,"totalTokens":145,"cost":{"total":0.002}}}
+{"type":"model_usage","id":"mu-3","parentId":"mu-2","timestamp":"2026-01-01T00:00:08.000Z","purpose":"task-completion-probe","provider":"openai","model":"gpt-5-mini","usage":{"input":10,"output":2,"totalTokens":12,"cost":{"total":0.0005}}}
 "#,
         )
         .unwrap();
@@ -629,6 +718,44 @@ mod tests {
             .iter()
             .any(|b| b.content_type == "toolCall"
                 && b.text.as_deref() == Some("bash: Checking the parser")));
+    }
+
+    #[test]
+    fn detail_reports_auxiliary_usage_breakdown() {
+        let home = TempDir::new().unwrap();
+        let path = write_session(home.path());
+        let detail = get_omp_session_detail_for_home(home.path(), &path.to_string_lossy()).unwrap();
+
+        // Two probes collapse into one row; the judge call stays separate.
+        // Rows are ordered by spend, so the judge (220) leads the probes (157).
+        assert_eq!(detail.usage_breakdown.len(), 2);
+        let judge = &detail.usage_breakdown[0];
+        assert_eq!(judge.label, "auto-thinking");
+        assert_eq!(judge.detail.as_deref(), Some("judge"));
+        assert_eq!(judge.call_count, Some(1));
+        assert_eq!(judge.token_usage.total_tokens(), 220.0);
+
+        let probe = &detail.usage_breakdown[1];
+        assert_eq!(probe.label, "task-completion-probe");
+        assert_eq!(probe.call_count, Some(2));
+        assert_eq!(probe.model, "gpt-5-mini");
+        assert_eq!(probe.model_provider, "openai");
+        assert_eq!(probe.token_usage.input_tokens, 40.0);
+        assert_eq!(probe.token_usage.total_tokens(), 157.0);
+        assert!((probe.cost - 0.0025).abs() < 1e-9);
+        // Auxiliary usage is not double-counted into the headline total.
+        assert_eq!(detail.summary.token_usage.total_tokens, 20.0);
+    }
+
+    #[test]
+    fn list_omits_the_usage_breakdown() {
+        let home = TempDir::new().unwrap();
+        let path = write_session(home.path());
+        let detail = get_omp_session_detail_for_home(home.path(), &path.to_string_lossy()).unwrap();
+        assert!(!detail.usage_breakdown.is_empty());
+        // The list path parses the same file without the transcript payload.
+        let sessions = list_omp_sessions_for_home(home.path()).unwrap();
+        assert_eq!(sessions.len(), 1);
     }
 
     #[test]

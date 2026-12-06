@@ -82,7 +82,8 @@ core 以“域模块”提供能力，尽量保持与现有 `src-tauri/src/comma
 
 建议的主导航（不需要鼠标）：
 
-- 左侧模块列表：Factory / MCP / Codex / OpenCode / OpenClaw / Sessions / Paths / Channels
+- 左侧模块列表（与 GUI 侧栏一致，以 GUI 为准）：Droid / OpenCode / Codex / Claude / OpenClaw / Hermes / Pi / OMP / Copilot / Dsh，分隔线下方为全局的 Channels / Paths
+- 模块内条目顺序同样与 GUI 对齐：配置项在前，`Sessions` 在 `Terminal` 之前（见各 `*FeatureList` 与 `App::nav_groups()`）
 - 右侧主内容：列表 → 详情/编辑表单 → Preview → Confirm Apply
 - 通用操作：
   - `Enter`：进入/确认

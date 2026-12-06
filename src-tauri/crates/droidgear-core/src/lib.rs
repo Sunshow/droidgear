@@ -19,6 +19,7 @@ pub mod dsh_sessions;
 pub mod factory_auth_profiles;
 pub mod factory_settings;
 pub mod hermes;
+pub mod hermes_sessions;
 pub mod image;
 pub mod json;
 pub mod mcp;
