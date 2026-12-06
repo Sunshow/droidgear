@@ -1956,6 +1956,138 @@ pub(super) fn run_select_action(
             app.set_toast("Imported from channel", false);
             Ok(())
         }
+        app::SelectAction::MinimaxSetProviderEnabled { provider_id } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let enabled = value == "true";
+            update_minimax_draft(app, &provider_id, |provider| {
+                provider.enabled = Some(enabled);
+            })?;
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetProviderApi { provider_id } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let api = value.to_string();
+            update_minimax_draft(app, &provider_id, |provider| {
+                provider.api = Some(api);
+            })?;
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetModelEnabled {
+            provider_id,
+            model_id,
+        } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let enabled = value == "true";
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                model.enabled = Some(enabled);
+            })?;
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetModelReasoning {
+            provider_id,
+            model_id,
+        } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let reasoning = value == "true";
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                model.reasoning = Some(reasoning);
+            })?;
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetModelToolCall {
+            provider_id,
+            model_id,
+        } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let tool_call = value == "true";
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                model.tool_call = Some(tool_call);
+            })?;
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetRuntimeDefaultModel => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            droidgear_core::minimax::set_minimax_runtime_value_for_home(
+                &app.home_dir,
+                "defaultModel",
+                Some(value),
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_minimax(app);
+            app.set_toast(format!("defaultModel = {value}"), false);
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetRuntimePermissionMode => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            droidgear_core::minimax::set_minimax_runtime_value_for_home(
+                &app.home_dir,
+                "permissionMode",
+                Some(value),
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_minimax(app);
+            app.set_toast(format!("permissionMode = {value}"), false);
+            Ok(())
+        }
+        app::SelectAction::MinimaxSetRuntimeModelSource => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            droidgear_core::minimax::set_minimax_runtime_value_for_home(
+                &app.home_dir,
+                "minimaxModelSource",
+                Some(value),
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_minimax(app);
+            app.set_toast(format!("minimaxModelSource = {value}"), false);
+            Ok(())
+        }
+        app::SelectAction::MinimaxImportProviderFromChannel { provider_id } => {
+            let Some(selected) = selected else {
+                return Ok(());
+            };
+            let channel = app
+                .channels
+                .iter()
+                .find(|c| c.enabled && format!("{} ({})", c.name, c.base_url) == selected)
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("Channel not found"))?;
+            app.minimax_import_pending_channel_id = Some(channel.id.clone());
+            app.minimax_import_pending_base_url = Some(channel.base_url.clone());
+            let key =
+                resolve_channel_api_key(app, &channel.id, &channel.channel_type, &channel.base_url);
+            if let Some(key) = key {
+                super::minimax_import::open_minimax_model_selection(app, provider_id, key)?;
+            } else {
+                app.modal = Some(app::Modal::Input {
+                    title: "API key for import".to_string(),
+                    value: String::new(),
+                    cursor: usize::MAX,
+                    is_secret: true,
+                    action: app::InputAction::MinimaxImportProviderApiKey { provider_id },
+                });
+            }
+            Ok(())
+        }
+        app::SelectAction::MinimaxImportProviderModels { provider_id } => {
+            super::minimax_import::apply_minimax_channel_import(app, provider_id.as_deref())?;
+            Ok(())
+        }
     }
 }
 
@@ -2640,6 +2772,29 @@ pub(super) fn run_confirm_action(
                 &label,
             )
             .map_err(anyhow::Error::msg)?;
+            Ok(())
+        }
+        app::ConfirmAction::MinimaxDeleteProvider { provider_id } => {
+            let removed = droidgear_core::minimax::delete_minimax_provider_for_home(
+                &app.home_dir,
+                &provider_id,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_minimax(app);
+            if removed {
+                app.set_toast(format!("Deleted provider '{provider_id}'"), false);
+            } else {
+                app.set_toast(format!("Provider '{provider_id}' not found"), true);
+            }
+            Ok(())
+        }
+        app::ConfirmAction::MinimaxDeleteModel {
+            provider_id,
+            model_id,
+        } => {
+            update_minimax_draft(app, &provider_id, |provider| {
+                provider.models.remove(&model_id);
+            })?;
             Ok(())
         }
     }
@@ -5656,7 +5811,255 @@ pub(super) fn run_input_action(
             app.set_toast("Renamed", false);
             Ok(())
         }
+        app::InputAction::MinimaxCreateProvider => {
+            let key = trimmed.to_string();
+            droidgear_core::minimax::validate_minimax_provider_id(&key)
+                .map_err(anyhow::Error::msg)?;
+            if app.minimax_provider_ids.contains(&key) {
+                return Err(anyhow::anyhow!("Provider '{key}' already exists"));
+            }
+            app.minimax_provider_id = Some(key);
+            app.minimax_provider_draft = Some(super::keys_minimax::new_minimax_provider());
+            app.minimax_provider_field_index = 0;
+            app.minimax_model_index = 0;
+            app.minimax_model_id = None;
+            app.screen = app::Screen::MinimaxProvider;
+            Ok(())
+        }
+        app::InputAction::MinimaxDuplicateProvider { provider_id } => {
+            let key = trimmed.to_string();
+            droidgear_core::minimax::validate_minimax_provider_id(&key)
+                .map_err(anyhow::Error::msg)?;
+            if app.minimax_provider_ids.contains(&key) {
+                return Err(anyhow::anyhow!("Provider '{key}' already exists"));
+            }
+            let source = app
+                .minimax_config
+                .as_ref()
+                .and_then(|config| config.providers.get(&provider_id))
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("Provider '{provider_id}' not found"))?;
+            let mut copy = source.clone();
+            if let Some(name) = copy.name.as_mut() {
+                name.push_str(" (copy)");
+            }
+            droidgear_core::minimax::save_minimax_provider_for_home(&app.home_dir, &key, &copy)
+                .map_err(anyhow::Error::msg)?;
+            refresh_minimax(app);
+            if let Some(index) = app.minimax_provider_ids.iter().position(|id| *id == key) {
+                app.minimax_provider_index = index;
+            }
+            app.set_toast(format!("Duplicated as '{key}'"), false);
+            Ok(())
+        }
+        app::InputAction::MinimaxSetProviderName => {
+            update_minimax_draft_current(app, |provider| {
+                provider.name = Some(trimmed.to_string());
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetProviderKind => {
+            update_minimax_draft_current(app, |provider| {
+                provider.kind = Some(trimmed.to_string());
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetProviderBaseUrl => {
+            update_minimax_draft_current(app, |provider| {
+                let mut options = provider.options.clone().unwrap_or_default();
+                options.base_url = Some(trimmed.to_string());
+                provider.options = Some(options);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetProviderApiKey => {
+            update_minimax_draft_current(app, |provider| {
+                let mut options = provider.options.clone().unwrap_or_default();
+                options.api_key = Some(trimmed.to_string());
+                provider.options = Some(options);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxAddModel { provider_id } => {
+            let model_id = trimmed.to_string();
+            update_minimax_draft(app, &provider_id, |provider| {
+                provider
+                    .models
+                    .entry(model_id.clone())
+                    .or_insert_with(super::keys_minimax::new_minimax_model);
+            })?;
+            app.minimax_model_id = Some(model_id);
+            app.minimax_model_field_index = 0;
+            app.screen = app::Screen::MinimaxModel;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetModelId {
+            provider_id,
+            model_id,
+        } => {
+            let new_id = trimmed.to_string();
+            update_minimax_draft(app, &provider_id, |provider| {
+                if let Some(model) = provider.models.remove(&model_id) {
+                    provider.models.insert(new_id.clone(), model);
+                }
+            })?;
+            app.minimax_model_id = Some(new_id);
+            Ok(())
+        }
+        app::InputAction::MinimaxSetModelName {
+            provider_id,
+            model_id,
+        } => {
+            let name = trimmed.to_string();
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                model.name = Some(name);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetModelContextLimit {
+            provider_id,
+            model_id,
+        } => {
+            let context = parse_minimax_token_count(trimmed)?;
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                let mut limit = model.limit.clone().unwrap_or_default();
+                limit.context = context;
+                model.limit = Some(limit);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetModelOutputLimit {
+            provider_id,
+            model_id,
+        } => {
+            let output = parse_minimax_token_count(trimmed)?;
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                let mut limit = model.limit.clone().unwrap_or_default();
+                limit.output = output;
+                model.limit = Some(limit);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetModelModalities {
+            provider_id,
+            model_id,
+        } => {
+            let modalities: droidgear_core::minimax::MinimaxModalities =
+                serde_json::from_str(trimmed)
+                    .map_err(|e| anyhow::Error::msg(format!("Invalid modalities JSON: {e}")))?;
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                model.modalities = Some(modalities);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetModelEffortOptions {
+            provider_id,
+            model_id,
+        } => {
+            let options: Vec<String> = trimmed
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .collect();
+            update_minimax_model(app, &provider_id, &model_id, |model| {
+                let mut thinking = model.thinking.clone().unwrap_or_default();
+                thinking.effort_options = options;
+                model.thinking = Some(thinking);
+            })?;
+            Ok(())
+        }
+        app::InputAction::MinimaxSetRuntimeDefaultModelVariant => {
+            let value = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            droidgear_core::minimax::set_minimax_runtime_value_for_home(
+                &app.home_dir,
+                "defaultModelVariant",
+                value.as_deref(),
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_minimax(app);
+            app.set_toast("defaultModelVariant updated", false);
+            Ok(())
+        }
+        app::InputAction::MinimaxImportProviderApiKey { provider_id } => {
+            super::minimax_import::open_minimax_model_selection(
+                app,
+                provider_id,
+                trimmed.to_string(),
+            )?;
+            Ok(())
+        }
     }
+}
+
+/// Apply a change to the open MiniMax provider draft.
+fn update_minimax_draft<F>(
+    app: &mut app::App,
+    provider_id: &str,
+    mutate: F,
+) -> Result<(), anyhow::Error>
+where
+    F: FnOnce(&mut droidgear_core::minimax::MinimaxProvider),
+{
+    if app.minimax_provider_id.as_deref() != Some(provider_id) {
+        return Err(anyhow::anyhow!(
+            "MiniMax provider '{provider_id}' is no longer open"
+        ));
+    }
+    let Some(draft) = app.minimax_provider_draft.as_mut() else {
+        return Err(anyhow::anyhow!("No MiniMax provider loaded"));
+    };
+    mutate(draft);
+    Ok(())
+}
+
+/// Apply a change to the open MiniMax provider draft without an id guard.
+fn update_minimax_draft_current<F>(app: &mut app::App, mutate: F) -> Result<(), anyhow::Error>
+where
+    F: FnOnce(&mut droidgear_core::minimax::MinimaxProvider),
+{
+    let Some(draft) = app.minimax_provider_draft.as_mut() else {
+        return Err(anyhow::anyhow!("No MiniMax provider loaded"));
+    };
+    mutate(draft);
+    Ok(())
+}
+
+/// Apply a change to one model of the open MiniMax provider draft.
+fn update_minimax_model<F>(
+    app: &mut app::App,
+    provider_id: &str,
+    model_id: &str,
+    mutate: F,
+) -> Result<(), anyhow::Error>
+where
+    F: FnOnce(&mut droidgear_core::minimax::MinimaxModel),
+{
+    if app.minimax_provider_id.as_deref() != Some(provider_id) {
+        return Err(anyhow::anyhow!(
+            "MiniMax provider '{provider_id}' is no longer open"
+        ));
+    }
+    let Some(draft) = app.minimax_provider_draft.as_mut() else {
+        return Err(anyhow::anyhow!("No MiniMax provider loaded"));
+    };
+    let Some(model) = draft.models.get_mut(model_id) else {
+        return Err(anyhow::anyhow!("Model '{model_id}' not found"));
+    };
+    mutate(model);
+    Ok(())
+}
+
+/// Parse a token limit: an empty value clears it, a number sets it.
+fn parse_minimax_token_count(value: &str) -> Result<Option<u64>, anyhow::Error> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    trimmed
+        .parse::<u64>()
+        .map(Some)
+        .map_err(|_| anyhow::anyhow!("'{value}' is not a token count"))
 }
 
 /// Load/modify/save one Pi model through the profile file (the TUI never writes

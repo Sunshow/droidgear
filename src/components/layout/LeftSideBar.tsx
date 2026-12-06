@@ -13,6 +13,7 @@ import {
   CircuitBoard,
   BotMessageSquare,
   FlaskConical,
+  Sparkles,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ActionButton } from '@/components/ui/action-button'
@@ -48,6 +49,7 @@ import { PiFeatureList } from '@/components/pi/PiFeatureList'
 import { OmpFeatureList } from '@/components/omp/OmpFeatureList'
 import { CopilotFeatureList } from '@/components/copilot/CopilotFeatureList'
 import { DshFeatureList } from '@/components/dsh/DshFeatureList'
+import { MinimaxFeatureList } from '@/components/minimax/MinimaxFeatureList'
 import { PlaygroundFeatureList } from '@/components/playground/PlaygroundFeatureList'
 import { useUIStore } from '@/store/ui-store'
 import { useChannelStore } from '@/store/channel-store'
@@ -72,6 +74,7 @@ type NavigationView =
   | 'omp'
   | 'copilot'
   | 'dsh'
+  | 'minimax'
   | 'playground'
 
 interface LeftSideBarProps {
@@ -153,6 +156,11 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
         <>
           <CircuitBoard className="h-4 w-4 mr-2" />
           {t('sidebar.dsh')}
+        </>
+      ) : lastToolView === 'minimax' ? (
+        <>
+          <Sparkles className="h-4 w-4 mr-2" />
+          {t('sidebar.minimax')}
         </>
       ) : (
         <>
@@ -391,6 +399,18 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
                   <Check className="h-4 w-4 ml-auto" />
                 )}
               </ActionDropdownMenuItem>
+              <ActionDropdownMenuItem
+                onClick={() => {
+                  handleViewChange('minimax')
+                  setDropdownOpen(false)
+                }}
+              >
+                <Sparkles className="h-4 w-4 mr-2" />
+                {t('sidebar.minimax')}
+                {lastToolView === 'minimax' && (
+                  <Check className="h-4 w-4 ml-auto" />
+                )}
+              </ActionDropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -432,6 +452,8 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
           <CopilotFeatureList />
         ) : currentView === 'dsh' ? (
           <DshFeatureList />
+        ) : currentView === 'minimax' ? (
+          <MinimaxFeatureList />
         ) : currentView === 'playground' ? (
           <PlaygroundFeatureList />
         ) : (

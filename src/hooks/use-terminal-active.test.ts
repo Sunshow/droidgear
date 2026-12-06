@@ -15,6 +15,7 @@ describe('useTerminalActive', () => {
     useUIStore.getState().setPiSubView('providers')
     useUIStore.getState().setOmpSubView('config')
     useUIStore.getState().setDshSubView('desktop')
+    useUIStore.getState().setMinimaxSubView('config')
   })
 
   it('is false on a regular Droid sub-view', () => {
@@ -37,6 +38,7 @@ describe('useTerminalActive', () => {
     ['pi', () => useUIStore.getState().setPiSubView('terminal')],
     ['omp', () => useUIStore.getState().setOmpSubView('terminal')],
     ['dsh', () => useUIStore.getState().setDshSubView('terminal')],
+    ['minimax', () => useUIStore.getState().setMinimaxSubView('terminal')],
   ] as const)('is true on the %s terminal sub-view', (_tool, select) => {
     useUIStore.getState().setCurrentView(_tool)
     select()

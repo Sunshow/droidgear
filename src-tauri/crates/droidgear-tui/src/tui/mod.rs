@@ -34,6 +34,7 @@ mod keys_hermes;
 mod keys_hermes_sessions;
 mod keys_main;
 mod keys_mcp;
+mod keys_minimax;
 mod keys_missions;
 mod keys_omp;
 mod keys_openclaw;
@@ -44,6 +45,7 @@ mod keys_pi_sessions;
 mod keys_sessions;
 mod keys_specs;
 mod keys_trusted_folders;
+mod minimax_import;
 mod modal;
 mod refresh;
 mod utils;
@@ -55,11 +57,13 @@ pub use utils::list_claude_temporary_run_targets;
 pub use utils::list_codex_temporary_run_targets;
 pub use utils::list_copilot_temporary_run_targets;
 pub use utils::list_droid_run_targets;
+pub use utils::list_minimax_run_targets;
 pub use utils::preview_claude_temporary_run_from_file;
 pub use utils::run_claude_temporary_run_from_file;
 pub use utils::run_codex_temporary_run_for_selector;
 pub use utils::run_copilot_temporary_run_for_selector;
 pub use utils::run_droid_run_for_settings_name;
+pub use utils::run_minimax_run;
 
 use actions::{read_to_string_if_exists, run_action};
 use keys_channels::{handle_channels_edit_key, handle_channels_key};
@@ -77,6 +81,10 @@ use keys_hermes_sessions::handle_hermes_sessions_key;
 use keys_main::handle_key;
 use keys_mcp::{
     handle_mcp_args_key, handle_mcp_key, handle_mcp_key_values_key, handle_mcp_server_key,
+};
+use keys_minimax::{
+    handle_minimax_cli_key, handle_minimax_key, handle_minimax_model_key,
+    handle_minimax_provider_key, handle_minimax_runtime_key, handle_minimax_sessions_key,
 };
 use keys_missions::handle_missions_key;
 use keys_omp::{
@@ -103,7 +111,7 @@ use utils::{
     apply_factory_reasoning, factory_model_id, factory_reasoning_effort, factory_reasoning_format,
     insert_char_at, preview_codex_apply, preview_codex_temporary_run, preview_droid_run,
     preview_openclaw_apply, preview_opencode_apply, remove_char_at, run_codex_temporary_run,
-    run_copilot_temporary_run, run_droid_run,
+    run_copilot_temporary_run, run_droid_run, run_minimax_cli,
 };
 
 type UiTerminal = Terminal<CrosstermBackend<io::Stdout>>;
@@ -209,6 +217,22 @@ enum Action {
     SetActiveClaudeSettingsFile {
         name: Option<String>,
     },
+    /// Run a real generation request against one MiniMax provider model.
+    TestMinimaxProvider {
+        provider_id: String,
+        provider: Box<droidgear_core::minimax::MinimaxProvider>,
+        model_id: String,
+    },
+    ViewMinimaxSession {
+        path: String,
+    },
+    /// Point the MiniMax defaultModel at one custom provider model.
+    SetMinimaxDefaultModel {
+        provider_id: String,
+        model_id: String,
+    },
+    /// Hand the terminal over to the mcode CLI.
+    RunMinimaxCli,
 }
 
 pub fn run(app: &mut app::App) -> anyhow::Result<()> {
@@ -362,5 +386,11 @@ fn refresh_screen_data(app: &mut app::App) {
         app::Screen::TrustedFolders => refresh_trusted_folders(app),
         app::Screen::FactoryAuth => keys_factory_auth::refresh_factory_auth(app),
         app::Screen::CodexAuth => keys_codex_auth::refresh_codex_auth(app),
+        app::Screen::Minimax
+        | app::Screen::MinimaxProvider
+        | app::Screen::MinimaxModel
+        | app::Screen::MinimaxRuntime => refresh_minimax(app),
+        app::Screen::MinimaxSessions => refresh_minimax_sessions(app),
+        app::Screen::MinimaxCli => refresh_minimax_cli(app),
     }
 }

@@ -263,6 +263,76 @@ pub fn run_droid_run_for_settings_name(home_dir: &Path, settings_name: &str) -> 
     run_droid_run(home_dir, &settings_path)
 }
 
+/// How the mcode CLI is launched from the TUI.
+pub(super) struct MinimaxRunPlan {
+    pub program: String,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+/// Build the command that launches mcode against the MiniMax data directory.
+pub(super) fn build_minimax_run_plan(home_dir: &Path) -> anyhow::Result<MinimaxRunPlan> {
+    let status = droidgear_core::minimax_cli::detect_mcode_cli();
+    if !status.installed {
+        let hint = droidgear_core::minimax_cli::mcode_install_commands()
+            .iter()
+            .map(|command| format!("{}: {}", command.label, command.command))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        anyhow::bail!("mcode CLI is not installed ({hint})");
+    }
+    let data_dir =
+        droidgear_core::minimax::get_minimax_home_for_home(home_dir).map_err(anyhow::Error::msg)?;
+    Ok(MinimaxRunPlan {
+        program: status
+            .program
+            .unwrap_or_else(|| droidgear_core::minimax_cli::MCODE_PROGRAM.to_string()),
+        args: Vec::new(),
+        env: vec![(
+            "MINIMAX_DATA_DIR".to_string(),
+            data_dir.to_string_lossy().to_string(),
+        )],
+    })
+}
+
+/// Launch the mcode CLI from inside the TUI.
+pub(super) fn run_minimax_cli(home_dir: &Path) -> anyhow::Result<()> {
+    let plan = build_minimax_run_plan(home_dir)?;
+    start_command_in_foreground(&plan.program, &plan.args, &plan.env, &[], &[], None)
+}
+
+/// Launch the mcode CLI from the command line.
+pub fn run_minimax_run(home_dir: &Path) -> anyhow::Result<()> {
+    sanitize_terminal_for_direct_exec()?;
+    run_minimax_cli(home_dir)
+}
+
+/// Describe the available MiniMax run targets.
+pub fn list_minimax_run_targets(home_dir: &Path) -> anyhow::Result<String> {
+    let status = droidgear_core::minimax_cli::detect_mcode_cli();
+    let data_dir =
+        droidgear_core::minimax::get_minimax_home_for_home(home_dir).map_err(anyhow::Error::msg)?;
+
+    let mut out = String::from("Available MiniMax run targets:\n");
+    out.push_str(&format!("  mcode (data dir: {})\n", data_dir.display()));
+    if status.installed {
+        out.push_str(&format!(
+            "  status: installed ({})\n",
+            status.version.as_deref().unwrap_or("unknown version")
+        ));
+    } else {
+        out.push_str("  status: not installed\n");
+        for command in droidgear_core::minimax_cli::mcode_install_commands() {
+            out.push_str(&format!(
+                "  install [{}]: {}\n",
+                command.label, command.command
+            ));
+        }
+    }
+    out.push_str("\nUse `droidgear-tui run minimax`.\n");
+    Ok(out)
+}
+
 pub fn list_droid_run_targets(home_dir: &Path) -> anyhow::Result<String> {
     let files = droidgear_core::droid_settings_files::list_settings_files_for_home(home_dir)
         .map_err(anyhow::Error::msg)?;

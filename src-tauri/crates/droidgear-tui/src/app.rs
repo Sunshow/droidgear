@@ -15,6 +15,9 @@ use droidgear_core::{
     hermes::HermesProfile,
     hermes_sessions::HermesSessionSummary,
     mcp::McpServer,
+    minimax::{MinimaxConfig, MinimaxProvider},
+    minimax_cli::MinimaxCliStatus,
+    minimax_sessions::MinimaxSessionSummary,
     omp::{OmpCustomProviderEntry, OmpProfile},
     openclaw::{OpenClawProfile, OpenClawSubAgent},
     opencode::OpenCodeProfile,
@@ -30,6 +33,17 @@ use serde_json::Value as JsonValue;
 /// Number of rows in the Claude settings detail screen (grows with every
 /// new editable field so `clamp_indices` keeps the cursor in range).
 pub const CLAUDE_DETAIL_FIELD_COUNT: usize = 15;
+
+/// Editable rows on the MiniMax provider screen before the model entries
+/// are appended (Name, Kind, Enabled, API, Base URL, API Key).
+pub const MINIMAX_PROVIDER_FIELD_COUNT: usize = 6;
+
+/// Editable rows on the MiniMax model screen.
+pub const MINIMAX_MODEL_FIELD_COUNT: usize = 9;
+
+/// Editable rows on the MiniMax runtime screen (defaultModel,
+/// defaultModelVariant, permissionMode, minimaxModelSource).
+pub const MINIMAX_RUNTIME_FIELD_COUNT: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -88,6 +102,12 @@ pub enum Screen {
     CodexSessions,
     Copilot,
     PiSessions,
+    Minimax,
+    MinimaxProvider,
+    MinimaxModel,
+    MinimaxRuntime,
+    MinimaxSessions,
+    MinimaxCli,
 }
 
 #[derive(Debug, Clone)]
@@ -292,6 +312,13 @@ pub enum ConfirmAction {
         paths: Vec<String>,
     },
     OmpTestAll,
+    MinimaxDeleteProvider {
+        provider_id: String,
+    },
+    MinimaxDeleteModel {
+        provider_id: String,
+        model_id: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -722,6 +749,45 @@ pub enum InputAction {
     CodexAuthRename {
         name: String,
     },
+    MinimaxCreateProvider,
+    MinimaxDuplicateProvider {
+        provider_id: String,
+    },
+    MinimaxSetProviderName,
+    MinimaxSetProviderKind,
+    MinimaxSetProviderBaseUrl,
+    MinimaxSetProviderApiKey,
+    MinimaxAddModel {
+        provider_id: String,
+    },
+    MinimaxSetModelId {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelName {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelContextLimit {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelOutputLimit {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelModalities {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelEffortOptions {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetRuntimeDefaultModelVariant,
+    MinimaxImportProviderApiKey {
+        provider_id: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -865,6 +931,34 @@ pub enum SelectAction {
         entry_id: String,
         field_name: String,
         kind: String,
+    },
+    MinimaxSetProviderEnabled {
+        provider_id: String,
+    },
+    MinimaxSetProviderApi {
+        provider_id: String,
+    },
+    MinimaxSetModelEnabled {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelReasoning {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetModelToolCall {
+        provider_id: String,
+        model_id: String,
+    },
+    MinimaxSetRuntimeDefaultModel,
+    MinimaxSetRuntimePermissionMode,
+    MinimaxSetRuntimeModelSource,
+    /// Import a provider from a channel; None creates a new provider.
+    MinimaxImportProviderFromChannel {
+        provider_id: Option<String>,
+    },
+    MinimaxImportProviderModels {
+        provider_id: Option<String>,
     },
 }
 
@@ -1121,6 +1215,32 @@ pub struct App {
     pub pi_sessions_index: usize,
     pub hermes_sessions: Vec<HermesSessionSummary>,
     pub hermes_sessions_index: usize,
+
+    /// MiniMax Code (mcode) state.
+    pub minimax_config: Option<MinimaxConfig>,
+    /// Provider keys of `custom_provider`, sorted.
+    pub minimax_provider_ids: Vec<String>,
+    pub minimax_provider_index: usize,
+    /// Provider key currently open in the editor.
+    pub minimax_provider_id: Option<String>,
+    /// In-memory draft of the provider being edited (saved with `s`).
+    pub minimax_provider_draft: Option<MinimaxProvider>,
+    pub minimax_provider_field_index: usize,
+    /// Index of the model being edited inside the provider draft.
+    pub minimax_model_index: usize,
+    /// Model key currently open in the model editor.
+    pub minimax_model_id: Option<String>,
+    pub minimax_model_field_index: usize,
+    pub minimax_runtime_field_index: usize,
+    pub minimax_sessions: Vec<MinimaxSessionSummary>,
+    pub minimax_sessions_index: usize,
+    pub minimax_cli_status: Option<MinimaxCliStatus>,
+    pub minimax_cli_index: usize,
+    /// Temporary state used during the MiniMax "import from channel" flow.
+    pub minimax_import_pending_channel_id: Option<String>,
+    pub minimax_import_pending_base_url: Option<String>,
+    pub minimax_import_pending_api_key: Option<String>,
+    pub minimax_import_pending_models: Option<Vec<ModelInfo>>,
 }
 
 /// A navigation group shown in the left sidebar. Groups mirror the GUI's
@@ -1320,6 +1440,24 @@ impl App {
             pi_sessions_index: 0,
             hermes_sessions: Vec::new(),
             hermes_sessions_index: 0,
+            minimax_config: None,
+            minimax_provider_ids: Vec::new(),
+            minimax_provider_index: 0,
+            minimax_provider_id: None,
+            minimax_provider_draft: None,
+            minimax_provider_field_index: 0,
+            minimax_model_index: 0,
+            minimax_model_id: None,
+            minimax_model_field_index: 0,
+            minimax_runtime_field_index: 0,
+            minimax_sessions: Vec::new(),
+            minimax_sessions_index: 0,
+            minimax_cli_status: None,
+            minimax_cli_index: 0,
+            minimax_import_pending_channel_id: None,
+            minimax_import_pending_base_url: None,
+            minimax_import_pending_api_key: None,
+            minimax_import_pending_models: None,
             dsh_sessions: Vec::new(),
             dsh_sessions_index: 0,
         }
@@ -1404,6 +1542,16 @@ impl App {
                     ("Desktop", Screen::DshDesktop),
                     ("Web", Screen::DshWeb),
                     ("Sessions", Screen::DshSessions),
+                ],
+                system: false,
+            },
+            NavGroup {
+                label: "MiniMax",
+                items: &[
+                    ("Providers", Screen::Minimax),
+                    ("Runtime", Screen::MinimaxRuntime),
+                    ("Sessions", Screen::MinimaxSessions),
+                    ("CLI", Screen::MinimaxCli),
                 ],
                 system: false,
             },
@@ -1522,6 +1670,8 @@ impl App {
             Screen::OmpProfile => Screen::Omp,
             Screen::OmpProviders => Screen::Omp,
             Screen::OmpProvider => Screen::OmpProviders,
+            Screen::MinimaxProvider => Screen::Minimax,
+            Screen::MinimaxModel => Screen::MinimaxProvider,
             Screen::HermesProfile => Screen::Hermes,
             Screen::HermesProvider => Screen::HermesProfile,
             Screen::ChannelsEdit => Screen::Channels,
@@ -1910,6 +2060,31 @@ impl App {
         }
         if self.omp_provider_field_index >= 4 {
             self.omp_provider_field_index = 3;
+        }
+        // --- MiniMax ---
+        if self.minimax_provider_index >= self.minimax_provider_ids.len() {
+            self.minimax_provider_index = self.minimax_provider_ids.len().saturating_sub(1);
+        }
+        if self.minimax_sessions_index >= self.minimax_sessions.len() {
+            self.minimax_sessions_index = self.minimax_sessions.len().saturating_sub(1);
+        }
+        let minimax_model_count = self
+            .minimax_provider_draft
+            .as_ref()
+            .map(|provider| provider.models.len())
+            .unwrap_or(0);
+        let minimax_provider_total = MINIMAX_PROVIDER_FIELD_COUNT + minimax_model_count;
+        if self.minimax_provider_field_index >= minimax_provider_total {
+            self.minimax_provider_field_index = minimax_provider_total.saturating_sub(1);
+        }
+        if self.minimax_model_index >= minimax_model_count {
+            self.minimax_model_index = minimax_model_count.saturating_sub(1);
+        }
+        if self.minimax_model_field_index >= MINIMAX_MODEL_FIELD_COUNT {
+            self.minimax_model_field_index = MINIMAX_MODEL_FIELD_COUNT.saturating_sub(1);
+        }
+        if self.minimax_runtime_field_index >= MINIMAX_RUNTIME_FIELD_COUNT {
+            self.minimax_runtime_field_index = MINIMAX_RUNTIME_FIELD_COUNT.saturating_sub(1);
         }
         if self.sessions_index >= self.sessions.len() {
             self.sessions_index = self.sessions.len().saturating_sub(1);

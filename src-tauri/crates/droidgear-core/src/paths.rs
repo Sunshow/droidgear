@@ -29,6 +29,8 @@ pub struct ConfigPaths {
     pub pi: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omp: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimax: Option<String>,
 }
 
 /// Effective path info with default indicator
@@ -53,6 +55,7 @@ pub struct EffectivePaths {
     pub hermes: EffectivePath,
     pub pi: EffectivePath,
     pub omp: EffectivePath,
+    pub minimax: EffectivePath,
 }
 
 /// WSL distribution info
@@ -215,6 +218,13 @@ pub fn get_default_paths_for_home(home_dir: &Path) -> Result<EffectivePaths, Str
                 .to_string(),
             is_default: true,
         },
+        minimax: EffectivePath {
+            key: "minimax".to_string(),
+            path: default_minimax_home_for_home(home_dir)
+                .to_string_lossy()
+                .to_string(),
+            is_default: true,
+        },
     })
 }
 
@@ -230,6 +240,11 @@ pub fn get_effective_paths_for_home(home_dir: &Path) -> Result<EffectivePaths, S
     let hermes_path = get_hermes_home_for_home(home_dir, &config)?;
     let pi_path = get_pi_home_for_home(home_dir, &config)?;
     let omp_path = get_omp_home_for_home(home_dir, &config)?;
+    let minimax_path = crate::minimax::resolve_minimax_home(
+        home_dir,
+        &config,
+        crate::minimax::minimax_home_env_override().as_deref(),
+    );
 
     Ok(EffectivePaths {
         factory: EffectivePath {
@@ -276,6 +291,11 @@ pub fn get_effective_paths_for_home(home_dir: &Path) -> Result<EffectivePaths, S
             key: "omp".to_string(),
             path: omp_path.to_string_lossy().to_string(),
             is_default: config.omp.is_none(),
+        },
+        minimax: EffectivePath {
+            key: "minimax".to_string(),
+            path: minimax_path.to_string_lossy().to_string(),
+            is_default: config.minimax.is_none(),
         },
     })
 }
@@ -334,6 +354,7 @@ pub fn save_config_path_for_home(home_dir: &Path, key: &str, path: &str) -> Resu
         "hermes" => "hermes",
         "pi" => "pi",
         "omp" => "omp",
+        "minimax" => "minimax",
         _ => return Err(format!("Unknown config path key: {key}")),
     };
 
@@ -363,6 +384,7 @@ pub fn reset_config_path_for_home(home_dir: &Path, key: &str) -> Result<(), Stri
                     "hermes" => "hermes",
                     "pi" => "pi",
                     "omp" => "omp",
+                    "minimax" => "minimax",
                     _ => return Err(format!("Unknown config path key: {key}")),
                 };
                 paths_obj.remove(storage_key);
@@ -454,6 +476,11 @@ fn default_pi_home_for_home(home_dir: &Path) -> Result<PathBuf, String> {
 /// OMP home defaults to `~/.omp/agent`
 fn default_omp_home_for_home(home_dir: &Path) -> Result<PathBuf, String> {
     Ok(home_dir.join(".omp").join("agent"))
+}
+
+/// MiniMax Code data directory defaults to `~/.minimax`.
+fn default_minimax_home_for_home(home_dir: &Path) -> PathBuf {
+    crate::minimax::default_minimax_home_for_home(home_dir)
 }
 
 // ============================================================================
@@ -647,6 +674,7 @@ pub fn build_wsl_path(distro: &str, username: &str, config_key: &str) -> Result<
         "openclaw" => ".openclaw",
         "hermes" => ".hermes",
         "pi" => ".pi/agent",
+        "minimax" => ".minimax",
         _ => return Err(format!("Unknown config key: {config_key}")),
     };
 
@@ -708,6 +736,29 @@ mod tests {
     fn build_wsl_path_supports_claude() {
         let path = build_wsl_path("Ubuntu", "dl", "claude").unwrap();
         assert_eq!(path, r"\\wsl$\Ubuntu\home\dl\.claude");
+    }
+
+    #[test]
+    fn effective_paths_use_custom_minimax_override() {
+        let temp = TempDir::new().unwrap();
+        let home = temp.path();
+        let custom = home.join("custom-minimax");
+
+        save_config_path_for_home(home, "minimax", &custom.to_string_lossy()).unwrap();
+
+        let effective = get_effective_paths_for_home(home).unwrap();
+        assert_eq!(effective.minimax.path, custom.to_string_lossy());
+        assert!(!effective.minimax.is_default);
+
+        reset_config_path_for_home(home, "minimax").unwrap();
+        let effective = get_effective_paths_for_home(home).unwrap();
+        assert!(effective.minimax.is_default);
+    }
+
+    #[test]
+    fn build_wsl_path_supports_minimax() {
+        let path = build_wsl_path("Ubuntu", "dl", "minimax").unwrap();
+        assert_eq!(path, r"\\wsl$\Ubuntu\home\dl\.minimax");
     }
 }
 

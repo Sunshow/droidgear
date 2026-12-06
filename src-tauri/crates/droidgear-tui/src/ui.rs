@@ -440,6 +440,12 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
         app::Screen::CodexSessions => draw_codex_sessions(frame, app, area),
         app::Screen::Copilot => draw_copilot_profiles(frame, app, area),
         app::Screen::PiSessions => draw_pi_sessions(frame, app, area),
+        app::Screen::Minimax => draw_minimax_providers(frame, app, area),
+        app::Screen::MinimaxProvider => draw_minimax_provider(frame, app, area),
+        app::Screen::MinimaxModel => draw_minimax_model(frame, app, area),
+        app::Screen::MinimaxRuntime => draw_minimax_runtime(frame, app, area),
+        app::Screen::MinimaxSessions => draw_minimax_sessions(frame, app, area),
+        app::Screen::MinimaxCli => draw_minimax_cli(frame, app, area),
         app::Screen::Specs => draw_specs(frame, app, area),
         app::Screen::Channels => draw_channels(frame, app, area),
         app::Screen::ChannelsEdit => draw_channels_edit(frame, app, area),
@@ -4891,5 +4897,475 @@ fn draw_codex_auth(frame: &mut Frame, app: &app::App, area: Rect) {
     let help = help_paragraph(
         "Up/Down: select  Enter: switch  s: save current  w: overwrite  r: rename  d: delete  q/Esc: back",
     );
+    frame.render_widget(help, chunks[1]);
+}
+
+/// Format epoch milliseconds as "YYYY-MM-DD HH:MM" (UTC) without extra crates.
+pub(crate) fn format_epoch_minutes(millis: f64) -> String {
+    if !millis.is_finite() || millis <= 0.0 {
+        return "-".to_string();
+    }
+    let total = (millis / 1000.0) as i64;
+    let days = total.div_euclid(86_400);
+    let minutes = total.rem_euclid(86_400) / 60;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
+        minutes / 60,
+        minutes % 60
+    )
+}
+
+/// Days since 1970-01-01 to a civil (year, month, day) date.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    };
+    if month <= 2 {
+        year += 1;
+    }
+    (year, month as u32, day as u32)
+}
+
+fn draw_minimax_providers(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = Vec::new();
+    for (i, provider_id) in app.minimax_provider_ids.iter().enumerate() {
+        let selected = i == app.minimax_provider_index;
+        let provider = app
+            .minimax_config
+            .as_ref()
+            .and_then(|config| config.providers.get(provider_id));
+        let name = provider
+            .and_then(|provider| provider.name.clone())
+            .unwrap_or_else(|| provider_id.clone());
+        let api = provider
+            .and_then(|provider| provider.api.clone())
+            .unwrap_or_default();
+        let model_count = provider.map(|provider| provider.models.len()).unwrap_or(0);
+        let enabled = provider
+            .and_then(|provider| provider.enabled)
+            .unwrap_or(true);
+
+        let mut spans = vec![
+            Span::raw(name),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("[{provider_id}]"))
+            } else {
+                Span::styled(format!("[{provider_id}]"), t.dim_style())
+            },
+            Span::raw("  "),
+            Span::styled(api, t.key_style()),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("{model_count} model(s)"))
+            } else {
+                Span::styled(format!("{model_count} model(s)"), t.dim_style())
+            },
+        ];
+        if !enabled {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled("disabled", t.warning_fg_style()));
+        }
+        items.push(ListItem::new(Line::from(spans)));
+    }
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No MiniMax providers",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!app.minimax_provider_ids.is_empty()).then_some(app.minimax_provider_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "MiniMax Providers")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph(
+        "Up/Down: select  Enter/e: open  n: new  c: copy  d: delete  i: import  t: test  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_minimax_provider(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let Some(draft) = app.minimax_provider_draft.as_ref() else {
+        let p = Paragraph::new(vec![Line::from(Span::styled(
+            "Failed to load provider",
+            t.error_style(),
+        ))])
+        .block(block("MiniMax Provider"))
+        .wrap(Wrap { trim: true });
+        frame.render_widget(p, area);
+        return;
+    };
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let options = draft.options.clone().unwrap_or_default();
+    let mut fields: Vec<(String, String)> = vec![
+        ("Name".to_string(), draft.name.clone().unwrap_or_default()),
+        ("Kind".to_string(), draft.kind.clone().unwrap_or_default()),
+        (
+            "Enabled".to_string(),
+            if draft.enabled == Some(false) {
+                "false".to_string()
+            } else {
+                "true".to_string()
+            },
+        ),
+        ("API".to_string(), draft.api.clone().unwrap_or_default()),
+        (
+            "Base URL".to_string(),
+            options.base_url.clone().unwrap_or_default(),
+        ),
+        (
+            "API key".to_string(),
+            if options.api_key.is_some() {
+                "(set)".to_string()
+            } else {
+                "(not set)".to_string()
+            },
+        ),
+    ];
+    for (model_id, model) in &draft.models {
+        let mut detail = Vec::new();
+        if let Some(name) = model.name.as_ref().filter(|name| !name.trim().is_empty()) {
+            detail.push(name.clone());
+        }
+        if model.enabled == Some(false) {
+            detail.push("disabled".to_string());
+        }
+        if let Some(context) = model.limit.as_ref().and_then(|limit| limit.context) {
+            detail.push(format!("ctx {context}"));
+        }
+        fields.push((model_id.clone(), detail.join("  ")));
+    }
+
+    let mut field_items: Vec<ListItem> = Vec::new();
+    for (i, (label, value)) in fields.iter().enumerate() {
+        let selected = i == app.minimax_provider_field_index;
+        let line = if selected {
+            Line::from(format!("{label:>14}: {value}"))
+        } else {
+            field_line(label, value, 14)
+        };
+        field_items.push(ListItem::new(line));
+    }
+    let provider_id = app.minimax_provider_id.clone().unwrap_or_default();
+    let field_list = List::new(field_items)
+        .block(block(format!("MiniMax Provider: {provider_id}")))
+        .highlight_style(t.selected_row_style());
+    render_list(
+        frame,
+        field_list,
+        chunks[0],
+        Some(app.minimax_provider_field_index),
+    );
+
+    let help = help_paragraph(
+        "Up/Down: move  Enter/e: edit field  a: add model  s: save  t: test  m: set default model  i: import  d: delete model  r: reload  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_minimax_model(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let Some(model_id) = app.minimax_model_id.clone() else {
+        return;
+    };
+    let Some(model) = app
+        .minimax_provider_draft
+        .as_ref()
+        .and_then(|provider| provider.models.get(&model_id))
+    else {
+        return;
+    };
+
+    let fields = vec![
+        ("Model id".to_string(), model_id.clone()),
+        ("Name".to_string(), model.name.clone().unwrap_or_default()),
+        (
+            "Enabled".to_string(),
+            if model.enabled == Some(false) {
+                "false".to_string()
+            } else {
+                "true".to_string()
+            },
+        ),
+        (
+            "Context".to_string(),
+            model
+                .limit
+                .as_ref()
+                .and_then(|limit| limit.context)
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "Output".to_string(),
+            model
+                .limit
+                .as_ref()
+                .and_then(|limit| limit.output)
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+        ),
+        (
+            "Reasoning".to_string(),
+            if model.reasoning == Some(true) {
+                "true".to_string()
+            } else {
+                "false".to_string()
+            },
+        ),
+        (
+            "Tool call".to_string(),
+            if model.tool_call == Some(true) {
+                "true".to_string()
+            } else {
+                "false".to_string()
+            },
+        ),
+        (
+            "Modalities".to_string(),
+            model
+                .modalities
+                .as_ref()
+                .map(|modalities| {
+                    let mut parts = Vec::new();
+                    if !modalities.input.is_empty() {
+                        parts.push(format!("in: {}", modalities.input.join("/")));
+                    }
+                    if !modalities.output.is_empty() {
+                        parts.push(format!("out: {}", modalities.output.join("/")));
+                    }
+                    parts.join("  ")
+                })
+                .unwrap_or_default(),
+        ),
+        (
+            "Thinking".to_string(),
+            model
+                .thinking
+                .as_ref()
+                .map(|thinking| thinking.effort_options.join(", "))
+                .unwrap_or_default(),
+        ),
+    ];
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+    let items: Vec<ListItem> = fields
+        .iter()
+        .enumerate()
+        .map(|(i, (label, value))| {
+            let line = if i == app.minimax_model_field_index {
+                Line::from(format!("{label:>14}: {value}"))
+            } else {
+                field_line(label, value, 14)
+            };
+            ListItem::new(line)
+        })
+        .collect();
+    let list = List::new(items)
+        .block(block(format!("MiniMax Model: {model_id}")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], Some(app.minimax_model_field_index));
+    frame.render_widget(
+        help_paragraph(
+            "Up/Down: move  Enter/e: edit field  s: save  t: test  m: set default model  d: delete model  r: reload  q/Esc: back",
+        ),
+        chunks[1],
+    );
+}
+
+fn draw_minimax_runtime(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let runtime = app
+        .minimax_config
+        .as_ref()
+        .map(|config| config.runtime.clone())
+        .unwrap_or_default();
+
+    let fields = [
+        (
+            "defaultModel".to_string(),
+            runtime.default_model.clone().unwrap_or_default(),
+        ),
+        (
+            "defaultModelVariant".to_string(),
+            runtime.default_model_variant.clone().unwrap_or_default(),
+        ),
+        (
+            "permissionMode".to_string(),
+            runtime.permission_mode.clone().unwrap_or_default(),
+        ),
+        (
+            "minimaxModelSource".to_string(),
+            runtime.minimax_model_source.clone().unwrap_or_default(),
+        ),
+    ];
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+    let items: Vec<ListItem> = fields
+        .iter()
+        .enumerate()
+        .map(|(i, (label, value))| {
+            let line = if i == app.minimax_runtime_field_index {
+                Line::from(format!("{label:>20}: {value}"))
+            } else {
+                field_line(label, value, 20)
+            };
+            ListItem::new(line)
+        })
+        .collect();
+    let list = List::new(items)
+        .block(block(crumb_title(app, "MiniMax Runtime")))
+        .highlight_style(t.selected_row_style());
+    render_list(
+        frame,
+        list,
+        chunks[0],
+        Some(app.minimax_runtime_field_index),
+    );
+    frame.render_widget(
+        help_paragraph("Up/Down: move  Enter/e: edit  r: refresh  q/Esc: back"),
+        chunks[1],
+    );
+}
+
+fn draw_minimax_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = Vec::new();
+    for (i, session) in app.minimax_sessions.iter().enumerate() {
+        let selected = i == app.minimax_sessions_index;
+        let mut spans = vec![
+            Span::raw(session.title.clone()),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("[{}]", format_epoch_minutes(session.modified_at)))
+            } else {
+                Span::styled(
+                    format!("[{}]", format_epoch_minutes(session.modified_at)),
+                    t.dim_style(),
+                )
+            },
+            Span::raw("  "),
+            Span::styled(session.model.clone(), t.key_style()),
+        ];
+        append_session_token_spans(&mut spans, &session.token_usage, selected, t);
+        items.push(ListItem::new(Line::from(spans)));
+    }
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No MiniMax sessions",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!app.minimax_sessions.is_empty()).then_some(app.minimax_sessions_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "MiniMax Sessions")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph("Up/Down: select  Enter/v: view  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_minimax_cli(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let status = app.minimax_cli_status.clone().unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = Vec::new();
+    items.push(ListItem::new(Line::from(vec![
+        Span::raw("Launch mcode"),
+        Span::raw("  "),
+        Span::styled("Enter: run mcode in this terminal", t.dim_style()),
+    ])));
+    items.push(ListItem::new(Line::from(vec![
+        Span::raw("Status"),
+        Span::raw("  "),
+        if status.installed {
+            Span::styled("installed", t.success_fg_style())
+        } else {
+            Span::styled("not installed", t.warning_fg_style())
+        },
+    ])));
+    if let Some(program) = status.program.as_deref() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            format!("  program: {program}"),
+            t.dim_style(),
+        ))));
+    }
+    if let Some(version) = status.version.as_deref() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            format!("  version: {version}"),
+            t.dim_style(),
+        ))));
+    }
+    if let Some(error) = status.error.as_deref() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            format!("  error: {error}"),
+            t.warning_fg_style(),
+        ))));
+    }
+    if !status.installed {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "Install commands:",
+            t.key_style(),
+        ))));
+        for command in droidgear_core::minimax_cli::mcode_install_commands() {
+            items.push(ListItem::new(Line::from(Span::styled(
+                format!("  [{}] {}", command.label, command.command),
+                t.dim_style(),
+            ))));
+        }
+    }
+
+    let selected = Some(app.minimax_cli_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "MiniMax CLI")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph("Up/Down: move  Enter: run mcode  r: re-detect  q/Esc: back");
     frame.render_widget(help, chunks[1]);
 }

@@ -8,6 +8,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
+/// A field index, the input action it must open and the value it must carry.
+type InputActionExpectation<'a> = (usize, fn(&app::InputAction) -> bool, &'a str);
+
 fn write_file(path: &Path, contents: &str) {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).unwrap();
@@ -699,7 +702,7 @@ fn pi_model_fields_cover_the_upstream_additions() {
     });
     app.pi_provider_index = 0;
 
-    let expectations: [(usize, fn(&app::InputAction) -> bool, &str); 6] = [
+    let expectations: [InputActionExpectation; 6] = [
         (
             7,
             |action| matches!(action, app::InputAction::PiSetModelType { .. }),
@@ -1098,6 +1101,621 @@ fn format_claude_temporary_run_preview_includes_overlay_and_sensitive_notice() {
 
 // --- Navigation grouping ---
 
+// --- MiniMax ---
+
+fn minimax_test_provider() -> droidgear_core::minimax::MinimaxProvider {
+    let mut models = std::collections::BTreeMap::new();
+    models.insert(
+        "model-a".to_string(),
+        droidgear_core::minimax::MinimaxModel {
+            name: Some("Model A".to_string()),
+            enabled: Some(true),
+            limit: Some(droidgear_core::minimax::MinimaxModelLimit {
+                context: Some(32_000),
+                output: Some(2_048),
+                extra: Default::default(),
+            }),
+            modalities: Some(droidgear_core::minimax::MinimaxModalities {
+                input: vec!["text".to_string()],
+                output: vec!["text".to_string()],
+                extra: Default::default(),
+            }),
+            reasoning: Some(true),
+            thinking: Some(droidgear_core::minimax::MinimaxThinking {
+                effort_options: vec!["off".to_string(), "high".to_string()],
+                extra: Default::default(),
+            }),
+            tool_call: Some(true),
+            headers: None,
+            extra: Default::default(),
+        },
+    );
+    droidgear_core::minimax::MinimaxProvider {
+        name: Some("Acme".to_string()),
+        kind: Some("custom".to_string()),
+        enabled: Some(true),
+        api: Some("openai-completions".to_string()),
+        options: Some(droidgear_core::minimax::MinimaxProviderOptions {
+            base_url: Some("https://api.acme.test/v1".to_string()),
+            api_key: Some("sk-secret".to_string()),
+            headers: None,
+            extra: Default::default(),
+        }),
+        models,
+        extra: Default::default(),
+    }
+}
+
+#[test]
+fn minimax_screens_are_in_minimax_nav_group() {
+    let group =
+        app::App::group_of_screen(app::Screen::Minimax).expect("Minimax should be a nav item");
+    assert_eq!(app::App::nav_groups()[group].label, "MiniMax");
+    for screen in [
+        app::Screen::Minimax,
+        app::Screen::MinimaxRuntime,
+        app::Screen::MinimaxSessions,
+        app::Screen::MinimaxCli,
+    ] {
+        assert_eq!(
+            app::App::group_of_screen(screen),
+            Some(group),
+            "{screen:?} should live in the MiniMax group"
+        );
+    }
+    assert!(app::App::nav_targets()
+        .iter()
+        .any(|(label, screen)| label == "minimax: providers" && *screen == app::Screen::Minimax));
+    assert!(app::App::nav_targets()
+        .iter()
+        .any(|(label, screen)| label == "minimax: sessions"
+            && *screen == app::Screen::MinimaxSessions));
+}
+
+#[test]
+fn minimax_app_state_initializes_correctly() {
+    let app = app::App::new(PathBuf::from("/tmp/test-home"));
+    assert!(app.minimax_config.is_none());
+    assert!(app.minimax_provider_ids.is_empty());
+    assert_eq!(app.minimax_provider_index, 0);
+    assert!(app.minimax_provider_id.is_none());
+    assert!(app.minimax_provider_draft.is_none());
+    assert_eq!(app.minimax_provider_field_index, 0);
+    assert!(app.minimax_model_id.is_none());
+    assert_eq!(app.minimax_model_field_index, 0);
+    assert_eq!(app.minimax_runtime_field_index, 0);
+    assert!(app.minimax_sessions.is_empty());
+    assert_eq!(app.minimax_sessions_index, 0);
+    assert!(app.minimax_cli_status.is_none());
+}
+
+#[test]
+fn minimax_clamp_indices_does_not_panic_on_empty_state() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.clamp_indices();
+    assert_eq!(app.minimax_provider_index, 0);
+    assert_eq!(app.minimax_sessions_index, 0);
+    assert_eq!(app.minimax_provider_field_index, 0);
+    assert_eq!(app.minimax_model_field_index, 0);
+    assert_eq!(app.minimax_runtime_field_index, 0);
+}
+
+#[test]
+fn minimax_provider_list_keys_route_to_the_editor() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::Minimax;
+    app.minimax_provider_ids = vec!["acme".to_string()];
+    app.minimax_config = Some(droidgear_core::minimax::MinimaxConfig {
+        config_path: "/tmp/config.yaml".to_string(),
+        config_exists: true,
+        providers: [("acme".to_string(), minimax_test_provider())]
+            .into_iter()
+            .collect(),
+        runtime: Default::default(),
+        managed_models: Vec::new(),
+    });
+
+    // "n" opens the new-provider prompt.
+    super::keys_minimax::handle_minimax_key(&mut app, KeyCode::Char('n'));
+    assert!(matches!(
+        app.modal.as_ref(),
+        Some(app::Modal::Input {
+            action: app::InputAction::MinimaxCreateProvider,
+            ..
+        })
+    ));
+    app.modal = None;
+
+    // "d" asks for confirmation before deleting.
+    super::keys_minimax::handle_minimax_key(&mut app, KeyCode::Char('d'));
+    assert!(matches!(
+        app.modal.as_ref(),
+        Some(app::Modal::Confirm {
+            action: app::ConfirmAction::MinimaxDeleteProvider { provider_id },
+            ..
+        }) if provider_id == "acme"
+    ));
+    app.modal = None;
+
+    // Enter opens the provider editor for the selected provider.
+    super::keys_minimax::handle_minimax_key(&mut app, KeyCode::Enter);
+    assert_eq!(app.screen, app::Screen::MinimaxProvider);
+    assert_eq!(app.minimax_provider_id.as_deref(), Some("acme"));
+    assert!(app.minimax_provider_draft.is_some());
+}
+
+#[test]
+fn minimax_provider_editor_fields_open_the_right_modal() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxProvider;
+    app.minimax_provider_id = Some("acme".to_string());
+    app.minimax_provider_draft = Some(minimax_test_provider());
+
+    app.minimax_provider_field_index = 0;
+    super::keys_minimax::handle_minimax_provider_key(&mut app, KeyCode::Char('e'));
+    match app.modal.take() {
+        Some(app::Modal::Input {
+            action: app::InputAction::MinimaxSetProviderName,
+            value,
+            ..
+        }) => assert_eq!(value, "Acme"),
+        other => panic!("expected the provider-name editor, got {other:?}"),
+    }
+
+    app.minimax_provider_field_index = 3;
+    super::keys_minimax::handle_minimax_provider_key(&mut app, KeyCode::Char('e'));
+    match app.modal.take() {
+        Some(app::Modal::Select {
+            options,
+            action: app::SelectAction::MinimaxSetProviderApi { provider_id },
+            ..
+        }) => {
+            assert_eq!(provider_id, "acme");
+            assert!(options.contains(&"anthropic-messages".to_string()));
+            assert!(options.contains(&"openai-completions".to_string()));
+        }
+        other => panic!("expected the api picker, got {other:?}"),
+    }
+
+    // The model entries start after the provider fields.
+    app.minimax_provider_field_index = app::MINIMAX_PROVIDER_FIELD_COUNT;
+    super::keys_minimax::handle_minimax_provider_key(&mut app, KeyCode::Enter);
+    assert_eq!(app.screen, app::Screen::MinimaxModel);
+    assert_eq!(app.minimax_model_id.as_deref(), Some("model-a"));
+}
+
+#[test]
+fn minimax_model_editor_opens_the_expected_field_editors() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxModel;
+    app.minimax_provider_id = Some("acme".to_string());
+    app.minimax_provider_draft = Some(minimax_test_provider());
+    app.minimax_model_id = Some("model-a".to_string());
+
+    app.minimax_model_field_index = 3;
+    super::keys_minimax::handle_minimax_model_key(&mut app, KeyCode::Char('e'));
+    match app.modal.take() {
+        Some(app::Modal::Input {
+            action: app::InputAction::MinimaxSetModelContextLimit { model_id, .. },
+            value,
+            ..
+        }) => {
+            assert_eq!(model_id, "model-a");
+            assert_eq!(value, "32000");
+        }
+        other => panic!("expected the context-limit editor, got {other:?}"),
+    }
+
+    app.minimax_model_field_index = 8;
+    super::keys_minimax::handle_minimax_model_key(&mut app, KeyCode::Char('e'));
+    match app.modal.take() {
+        Some(app::Modal::Input {
+            action: app::InputAction::MinimaxSetModelEffortOptions { model_id, .. },
+            value,
+            ..
+        }) => {
+            assert_eq!(model_id, "model-a");
+            assert_eq!(value, "off, high");
+        }
+        other => panic!("expected the thinking-efforts editor, got {other:?}"),
+    }
+}
+
+#[test]
+fn minimax_sessions_screen_has_no_delete_key() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxSessions;
+    app.minimax_sessions = vec![droidgear_core::minimax_sessions::MinimaxSessionSummary {
+        id: "s1".to_string(),
+        title: "MiniMax session".to_string(),
+        model: "MiniMax-M4".to_string(),
+        created_at: 1_700_000_000_000.0,
+        modified_at: 1_700_000_000_000.0,
+        message_count: 3,
+        token_usage: Default::default(),
+        cost: 0.0,
+        path: "/tmp/session-a".to_string(),
+    }];
+
+    // "d" must not open a delete confirmation: sessions are read-only.
+    super::keys_minimax::handle_minimax_sessions_key(&mut app, KeyCode::Char('d'));
+    assert!(app.modal.is_none());
+
+    let action = super::keys_minimax::handle_minimax_sessions_key(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        action,
+        Some(super::Action::ViewMinimaxSession { path }) if path == "/tmp/session-a"
+    ));
+}
+
+#[test]
+fn minimax_runtime_screen_lists_the_runtime_scalars() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxRuntime;
+    app.minimax_config = Some(droidgear_core::minimax::MinimaxConfig {
+        config_path: "/tmp/config.yaml".to_string(),
+        config_exists: true,
+        providers: Default::default(),
+        runtime: droidgear_core::minimax::MinimaxRuntimeSettings {
+            default_model: Some("minimax/MiniMax-M4".to_string()),
+            default_model_variant: Some("fast".to_string()),
+            permission_mode: Some("bypassPermissions".to_string()),
+            minimax_model_source: Some("token_plan".to_string()),
+        },
+        managed_models: Vec::new(),
+    });
+
+    let rendered = render_visible(&app, 100, 24);
+    for visible in [
+        "defaultModel",
+        "minimax/MiniMax-M4",
+        "defaultModelVariant",
+        "fast",
+        "permissionMode",
+        "bypassPermissions",
+        "minimaxModelSource",
+        "token_plan",
+    ] {
+        assert!(
+            rendered.contains(visible),
+            "Missing {visible} in:\n{rendered}"
+        );
+    }
+}
+
+#[test]
+fn minimax_provider_screen_renders_the_provider_and_its_models() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxProvider;
+    app.minimax_provider_id = Some("acme".to_string());
+    app.minimax_provider_draft = Some(minimax_test_provider());
+    app.minimax_provider_field_index = app::MINIMAX_PROVIDER_FIELD_COUNT;
+
+    let rendered = render_visible(&app, 100, 24);
+    for visible in [
+        "MiniMax Provider: acme",
+        "Base URL",
+        "https://api.acme.test/v1",
+        "model-a",
+        "Model A",
+    ] {
+        assert!(
+            rendered.contains(visible),
+            "Missing {visible} in:\n{rendered}"
+        );
+    }
+    // The API key is never rendered in clear text.
+    assert!(!rendered.contains("sk-secret"));
+}
+
+#[test]
+fn minimax_provider_list_renders_provider_names_and_models() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::Minimax;
+    app.minimax_provider_ids = vec!["acme".to_string()];
+    app.minimax_config = Some(droidgear_core::minimax::MinimaxConfig {
+        config_path: "/tmp/config.yaml".to_string(),
+        config_exists: true,
+        providers: [("acme".to_string(), minimax_test_provider())]
+            .into_iter()
+            .collect(),
+        runtime: Default::default(),
+        managed_models: Vec::new(),
+    });
+
+    let rendered = render_visible(&app, 100, 24);
+    for visible in ["Acme", "[acme]", "openai-completions", "1 model(s)"] {
+        assert!(
+            rendered.contains(visible),
+            "Missing {visible} in:\n{rendered}"
+        );
+    }
+}
+
+#[test]
+fn minimax_cli_screen_shows_the_install_commands() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxCli;
+    app.minimax_cli_status = Some(droidgear_core::minimax_cli::MinimaxCliStatus {
+        installed: false,
+        program: None,
+        version: None,
+        error: Some("not found".to_string()),
+    });
+
+    let rendered = render_visible(&app, 120, 30);
+    for visible in [
+        "Launch mcode",
+        "not installed",
+        "Install commands:",
+        "npm install -g @minimax-ai/code",
+    ] {
+        assert!(
+            rendered.contains(visible),
+            "Missing {visible} in:\n{rendered}"
+        );
+    }
+}
+
+#[test]
+fn minimax_default_model_options_cover_managed_and_custom_models() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.minimax_config = Some(droidgear_core::minimax::MinimaxConfig {
+        config_path: "/tmp/config.yaml".to_string(),
+        config_exists: true,
+        providers: [("acme".to_string(), minimax_test_provider())]
+            .into_iter()
+            .collect(),
+        runtime: Default::default(),
+        managed_models: vec![droidgear_core::minimax::MinimaxManagedModel {
+            provider_id: "minimax".to_string(),
+            model_id: "MiniMax-M4".to_string(),
+            name: Some("M4".to_string()),
+        }],
+    });
+
+    let options = super::keys_minimax::minimax_default_model_options(&app);
+    assert!(options.contains(&"minimax/MiniMax-M4".to_string()));
+    assert!(options.contains(&"custom_provider:acme/model-a".to_string()));
+}
+
+#[test]
+fn minimax_provider_save_round_trips_through_the_config_file() {
+    let temp = TempDir::new().unwrap();
+    let data_dir = droidgear_core::minimax::get_minimax_home_for_home(temp.path()).unwrap();
+    std::fs::create_dir_all(&data_dir).unwrap();
+    write_file(
+        &data_dir.join("config.yaml"),
+        "# MiniMax Code configuration\nprovider:\n  minimax:\n    name: MiniMax\n",
+    );
+
+    let provider = minimax_test_provider();
+    droidgear_core::minimax::save_minimax_provider_for_home(temp.path(), "acme", &provider)
+        .unwrap();
+
+    let config = droidgear_core::minimax::read_minimax_config_for_home(temp.path()).unwrap();
+    let saved = config.providers.get("acme").expect("acme should be saved");
+    assert_eq!(saved.api.as_deref(), Some("openai-completions"));
+    assert_eq!(saved.models.len(), 1);
+    assert_eq!(
+        saved.models.get("model-a").unwrap().name.as_deref(),
+        Some("Model A")
+    );
+
+    // The rest of the document survives the surgical write.
+    let text = std::fs::read_to_string(data_dir.join("config.yaml")).unwrap();
+    assert!(text.contains("# MiniMax Code configuration"));
+
+    // Deleting removes the provider again.
+    let removed =
+        droidgear_core::minimax::delete_minimax_provider_for_home(temp.path(), "acme").unwrap();
+    assert!(removed);
+    let config = droidgear_core::minimax::read_minimax_config_for_home(temp.path()).unwrap();
+    assert!(config.providers.is_empty());
+}
+
+#[test]
+fn minimax_runtime_value_is_written_to_the_config_file() {
+    let temp = TempDir::new().unwrap();
+    let data_dir = droidgear_core::minimax::get_minimax_home_for_home(temp.path()).unwrap();
+    std::fs::create_dir_all(&data_dir).unwrap();
+    write_file(&data_dir.join("config.yaml"), "logLevel: info\n");
+
+    droidgear_core::minimax::set_minimax_runtime_value_for_home(
+        temp.path(),
+        "permissionMode",
+        Some("bypassPermissions"),
+    )
+    .unwrap();
+    droidgear_core::minimax::set_minimax_runtime_value_for_home(
+        temp.path(),
+        "defaultModel",
+        Some("acme/model-a"),
+    )
+    .unwrap();
+
+    let config = droidgear_core::minimax::read_minimax_config_for_home(temp.path()).unwrap();
+    assert_eq!(
+        config.runtime.permission_mode.as_deref(),
+        Some("bypassPermissions")
+    );
+    assert_eq!(
+        config.runtime.default_model.as_deref(),
+        Some("acme/model-a")
+    );
+    let text = std::fs::read_to_string(data_dir.join("config.yaml")).unwrap();
+    assert!(text.contains("logLevel: info"));
+}
+
+#[test]
+fn minimax_session_detail_shows_thinking_and_tool_calls() {
+    let detail = droidgear_core::minimax_sessions::MinimaxSessionDetail {
+        summary: droidgear_core::minimax_sessions::MinimaxSessionSummary {
+            id: "s1".to_string(),
+            title: "Session".to_string(),
+            model: "MiniMax-M4".to_string(),
+            created_at: 1_700_000_000_000.0,
+            modified_at: 1_700_000_000_000.0,
+            message_count: 1,
+            token_usage: Default::default(),
+            cost: 0.0,
+            path: "/tmp/session-a".to_string(),
+        },
+        messages: vec![droidgear_core::minimax_sessions::MinimaxSessionMessage {
+            id: "m1".to_string(),
+            role: "assistant".to_string(),
+            content: vec![
+                droidgear_core::minimax_sessions::MinimaxSessionBlock {
+                    content_type: "thinking".to_string(),
+                    text: None,
+                    thinking: Some("thinking about it".to_string()),
+                    tool_name: None,
+                    tool_call_id: None,
+                    arguments_preview: None,
+                    is_error: None,
+                    truncated: false,
+                },
+                droidgear_core::minimax_sessions::MinimaxSessionBlock {
+                    content_type: "toolCall".to_string(),
+                    text: None,
+                    thinking: None,
+                    tool_name: Some("bash".to_string()),
+                    tool_call_id: Some("call-1".to_string()),
+                    arguments_preview: Some("{\"cmd\":\"ls\"}".to_string()),
+                    is_error: None,
+                    truncated: false,
+                },
+            ],
+            timestamp: "2026-01-01T00:00:00Z".to_string(),
+            tool_name: None,
+            tool_call_id: None,
+            is_error: None,
+        }],
+    };
+
+    let text = super::actions::format_minimax_session_detail(&detail);
+    assert!(text.contains("Title: Session"));
+    assert!(text.contains("Model: MiniMax-M4"));
+    assert!(text.contains("(thinking)"));
+    assert!(text.contains("thinking about it"));
+    assert!(text.contains("(tool: bash)"));
+    assert!(text.contains("call-1"));
+    assert!(text.contains("args: {\"cmd\":\"ls\"}"));
+}
+
+#[test]
+fn minimax_test_report_shows_the_sanitized_endpoint_and_status() {
+    let result = droidgear_core::minimax_test::MinimaxProviderTestResult {
+        success: false,
+        provider_id: "acme".to_string(),
+        model_id: "model-a".to_string(),
+        api: "openai-completions".to_string(),
+        endpoint: "https://api.acme.test/v1/chat/completions".to_string(),
+        http_status: Some(401),
+        latency_ms: 42,
+        response_text: None,
+        matched_prompt: false,
+        output_truncated: false,
+        error: Some("HTTP 401: bad key".to_string()),
+    };
+
+    let report = super::actions::format_minimax_test_report(&result);
+    assert!(report.contains("Endpoint: https://api.acme.test/v1/chat/completions"));
+    assert!(report.contains("HTTP status: 401"));
+    assert!(report.contains("Prompt matched: no"));
+    assert!(report.contains("Output truncated: no"));
+    assert!(report.contains("Error: HTTP 401: bad key"));
+
+    let summary = super::actions::format_minimax_test_summary(&result);
+    assert!(summary.contains("MiniMax FAILED acme/model-a"));
+    assert!(summary.contains("HTTP 401"));
+}
+
+#[test]
+fn minimax_channel_import_builds_and_saves_a_provider() {
+    let temp = TempDir::new().unwrap();
+    let data_dir = droidgear_core::minimax::get_minimax_home_for_home(temp.path()).unwrap();
+    std::fs::create_dir_all(&data_dir).unwrap();
+    write_file(&data_dir.join("config.yaml"), "logLevel: info\n");
+
+    let mut app = app::App::new(temp.path().to_path_buf());
+    app.minimax_import_pending_channel_id = Some("channel-1".to_string());
+    app.minimax_import_pending_base_url = Some("https://api.acme.test".to_string());
+    app.minimax_import_pending_api_key = Some("sk-imported".to_string());
+    app.minimax_import_pending_models = Some(vec![droidgear_core::factory_settings::ModelInfo {
+        id: "model-a".to_string(),
+        name: Some("Model A".to_string()),
+    }]);
+    app.pending_multi_selected = Some(vec![true]);
+
+    super::minimax_import::apply_minimax_channel_import(&mut app, None).unwrap();
+
+    let config = droidgear_core::minimax::read_minimax_config_for_home(temp.path()).unwrap();
+    let provider = config.providers.values().next().expect("one provider");
+    assert_eq!(provider.api.as_deref(), Some("openai-completions"));
+    assert_eq!(
+        provider
+            .options
+            .as_ref()
+            .and_then(|options| options.base_url.clone())
+            .as_deref(),
+        Some("https://api.acme.test/v1")
+    );
+    assert!(provider.models.contains_key("model-a"));
+}
+
+#[test]
+fn minimax_model_key_m_sets_the_default_model() {
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::MinimaxModel;
+    app.minimax_provider_id = Some("acme".to_string());
+    app.minimax_provider_draft = Some(minimax_test_provider());
+    app.minimax_model_id = Some("model-a".to_string());
+
+    let action = super::keys_minimax::handle_minimax_model_key(&mut app, KeyCode::Char('m'));
+    assert!(matches!(
+        action,
+        Some(super::Action::SetMinimaxDefaultModel { provider_id, model_id })
+            if provider_id == "acme" && model_id == "model-a"
+    ));
+}
+
+#[test]
+fn minimax_default_model_action_writes_the_runtime_value() {
+    let temp = TempDir::new().unwrap();
+    let data_dir = droidgear_core::minimax::get_minimax_home_for_home(temp.path()).unwrap();
+    std::fs::create_dir_all(&data_dir).unwrap();
+    write_file(&data_dir.join("config.yaml"), "logLevel: info\n");
+
+    let mut app = app::App::new(temp.path().to_path_buf());
+    super::actions::run_action(
+        &mut app,
+        super::Action::SetMinimaxDefaultModel {
+            provider_id: "acme".to_string(),
+            model_id: "model-a".to_string(),
+        },
+    )
+    .unwrap();
+
+    let config = droidgear_core::minimax::read_minimax_config_for_home(temp.path()).unwrap();
+    // Models of a custom provider carry the `custom_provider:` route prefix;
+    // a bare provider/model is rejected by mcode at request time.
+    assert_eq!(
+        config.runtime.default_model.as_deref(),
+        Some("custom_provider:acme/model-a")
+    );
+}
+
+#[test]
+fn minimax_epoch_formatter_renders_utc_timestamps() {
+    // 2026-01-01T00:00:00Z in epoch milliseconds.
+    assert_eq!(
+        crate::ui::format_epoch_minutes(1_767_225_600_000.0),
+        "2026-01-01 00:00"
+    );
+    assert_eq!(crate::ui::format_epoch_minutes(0.0), "-");
+}
+
 #[test]
 fn nav_groups_cover_all_screens_exactly_once() {
     let screens = [
@@ -1124,6 +1742,10 @@ fn nav_groups_cover_all_screens_exactly_once() {
         app::Screen::DshDesktop,
         app::Screen::DshWeb,
         app::Screen::DshSessions,
+        app::Screen::Minimax,
+        app::Screen::MinimaxRuntime,
+        app::Screen::MinimaxSessions,
+        app::Screen::MinimaxCli,
     ];
     for screen in screens {
         let group = app::App::group_of_screen(screen)
@@ -1150,7 +1772,7 @@ fn nav_group_order_matches_gui_sidebar() {
         labels,
         vec![
             "Droid", "OpenCode", "Codex", "Claude", "OpenClaw", "Hermes", "Pi", "OMP", "Copilot",
-            "Dsh",
+            "Dsh", "MiniMax",
         ]
     );
 }

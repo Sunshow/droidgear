@@ -427,6 +427,46 @@ pub(super) fn refresh_dsh(app: &mut app::App) {
     }
 }
 
+pub(super) fn refresh_minimax(app: &mut app::App) {
+    match droidgear_core::minimax::read_minimax_config_for_home(&app.home_dir) {
+        Ok(config) => {
+            app.minimax_provider_ids = config.providers.keys().cloned().collect();
+            app.minimax_config = Some(config);
+        }
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
+/// Load the provider being edited into the in-memory draft. A provider that
+/// is not on disk yet (a brand new draft) keeps its in-memory state.
+pub(super) fn load_minimax_provider_draft(app: &mut app::App) {
+    let Some(provider_id) = app.minimax_provider_id.clone() else {
+        return;
+    };
+    if app.minimax_config.is_none() {
+        refresh_minimax(app);
+    }
+    let provider = app
+        .minimax_config
+        .as_ref()
+        .and_then(|config| config.providers.get(&provider_id))
+        .cloned();
+    if let Some(provider) = provider {
+        app.minimax_provider_draft = Some(provider);
+    }
+}
+
+pub(super) fn refresh_minimax_sessions(app: &mut app::App) {
+    match droidgear_core::minimax_sessions::list_minimax_sessions_for_home(&app.home_dir) {
+        Ok(sessions) => app.minimax_sessions = sessions,
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
+pub(super) fn refresh_minimax_cli(app: &mut app::App) {
+    app.minimax_cli_status = Some(droidgear_core::minimax_cli::detect_mcode_cli());
+}
+
 pub(super) fn refresh_sessions(app: &mut app::App) {
     match droidgear_core::sessions::list_sessions_for_home(&app.home_dir, None) {
         Ok(list) => app.sessions = list,

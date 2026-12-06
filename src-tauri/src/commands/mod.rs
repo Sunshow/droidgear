@@ -23,6 +23,7 @@ pub mod hermes;
 pub mod hermes_sessions;
 pub mod image;
 pub mod mcp;
+pub mod minimax;
 pub mod notifications;
 pub mod omp;
 pub mod omp_sessions;
