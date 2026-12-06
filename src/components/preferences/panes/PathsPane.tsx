@@ -44,6 +44,7 @@ type PathKey =
   | 'claude'
   | 'openclaw'
   | 'hermes'
+  | 'minimax'
 
 interface PathItem {
   key: PathKey
@@ -86,6 +87,11 @@ const pathItems: PathItem[] = [
     key: 'hermes',
     labelKey: 'preferences.paths.hermes',
     descriptionKey: 'preferences.paths.hermesDescription',
+  },
+  {
+    key: 'minimax',
+    labelKey: 'preferences.paths.minimax',
+    descriptionKey: 'preferences.paths.minimaxDescription',
   },
 ]
 
@@ -241,6 +247,7 @@ function wslSubdirForKey(key: PathKey): string {
     claude: '.claude',
     openclaw: '.openclaw',
     hermes: '.hermes',
+    minimax: '.minimax',
   }
   return map[key]
 }
@@ -559,9 +566,12 @@ export function PathsPane() {
         {pathItems.map(item => {
           const effective = getEffectivePath(item.key)
 
-          // WSL button for OpenClaw and Hermes on Windows with WSL available
+          // WSL button for the tools that run inside WSL, on Windows with
+          // WSL available
           const wslButton =
-            (item.key === 'openclaw' || item.key === 'hermes') &&
+            (item.key === 'openclaw' ||
+              item.key === 'hermes' ||
+              item.key === 'minimax') &&
             isWindows &&
             wslInfo?.available ? (
               <Button

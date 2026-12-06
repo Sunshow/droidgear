@@ -137,6 +137,16 @@ const DshSessionsPage = lazy(() =>
     default: m.DshSessionsPage,
   }))
 )
+const MinimaxConfigPage = lazy(() =>
+  import('@/components/minimax/MinimaxConfigPage').then(m => ({
+    default: m.MinimaxConfigPage,
+  }))
+)
+const MinimaxSessionsPage = lazy(() =>
+  import('@/components/minimax/MinimaxSessionsPage').then(m => ({
+    default: m.MinimaxSessionsPage,
+  }))
+)
 const ChannelDetail = lazy(() =>
   import('@/components/channels/ChannelDetail').then(m => ({
     default: m.ChannelDetail,
@@ -197,6 +207,7 @@ export function MainWindowContent({
   const ompSubView = useUIStore(state => state.ompSubView)
   const copilotSubView = useUIStore(state => state.copilotSubView)
   const dshSubView = useUIStore(state => state.dshSubView)
+  const minimaxSubView = useUIStore(state => state.minimaxSubView)
   const channelsSubView = useUIStore(state => state.channelsSubView)
   const terminalActive = useTerminalActive()
   const channels = useChannelStore(state => state.channels)
@@ -302,6 +313,12 @@ export function MainWindowContent({
       if (dshSubView === 'terminal') return null
       if (dshSubView === 'sessions') return <DshSessionsPage />
       return <DshConfigPage profile={dshSubView} />
+    }
+
+    if (currentView === 'minimax') {
+      if (minimaxSubView === 'terminal') return null
+      if (minimaxSubView === 'sessions') return <MinimaxSessionsPage />
+      return <MinimaxConfigPage />
     }
 
     if (currentView === 'openclaw') {

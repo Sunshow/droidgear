@@ -58,6 +58,11 @@ enum RunTarget {
         list: bool,
         settings_name: Option<String>,
     },
+    /// Run the MiniMax Code CLI (mcode)
+    Minimax {
+        #[arg(long)]
+        list: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -152,6 +157,14 @@ fn main() -> anyhow::Result<()> {
                     tui::run_droid_run_for_settings_name(&home_dir, &settings_name)
                 }
             }
+            RunTarget::Minimax { list } => {
+                if list {
+                    println!("{}", tui::list_minimax_run_targets(&home_dir)?);
+                    Ok(())
+                } else {
+                    tui::run_minimax_run(&home_dir)
+                }
+            }
         },
         None => {
             let mut app = app::App::new(home_dir);
@@ -172,6 +185,41 @@ mod tests {
 
         assert_eq!(cli.home, Some(PathBuf::from("/tmp/demo-home")));
         assert!(cli.command.is_none());
+    }
+
+    #[test]
+    fn cli_parses_minimax_run_subcommand() {
+        let cli = Cli::parse_from([
+            "droidgear-tui",
+            "run",
+            "minimax",
+            "--home",
+            "/tmp/demo-home",
+        ]);
+
+        assert_eq!(cli.home, Some(PathBuf::from("/tmp/demo-home")));
+        match cli.command {
+            Some(Command::Run {
+                target: RunTarget::Minimax { list },
+            }) => {
+                assert!(!list);
+            }
+            _ => panic!("expected minimax run subcommand"),
+        }
+    }
+
+    #[test]
+    fn cli_parses_minimax_list_subcommand() {
+        let cli = Cli::parse_from(["droidgear-tui", "run", "minimax", "--list"]);
+
+        match cli.command {
+            Some(Command::Run {
+                target: RunTarget::Minimax { list },
+            }) => {
+                assert!(list);
+            }
+            _ => panic!("expected minimax list subcommand"),
+        }
     }
 
     #[test]

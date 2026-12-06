@@ -2366,6 +2366,163 @@ async stopDshSessionsWatcher() : Promise<Result<null, string>> {
 }
 },
 /**
+ * Get MiniMax config status (data dir, config path, provider/model counts).
+ */
+async getMinimaxConfigStatus() : Promise<Result<MinimaxConfigStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_minimax_config_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Read the managed parts of config.yaml (custom providers, runtime keys and
+ * the read-only list of managed models).
+ */
+async readMinimaxConfig() : Promise<Result<MinimaxConfig, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("read_minimax_config") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Create or replace one custom_provider entry.
+ */
+async saveMinimaxProvider(providerId: string, provider: MinimaxProvider) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_minimax_provider", { providerId, provider }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Delete one custom_provider entry. Returns whether it existed.
+ */
+async deleteMinimaxProvider(providerId: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_minimax_provider", { providerId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Set or remove one top-level runtime scalar (defaultModel,
+ * defaultModelVariant, permissionMode, minimaxModelSource).
+ */
+async setMinimaxRuntimeValue(key: string, value: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_minimax_runtime_value", { key, value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Run a real generation request with the values currently filled in, without
+ * saving them.
+ */
+async testMinimaxProviderModel(providerId: string, provider: MinimaxProvider, modelId: string) : Promise<Result<MinimaxProviderTestResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("test_minimax_provider_model", { providerId, provider, modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Run a real generation request against a saved provider model.
+ */
+async testSavedMinimaxProviderModel(providerId: string, modelId: string) : Promise<Result<MinimaxProviderTestResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("test_saved_minimax_provider_model", { providerId, modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Build a custom_provider entry from a channel (pure: no disk or network).
+ */
+async prepareMinimaxChannelImport(input: MinimaxChannelImportInput) : Promise<Result<MinimaxChannelImportResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("prepare_minimax_channel_import", { input }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * List MiniMax sessions (read-only).
+ */
+async listMinimaxSessions() : Promise<Result<MinimaxSessionSummary[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_minimax_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Read one MiniMax session with its messages (read-only).
+ */
+async getMinimaxSessionDetail(sessionDir: string) : Promise<Result<MinimaxSessionDetail, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_minimax_session_detail", { sessionDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Probe the mcode CLI (mcode --version).
+ */
+async getMcodeCliStatus() : Promise<Result<MinimaxCliStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_mcode_cli_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Install commands DroidGear shows for the mcode CLI.
+ */
+async getMcodeInstallCommands() : Promise<Result<MinimaxInstallCommand[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_mcode_install_commands") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Command the in-app terminal should run to start the mcode CLI.
+ */
+async getMcodeLaunchCommand() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_mcode_launch_command") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Launch the mcode CLI in the user's preferred external terminal.
+ */
+async launchMcode(cwd: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("launch_mcode", { cwd }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Lists all session projects from ~/.factory/sessions directory.
  */
 async listSessionProjects() : Promise<Result<SessionProject[], string>> {
@@ -3427,7 +3584,7 @@ export type CodexTokenUsage = { inputTokens: number; outputTokens: number; cache
 /**
  * User-defined configuration paths (only stores explicitly set paths)
  */
-export type ConfigPaths = { factory?: string | null; opencode?: string | null; opencodeAuth?: string | null; codex?: string | null; claude?: string | null; openclaw?: string | null; hermes?: string | null; pi?: string | null; omp?: string | null }
+export type ConfigPaths = { factory?: string | null; opencode?: string | null; opencodeAuth?: string | null; codex?: string | null; claude?: string | null; openclaw?: string | null; hermes?: string | null; pi?: string | null; omp?: string | null; minimax?: string | null }
 export type ConnectionDiagnostics = { success: boolean; provider: string; modelId: string; latencyMs: number; error?: string | null; timestamp: string; testMode: TestMode; 
 /**
  * Actual model response text (inference mode only).
@@ -3680,7 +3837,7 @@ export type EffectivePath = { key: string; path: string; isDefault: boolean }
 /**
  * All effective paths
  */
-export type EffectivePaths = { factory: EffectivePath; opencode: EffectivePath; opencodeAuth: EffectivePath; codex: EffectivePath; claude: EffectivePath; openclaw: EffectivePath; hermes: EffectivePath; pi: EffectivePath; omp: EffectivePath }
+export type EffectivePaths = { factory: EffectivePath; opencode: EffectivePath; opencodeAuth: EffectivePath; codex: EffectivePath; claude: EffectivePath; openclaw: EffectivePath; hermes: EffectivePath; pi: EffectivePath; omp: EffectivePath; minimax: EffectivePath }
 /**
  * Output format
  */
@@ -4000,6 +4157,144 @@ headers?: Partial<{ [key in string]: string }> | null }
  * MCP server type
  */
 export type McpServerType = "stdio" | "http"
+/**
+ * The resolved channel/token pair plus the models the caller selected.
+ * 
+ * Channel and model discovery stays in the caller (GUI command or TUI action)
+ * so this module never talks to the network.
+ */
+export type MinimaxChannelImportInput = { channelName: string; channelType?: string; baseUrl: string; platform?: string | null; apiKey: string; tokenName?: string; providerId?: string; modelIds?: string[]; channelModels?: MinimaxChannelModel[]; existingProviderIds?: string[]; 
+/**
+ * The live provider entry when re-importing into an existing id.
+ */
+existing?: MinimaxProvider | null }
+/**
+ * The provider entry the caller saves.
+ */
+export type MinimaxChannelImportResult = { providerId: string; provider: MinimaxProvider }
+/**
+ * One model listed by a channel token. name is the display name the channel
+ * returned; the vendored registry wins when it knows the id.
+ */
+export type MinimaxChannelModel = { id: string; name?: string | null }
+/**
+ * Result of probing the CLI.
+ */
+export type MinimaxCliStatus = { installed: boolean; 
+/**
+ * The executable that answered, when one did.
+ */
+program?: string | null; 
+/**
+ * First output line of mcode --version.
+ */
+version?: string | null; error?: string | null }
+/**
+ * The managed parts of config.yaml.
+ */
+export type MinimaxConfig = { configPath: string; configExists: boolean; providers: Partial<{ [key in string]: MinimaxProvider }>; runtime: MinimaxRuntimeSettings; managedModels: MinimaxManagedModel[] }
+/**
+ * Cheap status used by the GUI and TUI headers.
+ */
+export type MinimaxConfigStatus = { dataDir: string; configPath: string; configExists: boolean; providerCount: number; modelCount: number; hasManagedModels: boolean }
+/**
+ * One install command DroidGear shows for the user to run.
+ */
+export type MinimaxInstallCommand = { id: string; label: string; command: string }
+/**
+ * One model of the MiniMax-managed provider: tree, offered read-only so a
+ * default model can reference it as provider/model.
+ */
+export type MinimaxManagedModel = { providerId: string; modelId: string; name?: string | null }
+/**
+ * Input/output modalities of one model. Only declare what the provider
+ * actually accepts.
+ */
+export type MinimaxModalities = { input: string[]; output: string[] }
+/**
+ * One model of a custom provider, keyed in YAML by its exact model id.
+ */
+export type MinimaxModel = { name?: string | null; enabled?: boolean | null; limit?: MinimaxModelLimit | null; modalities?: MinimaxModalities | null; reasoning?: boolean | null; thinking?: MinimaxThinking | null; tool_call?: boolean | null; headers?: Partial<{ [key in string]: string }> | null }
+/**
+ * Token limits of one model. Both values are positive token counts, never
+ * strings such as 128K.
+ */
+export type MinimaxModelLimit = { context?: number | null; output?: number | null }
+/**
+ * One entry of custom_provider.
+ */
+export type MinimaxProvider = { name?: string | null; kind?: string | null; enabled?: boolean | null; api?: string | null; options?: MinimaxProviderOptions | null; models?: Partial<{ [key in string]: MinimaxModel }> }
+/**
+ * Connection options of a custom provider. baseURL and apiKey keep their
+ * fixed casing; apiKey must hold the real key (environment variables are not
+ * expanded by MiniMax Code).
+ */
+export type MinimaxProviderOptions = { baseURL?: string | null; apiKey?: string | null; headers?: Partial<{ [key in string]: string }> | null }
+/**
+ * Outcome of one connectivity test.
+ */
+export type MinimaxProviderTestResult = { success: boolean; providerId: string; modelId: string; api: string; 
+/**
+ * Endpoint without query string or credentials.
+ */
+endpoint: string; httpStatus?: number | null; latencyMs: number; responseText?: string | null; 
+/**
+ * Whether the reply contained the requested marker.
+ */
+matchedPrompt: boolean; 
+/**
+ * Whether the provider reported a truncated or incomplete answer.
+ */
+outputTruncated: boolean; error?: string | null }
+/**
+ * The top-level runtime scalars DroidGear reads and writes.
+ */
+export type MinimaxRuntimeSettings = { defaultModel?: string | null; defaultModelVariant?: string | null; permissionMode?: string | null; minimaxModelSource?: string | null }
+/**
+ * One content block of a message.
+ */
+export type MinimaxSessionBlock = { type: string; text?: string | null; thinking?: string | null; toolName?: string | null; toolCallId?: string | null; 
+/**
+ * Compact preview of the tool arguments; never the full payload.
+ */
+argumentsPreview?: string | null; isError?: boolean | null; 
+/**
+ * Whether text or arguments were shortened for display.
+ */
+truncated: boolean }
+/**
+ * A session with its messages.
+ */
+export type MinimaxSessionDetail = { summary: MinimaxSessionSummary; messages: MinimaxSessionMessage[] }
+/**
+ * One message of a session.
+ */
+export type MinimaxSessionMessage = { id: string; role: string; content: MinimaxSessionBlock[]; timestamp: string; toolName?: string | null; toolCallId?: string | null; isError?: boolean | null }
+/**
+ * One session in the list view.
+ */
+export type MinimaxSessionSummary = { id: string; title: string; model: string; 
+/**
+ * Creation time in milliseconds since the epoch.
+ */
+createdAt: number; 
+/**
+ * Last update time in milliseconds since the epoch.
+ */
+modifiedAt: number; messageCount: number; tokenUsage: TokenUsage; 
+/**
+ * Total cost reported by the provider, when the session recorded one.
+ */
+cost: number; 
+/**
+ * Absolute session directory.
+ */
+path: string }
+/**
+ * Thinking configuration of one model. effortOptions is the selectable set;
+ * the current session choice is never written here.
+ */
+export type MinimaxThinking = { effortOptions: string[] }
 /**
  * Mission model settings for Mission mode workers
  */

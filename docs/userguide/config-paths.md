@@ -13,6 +13,7 @@ DroidGear supports customizing configuration directory paths for Droid/Factory, 
 | OpenCode Auth   | `~/.local/share/opencode/` |
 | Codex           | `~/.codex/`                |
 | OpenClaw        | `~/.openclaw/`             |
+| MiniMax Code    | `~/.minimax/`              |
 
 ## 如何设置 / How to Configure
 
@@ -38,6 +39,7 @@ OpenCode Config: \\wsl$\Ubuntu\home\username\.config\opencode
 OpenCode Auth: \\wsl$\Ubuntu\home\username\.local\share\opencode
 Codex: \\wsl$\Ubuntu\home\username\.codex
 OpenClaw: \\wsl$\Ubuntu\home\username\.openclaw
+MiniMax Code: \\wsl$\Ubuntu\home\username\.minimax
 ```
 
 将 `Ubuntu` 替换为你实际的 WSL 发行版名称（可通过 `wsl -l` 查看），`username` 替换为 WSL 内的用户名。
@@ -70,6 +72,10 @@ Custom paths are stored in the `configPaths` field of `~/.droidgear/settings.jso
   }
 }
 ```
+
+MiniMax Code 额外识别环境变量：`MINIMAX_DATA_DIR` 优先，`MAVIS_DATA_DIR` 为兼容回退；两者都未设置时使用 `~/.minimax`。在 Paths 面板中显式设置的目录优先于环境变量。
+
+MiniMax Code additionally honors environment variables: `MINIMAX_DATA_DIR` first, `MAVIS_DATA_DIR` as a compatibility fallback, and `~/.minimax` when neither is set. A directory set explicitly in the Paths pane wins over the environment.
 
 **注意 / Notes:**
 

@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-A desktop enhancement tool for [Factory Droid](https://factory.ai) / [Claude](https://claude.ai) / [OpenClaw](https://openclaw.ai) / [Codex](https://github.com/openai/codex) / [OpenCode](https://opencode.ai) / [Hermes Agent](https://hermes-agent.nousresearch.com) / [Pi](https://pi.dev) / [Dsh (DeepSeek Harness)](https://deepseek.ai).
+A desktop enhancement tool for [Factory Droid](https://factory.ai) / [Claude](https://claude.ai) / [OpenClaw](https://openclaw.ai) / [Codex](https://github.com/openai/codex) / [OpenCode](https://opencode.ai) / [Hermes Agent](https://hermes-agent.nousresearch.com) / [Pi](https://pi.dev) / [Dsh (DeepSeek Harness)](https://deepseek.ai) / [MiniMax Code](https://code.minimax.cn).
 
 Supports custom AI models (BYOK), embedded terminal, session & specs management, MCP server configuration, and more.
 
@@ -164,6 +164,17 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 - **Channel Import** - Create or update a provider from a channel in three steps (channel, token, models); protocol, base URL and model specs are inferred by the same core routine the TUI uses
 - **Model Fields** - Edit `maxContextWindow`, `imageInputDecoder`, `omitMaxOutputTokens` and `preferWebsockets` per model, plus the provider `transport`
 - **Session History** - Browse `~/.omp/agent/sessions` JSONL logs (GUI): list or project-grouped views, active-branch rendering with thinking blocks, follow new messages, hide empty sessions, and delete. The list loads in batches as you scroll. The detail header also shows OMP's auxiliary `model_usage` calls (judges, completion probes, auto-thinking) that are billed to the session but never appear in the transcript
+
+### MiniMax Code Support
+
+- **BYOK custom providers** - Read and write `custom_provider` in `<dataDir>/config.yaml`: provider key, `name` / `kind` / `enabled`, `api` protocol, `options.baseURL` / `options.apiKey` / `options.headers`, and `models` keyed by the exact model id (`limit.context` / `limit.output`, `modalities`, `reasoning`, `thinking.effortOptions`, `tool_call`, model-level `headers`)
+- **Runtime settings** - Read and write the top-level `defaultModel`, `defaultModelVariant`, `permissionMode` and `minimaxModelSource`; the managed `provider:` tree stays read-only and is only listed so a default model can be picked
+- **Lossless writes** - Only the managed blocks are rewritten and every untouched key is verified before and after; the managed model tree, `minimax_api`, unknown keys, comments and YAML anchors/aliases survive. Flow-style blocks, multi-line values and document markers are refused with an explanation instead of being rewritten
+- **Connectivity test** - Sends a real generation request built from the saved protocol, base URL, key, headers and `limit.output`; only an assistant reply counts as connected, and the result reports HTTP status, whether the prompt was answered and whether the output was truncated
+- **Channel import** - Import a provider from a channel; protocol, base URL and model fields are inferred by core logic shared with the TUI
+- **Data directory** - Defaults to `~/.minimax`, honors `MINIMAX_DATA_DIR` (`MAVIS_DATA_DIR` as compatibility fallback), and can be overridden in Preferences -> Paths
+- **Session browser (read-only)** - Browse sessions under `<dataDir>/v2/sessions`: title, model, messages, thinking, tool calls and token usage. No delete or rename
+- **mcode CLI** - Detects installation and version, shows the official install commands when it is missing, and launches `mcode` in an external or the embedded terminal
 
 ### Playground
 
