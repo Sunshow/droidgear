@@ -150,6 +150,13 @@ describe('getSupportedEfforts', () => {
       'xhigh',
       'max',
     ])
+    expect(getSupportedEfforts('gpt-6.3-astra', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
     expect(getSupportedEfforts('gpt-6-luna', 'openai')).toEqual([
       'none',
       'low',
@@ -223,11 +230,17 @@ describe('getSupportedEfforts', () => {
     ])
   })
 
-  it('returns qwen3.8-max and qwen4-max efforts with xhigh', () => {
+  it('returns qwen3.8-max and qwen4 efforts with xhigh', () => {
     expect(getSupportedEfforts('qwen3.8-max', 'openai')).toEqual([
       'none',
       'low',
       'medium',
+      'xhigh',
+    ])
+    expect(getSupportedEfforts('qwen4-35b-a3b', 'openai')).toEqual([
+      'none',
+      'low',
+      'high',
       'xhigh',
     ])
     expect(getSupportedEfforts('qwen4-max', 'openai')).toEqual([
@@ -291,6 +304,20 @@ describe('getSupportedEfforts', () => {
       'xhigh',
       'max',
     ])
+    expect(getSupportedEfforts('minimax-m4', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
+    expect(getSupportedEfforts('MiniMax-M4', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
     expect(getSupportedEfforts('glm-5.2', 'anthropic')).toEqual([
       'none',
       'high',
@@ -307,6 +334,11 @@ describe('getSupportedEfforts', () => {
       'max',
     ])
     expect(getSupportedEfforts('glm-5.3-flashx', 'openai')).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+    expect(getSupportedEfforts('glm-5.4', 'openai')).toEqual([
       'low',
       'high',
       'max',
@@ -567,6 +599,20 @@ describe('aliases resolve reasoning config', () => {
       input: ['text', 'image'],
       contextWindow: 1000000,
       maxOutputTokens: 393216,
+    })
+  })
+
+  it('resolves MiniMax-M4 alias to minimax-m4', () => {
+    const entry = findModelByIdOrAlias('MiniMax-M4')
+    expect(entry?.id).toBe('minimax-m4')
+    expect(entry).toMatchObject({
+      name: 'MiniMax M4',
+      platform: 'openai-completions',
+      reasoning: true,
+      input: ['text', 'image'],
+      contextWindow: 1000000,
+      maxOutputTokens: 262144,
+      strictSampling: true,
     })
   })
 })
