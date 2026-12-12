@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.4.5
+
+**New Features / 新功能**
+
+- MiniMax Code and `mcode` CLI support (GUI + TUI): manage BYOK `custom_provider` entries and runtime defaults (`defaultModel`, `defaultModelVariant`, `permissionMode`, `minimaxModelSource`) in `<dataDir>/config.yaml` with lossless block-level YAML writes, run real generation connectivity checks, import providers from channels with shared core protocol inference, browse read-only `<dataDir>/v2/sessions` history, customize data directory paths (`MINIMAX_DATA_DIR` / `MAVIS_DATA_DIR` / Preferences → Paths), and detect or launch the `mcode` CLI / MiniMax Code 与 `mcode` CLI 支持（GUI + TUI）：读写 `<dataDir>/config.yaml` 中的 BYOK `custom_provider` 与 Runtime 默认项（`defaultModel`、`defaultModelVariant`、`permissionMode`、`minimaxModelSource`），采用无损块级 YAML 写入保留注释与托管模型树；支持真实生成连通检测、与 TUI 共用协议推断的渠道导入、`<dataDir>/v2/sessions` 只读会话浏览、数据目录自定义（`MINIMAX_DATA_DIR` / `MAVIS_DATA_DIR` / 偏好设置 → Paths），以及 `mcode` CLI 检测与启动
+- Read-only Hermes session history and shared per-task usage breakdown (GUI + TUI): browse `$HERMES_HOME/state.db` in read-only mode (with WAL-safe snapshot fallback and coalesced file watching) without mutating the gateway store, and display auxiliary per-task token usage (`SessionUsageBreakdown`) for both Hermes (`session_model_usage.task`) and OMP (`model_usage`) in the session header / Hermes 只读会话历史与共享按任务用量明细（GUI + TUI）：以只读方式浏览 `$HERMES_HOME/state.db`（支持 WAL 安全快照回退与防抖文件监听），不改动网关数据库；并在会话头部为 Hermes（`session_model_usage.task`）与 OMP（`model_usage`）统一展示旁路任务 Token 明细（`SessionUsageBreakdown`）
+- Model registry: add GPT-6.3 Astra (`gpt-6.3-astra`), MiniMax M4 (`minimax-m4`, alias `MiniMax-M4`), GLM 5.4 (`glm-5.4`), and Qwen4 35B-A3B (`qwen4-35b-a3b`) from models.dev / 模型注册表：从 models.dev 新增 GPT-6.3 Astra（`gpt-6.3-astra`）、MiniMax M4（`minimax-m4`，别名 `MiniMax-M4`）、GLM 5.4（`glm-5.4`）与 Qwen4 35B-A3B（`qwen4-35b-a3b`）
+
+**Bug Fixes / 问题修复**
+
+- Rust security audit dependency bump: upgrade `serde_json` `1.0.150` → `1.0.157` to resolve `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, and `RUSTSEC-2026-0659` / Rust 安全审计依赖升级：将 `serde_json` 从 `1.0.150` 升级至 `1.0.157`，修复 `RUSTSEC-2026-0649`、`RUSTSEC-2026-0650` 与 `RUSTSEC-2026-0659`
+
+**Improvements / 改进**
+
+- Faster local and CI checks: adopt released TypeScript 7 (`typescript-native`) with shared incremental `tsbuildinfo`, enable `eslint --cache`, and skip React Compiler babel transforms during Vitest runs (Node 20.11+) / 本地与 CI 校验提速：采用正式版 TypeScript 7（`typescript-native`）并复用增量 `tsbuildinfo`、开启 `eslint --cache`，以及在 Vitest 运行中跳过 React Compiler babel 转换（要求 Node 20.11+）
+
 ## v1.4.4
 
 **New Features / 新功能**
