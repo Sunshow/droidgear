@@ -21,8 +21,26 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::paths;
+use crate::session_cache::{
+    file_fingerprint, file_modified_at_ms, BoundedLru, FileFingerprint, SessionListPage,
+};
+
+type CodexSummaryKey = (PathBuf, FileFingerprint, Option<FileFingerprint>);
+type CodexSummaryCache = BoundedLru<CodexSummaryKey, CodexSessionSummary>;
+type CodexDetailCache = BoundedLru<(PathBuf, FileFingerprint), CodexSessionDetail>;
+
+fn codex_summary_cache() -> &'static CodexSummaryCache {
+    static CACHE: OnceLock<CodexSummaryCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(512))
+}
+
+fn codex_detail_cache() -> &'static CodexDetailCache {
+    static CACHE: OnceLock<CodexDetailCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(32))
+}
 
 /// How many bytes of the file head to scan for session meta / title / model.
 const HEAD_BYTES: u64 = 256 * 1024;
@@ -154,16 +172,62 @@ fn system_home_dir() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "Failed to get home directory".to_string())
 }
 
-/// Collects all `*.jsonl` session files below the sessions dir (recursive).
-fn collect_jsonl_files(dir: &Path, out: &mut Vec<PathBuf>) {
+/// Returns true for Zstd-compressed Codex rollouts (`*.jsonl.zst`).
+fn is_zstd_rollout(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.ends_with(".jsonl.zst"))
+}
+
+/// Returns true for either uncompressed (`*.jsonl`) or Zstd-compressed (`*.jsonl.zst`) rollouts.
+fn is_codex_rollout_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.ends_with(".jsonl") || n.ends_with(".jsonl.zst"))
+}
+
+/// Resolves a rollout path on disk, falling back from `*.jsonl` to `*.jsonl.zst`
+/// because Codex's `state_*.sqlite` index may still record the uncompressed name
+/// after compressing rollouts on disk.
+fn resolve_existing_rollout_path(path: &Path) -> Option<PathBuf> {
+    if path.is_file() {
+        return Some(path.to_path_buf());
+    }
+    let name = path.file_name()?.to_str()?;
+    if name.ends_with(".jsonl") {
+        let mut zst_name = name.to_string();
+        zst_name.push_str(".zst");
+        let candidate = path.with_file_name(zst_name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Opens a rollout file as a streaming reader, transparently decompressing
+/// Zstd-compressed (`*.jsonl.zst`) rollouts (including concatenated multi-frame files).
+fn open_rollout_reader(path: &Path) -> Result<Box<dyn Read>, String> {
+    let file = File::open(path).map_err(|e| format!("Failed to open {path:?}: {e}"))?;
+    if is_zstd_rollout(path) {
+        let decoder = zstd::stream::read::Decoder::new(file)
+            .map_err(|e| format!("Failed to decode zstd rollout {path:?}: {e}"))?;
+        Ok(Box::new(decoder))
+    } else {
+        Ok(Box::new(file))
+    }
+}
+
+/// Collects all `*.jsonl` and `*.jsonl.zst` session files below the sessions dir (recursive).
+fn collect_rollout_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_jsonl_files(&path, out);
-        } else if path.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+            collect_rollout_files(&path, out);
+        } else if is_codex_rollout_file(&path) {
             out.push(path);
         }
     }
@@ -194,14 +258,16 @@ fn read_session_index_titles(codex_home: &Path) -> HashMap<String, String> {
     titles
 }
 
-/// Reads up to `max_bytes` from the start of the file, keeping whole lines.
-/// When the read is truncated at the byte limit, the trailing partial line
-/// is dropped. Codex session files may contain raw tool output that is not
-/// valid UTF-8, so decoding is lossy and never fails on the content.
+/// Reads up to `max_bytes` from the start of the file (uncompressed bytes for
+/// `.jsonl.zst`), keeping whole lines. When the read is truncated at the byte
+/// limit, the trailing partial line is dropped. Codex session files may contain
+/// raw tool output that is not valid UTF-8, so decoding is lossy and never fails
+/// on the content.
 fn read_prefix_lines(path: &Path, max_bytes: u64) -> Result<Vec<String>, String> {
-    let file = File::open(path).map_err(|e| format!("Failed to open {path:?}: {e}"))?;
+    let reader = open_rollout_reader(path)?;
     let mut buf = Vec::new();
-    file.take(max_bytes)
+    reader
+        .take(max_bytes)
         .read_to_end(&mut buf)
         .map_err(|e| format!("Failed to read {path:?}: {e}"))?;
     if buf.len() == max_bytes as usize {
@@ -215,9 +281,13 @@ fn read_prefix_lines(path: &Path, max_bytes: u64) -> Result<Vec<String>, String>
         .collect())
 }
 
-/// Reads up to `max_bytes` from the end of the file, keeping whole lines.
-/// Returns `None` when the whole file already fits in the head window.
+/// Reads up to `max_bytes` from the end of an uncompressed `.jsonl` file,
+/// keeping whole lines. Returns `None` for `.jsonl.zst` (cannot seek without
+/// full decompression) or when the whole file already fits in the head window.
 fn read_tail_lines(path: &Path, max_bytes: u64) -> Result<Option<Vec<String>>, String> {
+    if is_zstd_rollout(path) {
+        return Ok(None);
+    }
     let mut file = File::open(path).map_err(|e| format!("Failed to open {path:?}: {e}"))?;
     let len = file
         .metadata()
@@ -242,12 +312,7 @@ fn read_tail_lines(path: &Path, max_bytes: u64) -> Result<Option<Vec<String>>, S
 }
 
 fn modified_at_ms(path: &Path) -> f64 {
-    fs::metadata(path)
-        .ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as f64)
-        .unwrap_or(0.0)
+    file_modified_at_ms(path)
 }
 
 // ============================================================================
@@ -413,53 +478,250 @@ fn reasoning_summary_text(payload: &Value) -> Vec<String> {
 // Listing
 // ============================================================================
 
-pub fn list_codex_sessions_for_home(home_dir: &Path) -> Result<Vec<CodexSessionSummary>, String> {
-    let sessions_dir = codex_sessions_dir_for_home(home_dir)?;
-    if !sessions_dir.exists() {
-        return Ok(Vec::new());
+#[derive(Debug, Clone)]
+struct StateDbThreadRow {
+    id: String,
+    cwd: String,
+    title: String,
+    name: Option<String>,
+    model: Option<String>,
+    model_provider: String,
+    tokens_used: f64,
+    updated_at_ms: f64,
+}
+
+/// Reads thread metadata from Codex's newest `state_*.sqlite` index (best-effort).
+/// Returns a map keyed by the resolved on-disk rollout path (handling both
+/// `.jsonl` and `.jsonl.zst` filenames).
+fn read_state_db_threads(codex_home: &Path) -> HashMap<PathBuf, StateDbThreadRow> {
+    let mut map = HashMap::new();
+    let Some(state_db) = codex_state_db(codex_home) else {
+        return map;
+    };
+    let flags =
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let Ok(conn) = rusqlite::Connection::open_with_flags(&state_db, flags) else {
+        return map;
+    };
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
+
+    let mut cols: std::collections::HashSet<String> = std::collections::HashSet::new();
+    if let Ok(mut stmt) = conn.prepare("PRAGMA table_info(threads)") {
+        if let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(1)) {
+            for col in rows.flatten() {
+                cols.insert(col);
+            }
+        }
+    }
+    if !cols.contains("id") || !cols.contains("rollout_path") {
+        return map;
     }
 
-    let codex_home = sessions_dir
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    let titles = read_session_index_titles(&codex_home);
+    let name_expr = if cols.contains("name") {
+        "name"
+    } else {
+        "NULL"
+    };
+    let model_expr = if cols.contains("model") {
+        "model"
+    } else {
+        "NULL"
+    };
+    let updated_ms_expr = if cols.contains("updated_at_ms") {
+        "COALESCE(updated_at_ms, updated_at * 1000)"
+    } else {
+        "updated_at * 1000"
+    };
+    let tokens_expr = if cols.contains("tokens_used") {
+        "tokens_used"
+    } else {
+        "0"
+    };
+    let sql = format!(
+        "SELECT id, rollout_path, cwd, title, {name_expr}, {model_expr}, model_provider, {tokens_expr}, {updated_ms_expr} \
+         FROM threads WHERE rollout_path != ''"
+    );
 
-    let mut files: Vec<PathBuf> = Vec::new();
-    collect_jsonl_files(&sessions_dir, &mut files);
+    let Ok(mut stmt) = conn.prepare(&sql) else {
+        return map;
+    };
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2).unwrap_or_default(),
+            row.get::<_, String>(3).unwrap_or_default(),
+            row.get::<_, Option<String>>(4).unwrap_or(None),
+            row.get::<_, Option<String>>(5).unwrap_or(None),
+            row.get::<_, String>(6).unwrap_or_default(),
+            row.get::<_, i64>(7).unwrap_or(0) as f64,
+            row.get::<_, i64>(8).unwrap_or(0) as f64,
+        ))
+    }) else {
+        return map;
+    };
 
-    let mut sessions: Vec<CodexSessionSummary> = Vec::new();
-    for path in files {
-        let modified_at = modified_at_ms(&path);
+    for row in rows.flatten() {
+        let (id, rollout_path, cwd, title, name, model, model_provider, tokens_used, updated_at_ms) =
+            row;
+        let raw_path = PathBuf::from(&rollout_path);
+        let Some(resolved) = resolve_existing_rollout_path(&raw_path) else {
+            continue;
+        };
+        map.insert(
+            resolved,
+            StateDbThreadRow {
+                id,
+                cwd,
+                title,
+                name,
+                model,
+                model_provider,
+                tokens_used,
+                updated_at_ms,
+            },
+        );
+    }
 
-        let head = read_prefix_lines(&path, HEAD_BYTES)?;
-        let (mut id, cwd, model, model_provider) = scan_head_meta(&head);
+    map
+}
+
+fn build_codex_summary(
+    path: &Path,
+    titles: &HashMap<String, String>,
+    index_fp: &Option<FileFingerprint>,
+    state_row: Option<&StateDbThreadRow>,
+) -> Result<CodexSessionSummary, String> {
+    let display_path = path
+        .to_string_lossy()
+        .replace('/', std::path::MAIN_SEPARATOR_STR);
+
+    // Fast path for compressed `.jsonl.zst` rollouts indexed in `state_*.sqlite`:
+    // avoids decompressing hundreds of MB just to populate the list view.
+    if is_zstd_rollout(path) {
+        if let Some(row) = state_row {
+            let file_mtime = modified_at_ms(path);
+            let modified_at = if row.updated_at_ms > 0.0 {
+                row.updated_at_ms.max(file_mtime)
+            } else {
+                file_mtime
+            };
+            let title = titles
+                .get(&row.id)
+                .cloned()
+                .or_else(|| {
+                    row.name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                })
+                .or_else(|| {
+                    let trimmed = row.title.trim();
+                    if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(title_from_text(trimmed))
+                    }
+                })
+                .unwrap_or_else(|| UNTITLED.to_string());
+            let model = row
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("unknown")
+                .to_string();
+            let tokens = sanitize_token_count(row.tokens_used);
+            return Ok(CodexSessionSummary {
+                id: row.id.clone(),
+                title,
+                project: row.cwd.clone(),
+                model,
+                model_provider: row.model_provider.clone(),
+                modified_at,
+                token_usage: CodexTokenUsage {
+                    input_tokens: tokens,
+                    total_tokens: tokens,
+                    ..CodexTokenUsage::default()
+                },
+                path: display_path,
+            });
+        }
+    }
+
+    let build = || -> Result<CodexSessionSummary, String> {
+        let modified_at = modified_at_ms(path);
+
+        let head = read_prefix_lines(path, HEAD_BYTES)?;
+        let (mut id, mut cwd, mut model, mut model_provider) = scan_head_meta(&head);
         if id.is_empty() {
             id = path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
+                .trim_end_matches(".jsonl")
                 .to_string();
+        }
+
+        if let Some(row) = state_row {
+            if cwd.is_empty() {
+                cwd = row.cwd.clone();
+            }
+            if model.is_empty() {
+                if let Some(m) = row
+                    .model
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    model = m.to_string();
+                }
+            }
+            if model_provider.is_empty() {
+                model_provider = row.model_provider.clone();
+            }
         }
 
         let title = match titles.get(&id) {
             Some(index_title) => index_title.clone(),
-            None => first_user_text(&head)
-                .as_deref()
-                .map(title_from_text)
+            None => state_row
+                .and_then(|r| {
+                    r.name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                })
+                .or_else(|| first_user_text(&head).as_deref().map(title_from_text))
+                .or_else(|| {
+                    state_row
+                        .map(|r| r.title.trim())
+                        .filter(|s| !s.is_empty())
+                        .map(title_from_text)
+                })
                 .unwrap_or_else(|| UNTITLED.to_string()),
         };
 
-        let tail = read_tail_lines(&path, TAIL_BYTES)?;
-        let token_usage = match tail {
+        let tail = read_tail_lines(path, TAIL_BYTES)?;
+        let mut token_usage = match tail {
             Some(tail_lines) => last_token_usage(&tail_lines),
             None => last_token_usage(&head),
         };
+        if token_usage.total_tokens <= 0.0 && token_usage.input_tokens <= 0.0 {
+            if let Some(row) = state_row {
+                let tokens = sanitize_token_count(row.tokens_used);
+                if tokens > 0.0 {
+                    token_usage.input_tokens = tokens;
+                    token_usage.total_tokens = tokens;
+                }
+            }
+        }
 
-        sessions.push(CodexSessionSummary {
+        Ok(CodexSessionSummary {
             id,
             title,
-            project: cwd.clone(),
+            project: cwd,
             model: if model.is_empty() {
                 "unknown".to_string()
             } else {
@@ -468,19 +730,85 @@ pub fn list_codex_sessions_for_home(home_dir: &Path) -> Result<Vec<CodexSessionS
             model_provider,
             modified_at,
             token_usage,
-            path: path
-                .to_string_lossy()
-                .replace('/', std::path::MAIN_SEPARATOR_STR),
+            path: display_path.clone(),
+        })
+    };
+
+    match file_fingerprint(path) {
+        Some(fp) => codex_summary_cache()
+            .get_or_try_insert_with((path.to_path_buf(), fp, index_fp.clone()), build),
+        None => build(),
+    }
+}
+
+pub fn list_codex_sessions_page_for_home(
+    home_dir: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<CodexSessionSummary>, String> {
+    let sessions_dir = codex_sessions_dir_for_home(home_dir)?;
+    if !sessions_dir.exists() {
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
         });
     }
 
-    sessions.sort_by(|a, b| {
-        b.modified_at
-            .partial_cmp(&a.modified_at)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    let codex_home = sessions_dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let titles = read_session_index_titles(&codex_home);
+    let index_fp = file_fingerprint(&codex_home.join("session_index.jsonl"));
+    let state_threads = read_state_db_threads(&codex_home);
 
-    Ok(sessions)
+    let mut files: Vec<PathBuf> = Vec::new();
+    collect_rollout_files(&sessions_dir, &mut files);
+
+    // Sort cheaply by timestamp BEFORE opening/parsing any rollout files so
+    // page 1 only touches the newest `limit` sessions.
+    let mut ranked: Vec<(PathBuf, f64)> = files
+        .into_iter()
+        .map(|path| {
+            let file_mtime = modified_at_ms(&path);
+            let sort_ts = state_threads
+                .get(&path)
+                .map(|r| r.updated_at_ms.max(file_mtime))
+                .unwrap_or(file_mtime);
+            (path, sort_ts)
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    let total = ranked.len();
+    let end = offset.saturating_add(limit).min(total);
+    let mut items = Vec::with_capacity(end.saturating_sub(offset));
+    if offset < total {
+        for (path, _) in &ranked[offset..end] {
+            let summary = build_codex_summary(path, &titles, &index_fp, state_threads.get(path))?;
+            items.push(summary);
+        }
+    }
+
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: end as u32,
+        has_more: end < total,
+    })
+}
+
+pub fn list_codex_sessions_page(
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<CodexSessionSummary>, String> {
+    list_codex_sessions_page_for_home(&system_home_dir()?, offset, limit)
+}
+
+pub fn list_codex_sessions_for_home(home_dir: &Path) -> Result<Vec<CodexSessionSummary>, String> {
+    Ok(list_codex_sessions_page_for_home(home_dir, 0, usize::MAX)?.items)
 }
 
 pub fn list_codex_sessions() -> Result<Vec<CodexSessionSummary>, String> {
@@ -638,7 +966,14 @@ pub fn set_codex_session_provider_for_home(
         return Err("Session file not found".to_string());
     }
 
-    let raw = fs::read(&jsonl_path).map_err(|e| format!("Failed to read session file: {e}"))?;
+    let raw = if is_zstd_rollout(&jsonl_path) {
+        let file =
+            File::open(&jsonl_path).map_err(|e| format!("Failed to open session file: {e}"))?;
+        zstd::stream::decode_all(file)
+            .map_err(|e| format!("Failed to decompress session file: {e}"))?
+    } else {
+        fs::read(&jsonl_path).map_err(|e| format!("Failed to read session file: {e}"))?
+    };
     let newline = raw
         .iter()
         .position(|&b| b == b'\n')
@@ -672,8 +1007,18 @@ pub fn set_codex_session_provider_for_home(
     updated.push(b'\n');
     updated.extend_from_slice(rest);
 
-    crate::storage::atomic_write(&jsonl_path, &updated)
-        .map_err(|e| format!("Failed to write session file: {e}"))
+    let to_write = if is_zstd_rollout(&jsonl_path) {
+        zstd::stream::encode_all(updated.as_slice(), 0)
+            .map_err(|e| format!("Failed to recompress session file: {e}"))?
+    } else {
+        updated
+    };
+
+    crate::storage::atomic_write(&jsonl_path, &to_write)
+        .map_err(|e| format!("Failed to write session file: {e}"))?;
+    codex_summary_cache().invalidate_where(|(p, _, _)| p == &jsonl_path);
+    codex_detail_cache().invalidate_where(|(p, _)| p == &jsonl_path);
+    Ok(())
 }
 
 pub fn set_codex_session_provider(session_path: &str, provider_id: &str) -> Result<(), String> {
@@ -706,30 +1051,54 @@ fn take_pending_thinking(
     }
 }
 
+/// Cheap byte-level prefilter that skips massive non-rendered tool call/output
+/// lines before invoking `serde_json::from_str`.
+fn should_parse_detail_line(line: &str) -> bool {
+    if line.contains("\"session_meta\"")
+        || line.contains("\"turn_context\"")
+        || line.contains("\"token_count\"")
+        || line.contains("\"agent_reasoning\"")
+    {
+        return true;
+    }
+    line.contains("\"response_item\"")
+        && (line.contains("\"message\"") || line.contains("\"reasoning\""))
+}
+
 pub fn get_codex_session_detail_for_home(
-    _home_dir: &Path,
+    home_dir: &Path,
     session_path: &str,
 ) -> Result<CodexSessionDetail, String> {
-    let jsonl_path = PathBuf::from(session_path);
-    if !jsonl_path.exists() {
+    let requested = PathBuf::from(session_path);
+    let Some(jsonl_path) = resolve_existing_rollout_path(&requested) else {
         return Err("Session file not found".to_string());
+    };
+    match file_fingerprint(&jsonl_path) {
+        Some(fp) => codex_detail_cache().get_or_try_insert_with((jsonl_path.clone(), fp), || {
+            read_codex_session_detail_uncached(home_dir, &jsonl_path)
+        }),
+        None => read_codex_session_detail_uncached(home_dir, &jsonl_path),
     }
+}
 
-    let modified_at = modified_at_ms(&jsonl_path);
+fn read_codex_session_detail_uncached(
+    _home_dir: &Path,
+    jsonl_path: &Path,
+) -> Result<CodexSessionDetail, String> {
+    let modified_at = modified_at_ms(jsonl_path);
 
-    // Read the whole file as bytes: Codex session files can contain raw tool
-    // output that is not valid UTF-8, so each line is decoded lossily and
-    // unparseable lines are skipped.
-    let mut raw = Vec::new();
-    File::open(&jsonl_path)
-        .map_err(|e| format!("Failed to open session file: {e}"))?
-        .read_to_end(&mut raw)
-        .map_err(|e| format!("Failed to read session file: {e}"))?;
+    // Stream line-by-line (supports both uncompressed `.jsonl` and Zstd
+    // `.jsonl.zst` rollouts without loading hundreds of MB into RAM). Codex
+    // files can contain raw tool output that is not valid UTF-8, so each line
+    // is decoded lossily and unparseable lines are skipped.
+    let mut reader = BufReader::with_capacity(256 * 1024, open_rollout_reader(jsonl_path)?);
+    let mut line_buf: Vec<u8> = Vec::with_capacity(8192);
 
     let mut id = jsonl_path
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("")
+        .trim_end_matches(".jsonl")
         .to_string();
     let mut cwd = String::new();
     let mut model = String::new();
@@ -742,8 +1111,18 @@ pub fn get_codex_session_detail_for_home(
     let mut first_user_message: Option<String> = None;
     let mut msg_counter: usize = 0;
 
-    for line in raw.split(|&b| b == b'\n') {
-        let line = String::from_utf8_lossy(line);
+    loop {
+        line_buf.clear();
+        let bytes_read = reader
+            .read_until(b'\n', &mut line_buf)
+            .map_err(|e| format!("Failed to read session file: {e}"))?;
+        if bytes_read == 0 {
+            break;
+        }
+        let line = String::from_utf8_lossy(&line_buf);
+        if !should_parse_detail_line(&line) {
+            continue;
+        }
         let json: Value = match serde_json::from_str(&line) {
             Ok(j) => j,
             Err(_) => continue,
@@ -904,6 +1283,8 @@ pub fn delete_codex_session_for_home(home_dir: &Path, session_path: &str) -> Res
     }
 
     fs::remove_file(&jsonl_path).map_err(|e| format!("Failed to delete session: {e}"))?;
+    codex_summary_cache().invalidate_where(|(p, _, _)| p == &jsonl_path);
+    codex_detail_cache().invalidate_where(|(p, _)| p == &jsonl_path);
 
     // Prune empty day/month directories left behind, up to the sessions dir.
     let mut parent = jsonl_path.parent().map(Path::to_path_buf);
@@ -1424,5 +1805,68 @@ mod tests {
         assert_eq!(normalized.total_tokens(), 447_119.0);
         assert_eq!(normalized.thinking_tokens, 554.0);
         assert!((normalized.cache_hit_rate().unwrap() - 84.062).abs() < 0.01);
+    }
+
+    #[test]
+    fn reads_and_paginates_zstd_compressed_rollouts_with_state_db() {
+        let dir = TempDir::new().unwrap();
+        let home = dir.path().to_path_buf();
+        let day_dir = home.join(".codex/sessions/2026/12/05");
+        fs::create_dir_all(&day_dir).unwrap();
+
+        let zst_path = day_dir.join("rollout-2026-12-05T10-00-00-sess-zst.jsonl.zst");
+        let raw_jsonl = FULL_SESSION.join("\n") + "\n";
+        let compressed = zstd::stream::encode_all(raw_jsonl.as_bytes(), 0).unwrap();
+        fs::write(&zst_path, compressed).unwrap();
+
+        // Codex's state_5.sqlite may record the legacy `.jsonl` path while the
+        // on-disk file is `.jsonl.zst`.
+        let recorded_path = day_dir.join("rollout-2026-12-05T10-00-00-sess-zst.jsonl");
+        let state_db = home.join(".codex/state_5.sqlite");
+        let conn = rusqlite::Connection::open(&state_db).unwrap();
+        conn.execute(
+            "CREATE TABLE threads (
+                id TEXT PRIMARY KEY,
+                rollout_path TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                updated_at_ms INTEGER,
+                cwd TEXT NOT NULL,
+                title TEXT NOT NULL,
+                name TEXT,
+                model TEXT,
+                model_provider TEXT NOT NULL,
+                tokens_used INTEGER NOT NULL DEFAULT 0
+            )",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO threads (id, rollout_path, updated_at, updated_at_ms, cwd, title, name, model, model_provider, tokens_used)
+             VALUES (?1, ?2, 1796449268, 1796449268000, '/work/zst', 'Fallback title', 'Named zst session', 'gpt-6-astra', 'openai', 12345)",
+            rusqlite::params!["sess-1", recorded_path.to_string_lossy().to_string()],
+        )
+        .unwrap();
+        drop(conn);
+
+        let page = super::list_codex_sessions_page_for_home(&home, 0, 10).unwrap();
+        assert_eq!(page.total, 1);
+        assert!(!page.has_more);
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].title, "Named zst session");
+        assert_eq!(page.items[0].model, "gpt-6-astra");
+        assert_eq!(page.items[0].token_usage.total_tokens, 12345.0);
+        assert!(page.items[0].path.ends_with(".jsonl.zst"));
+
+        // Detail reads & streams `.jsonl.zst` cleanly.
+        let detail = get_codex_session_detail_for_home(&home, &page.items[0].path).unwrap();
+        assert_eq!(detail.id, "sess-1");
+        assert_eq!(detail.messages.len(), 2);
+
+        // Provider switching rewrites the `.jsonl.zst` header and state_5.sqlite.
+        set_codex_session_provider_for_home(&home, &page.items[0].path, "deepseek").unwrap();
+        let updated_page = super::list_codex_sessions_page_for_home(&home, 0, 10).unwrap();
+        assert_eq!(updated_page.items[0].model_provider, "deepseek");
+        let updated_detail = get_codex_session_detail_for_home(&home, &page.items[0].path).unwrap();
+        assert_eq!(updated_detail.model_provider, "deepseek");
     }
 }

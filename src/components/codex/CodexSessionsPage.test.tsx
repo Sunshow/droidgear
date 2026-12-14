@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 const { commandMocks, showContextMenuMock } = vi.hoisted(() => ({
   showContextMenuMock: vi.fn(),
   commandMocks: {
-    listCodexSessions: vi.fn(),
+    listCodexSessionsPage: vi.fn(),
     listCodexSessionProviders: vi.fn(),
     getCodexSessionDetail: vi.fn(),
     deleteCodexSession: vi.fn(),
@@ -119,9 +119,14 @@ describe('CodexSessionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
 
-    commandMocks.listCodexSessions.mockResolvedValue({
+    commandMocks.listCodexSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: sampleSessions,
+      data: {
+        items: sampleSessions,
+        total: sampleSessions.length,
+        nextOffset: sampleSessions.length,
+        hasMore: false,
+      },
     })
     commandMocks.listCodexSessionProviders.mockResolvedValue({
       status: 'ok',
@@ -227,11 +232,11 @@ describe('CodexSessionsPage', () => {
         '/home/user/.codex/sessions/2026/09/08/rollout-a.jsonl'
       )
     })
-    expect(commandMocks.listCodexSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listCodexSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('shows an error from the listing command', async () => {
-    commandMocks.listCodexSessions.mockResolvedValue({
+    commandMocks.listCodexSessionsPage.mockResolvedValue({
       status: 'error',
       error: 'cannot read sessions dir',
     })
@@ -276,7 +281,7 @@ describe('CodexSessionsPage', () => {
     })
     // Detail and list reload after the switch
     expect(commandMocks.getCodexSessionDetail).toHaveBeenCalledTimes(2)
-    expect(commandMocks.listCodexSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listCodexSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('does not call the switch command for the current provider', async () => {

@@ -2,11 +2,13 @@
 //!
 //! Listing/parsing logic lives in `droidgear-core`. The watcher remains in the Tauri layer.
 
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use crate::utils::session_watcher::{DebouncedSessionWatcher, DEFAULT_WATCHER_DEBOUNCE};
+use notify::RecursiveMode;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
+pub use droidgear_core::session_cache::SessionListPage;
 pub use droidgear_core::sessions::{SessionDetail, SessionProject, SessionSummary};
 
 fn sessions_dir() -> Result<PathBuf, String> {
@@ -17,74 +19,86 @@ fn sessions_dir() -> Result<PathBuf, String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn list_session_projects() -> Result<Vec<SessionProject>, String> {
-    droidgear_core::sessions::list_session_projects()
+    tauri::async_runtime::spawn_blocking(droidgear_core::sessions::list_session_projects)
+        .await
+        .map_err(|e| format!("Session project listing task failed: {e}"))?
 }
 
 /// Lists all sessions, optionally filtered by project.
 #[tauri::command]
 #[specta::specta]
 pub async fn list_sessions(project: Option<String>) -> Result<Vec<SessionSummary>, String> {
-    droidgear_core::sessions::list_sessions(project.as_deref())
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::sessions::list_sessions(project.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Session listing task failed: {e}"))?
+}
+
+/// Lists a paginated slice of sessions, optionally filtered by project.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_sessions_page(
+    project: Option<String>,
+    offset: u32,
+    limit: u32,
+) -> Result<SessionListPage<SessionSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::sessions::list_sessions_page(
+            project.as_deref(),
+            offset as usize,
+            limit as usize,
+        )
+    })
+    .await
+    .map_err(|e| format!("Session page listing task failed: {e}"))?
 }
 
 /// Gets detailed session information including messages.
 #[tauri::command]
 #[specta::specta]
 pub async fn get_session_detail(session_path: String) -> Result<SessionDetail, String> {
-    droidgear_core::sessions::get_session_detail(&session_path)
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::sessions::get_session_detail(&session_path)
+    })
+    .await
+    .map_err(|e| format!("Session detail task failed: {e}"))?
 }
 
 /// Deletes a session by removing its .jsonl and .settings.json files.
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_session(session_path: String) -> Result<(), String> {
-    droidgear_core::sessions::delete_session(&session_path)
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::sessions::delete_session(&session_path)
+    })
+    .await
+    .map_err(|e| format!("Session deletion task failed: {e}"))?
 }
 
 /// State for the sessions file watcher
-pub struct SessionsWatcherState(pub Mutex<Option<RecommendedWatcher>>);
+pub struct SessionsWatcherState(pub Mutex<Option<DebouncedSessionWatcher>>);
 
 /// Starts watching the sessions directory for changes.
 #[tauri::command]
 #[specta::specta]
 pub async fn start_sessions_watcher(app: AppHandle) -> Result<(), String> {
     let sessions_dir = sessions_dir()?;
-
-    if !sessions_dir.exists() {
-        return Ok(());
-    }
-
-    let app_handle = app.clone();
-
-    let watcher = RecommendedWatcher::new(
-        move |res: Result<notify::Event, notify::Error>| {
-            if let Ok(event) = res {
-                use notify::EventKind;
-                match event.kind {
-                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => {
-                        let _ = app_handle.emit("sessions-changed", ());
-                    }
-                    _ => {}
-                }
-            }
-        },
-        Config::default(),
-    )
-    .map_err(|e| format!("Failed to create watcher: {e}"))?;
+    let watcher = DebouncedSessionWatcher::start(
+        app.clone(),
+        "sessions-changed",
+        vec![sessions_dir],
+        RecursiveMode::Recursive,
+        DEFAULT_WATCHER_DEBOUNCE,
+        |_| true,
+    )?;
 
     let state = app.state::<SessionsWatcherState>();
     let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-
-    if let Some(mut old_watcher) = guard.take() {
-        let _ = old_watcher.unwatch(&sessions_dir);
+    if let Some(old_watcher) = guard.take() {
+        old_watcher.stop();
     }
-
-    let mut watcher = watcher;
-    watcher
-        .watch(&sessions_dir, RecursiveMode::Recursive)
-        .map_err(|e| format!("Failed to watch directory: {e}"))?;
-
-    *guard = Some(watcher);
+    *guard = watcher;
     Ok(())
 }
 
@@ -92,13 +106,10 @@ pub async fn start_sessions_watcher(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_sessions_watcher(app: AppHandle) -> Result<(), String> {
-    let sessions_dir = sessions_dir()?;
     let state = app.state::<SessionsWatcherState>();
     let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-
-    if let Some(mut watcher) = guard.take() {
-        let _ = watcher.unwatch(&sessions_dir);
+    if let Some(watcher) = guard.take() {
+        watcher.stop();
     }
-
     Ok(())
 }

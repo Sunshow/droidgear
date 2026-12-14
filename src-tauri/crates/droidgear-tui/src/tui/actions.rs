@@ -341,6 +341,42 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
             app.should_quit = true;
             Ok(())
         }
+        Action::EditAntigravityMcp { name } => {
+            let servers = droidgear_core::antigravity_mcp::load_antigravity_mcp_servers_for_home(
+                &app.home_dir,
+            )
+            .map_err(anyhow::Error::msg)?;
+            let server = servers
+                .into_iter()
+                .find(|s| s.name == name)
+                .ok_or_else(|| anyhow::anyhow!("MCP server '{name}' not found"))?;
+            let edited: droidgear_core::antigravity_mcp::AntigravityMcpServer =
+                edit_json_in_editor(&server)?;
+            droidgear_core::antigravity_mcp::save_antigravity_mcp_server_for_home(
+                &app.home_dir,
+                edited,
+            )
+            .map_err(anyhow::Error::msg)?;
+            app.set_toast(format!("Saved MCP server '{name}'"), false);
+            Ok(())
+        }
+        Action::ViewAntigravitySession { id, source } => {
+            let detail =
+                droidgear_core::antigravity_sessions::get_antigravity_session_detail_for_home(
+                    &app.home_dir,
+                    &id,
+                    &source,
+                )
+                .map_err(anyhow::Error::msg)?;
+            let text = format_antigravity_session_detail(&detail);
+            open_text_in_pager(&text)?;
+            Ok(())
+        }
+        Action::RunAntigravityCli { conversation_id } => {
+            run_antigravity_cli(&app.home_dir, conversation_id.as_deref())?;
+            app.should_quit = true;
+            Ok(())
+        }
         Action::SetActiveClaudeSettingsFile { name } => {
             let active_label = name.clone().unwrap_or_else(|| "Global".to_string());
             droidgear_core::claude_settings_files::set_active_settings_file_for_home(
@@ -818,6 +854,54 @@ pub(super) fn format_codex_session_detail(
                 out.push_str(thinking);
                 if !thinking.ends_with('\n') {
                     out.push('\n');
+                }
+            }
+        }
+        out.push('\n');
+    }
+
+    out
+}
+
+pub(super) fn format_antigravity_session_detail(
+    detail: &droidgear_core::antigravity_sessions::AntigravitySessionDetail,
+) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("Title: {}\n", detail.summary.title));
+    out.push_str(&format!("ID: {}\n", detail.summary.id));
+    out.push_str(&format!("Source: {}\n", detail.summary.source));
+    if !detail.summary.model.is_empty() {
+        out.push_str(&format!("Model: {}\n", detail.summary.model));
+    }
+    if !detail.summary.project.is_empty() {
+        out.push_str(&format!("Workspace: {}\n", detail.summary.project));
+    }
+    append_token_detail_lines(&mut out, &detail.summary.token_usage, None, None);
+    out.push('\n');
+
+    for m in &detail.messages {
+        let model_suffix = m
+            .model
+            .as_deref()
+            .map(|model| format!(" ({model})"))
+            .unwrap_or_default();
+        out.push_str(&format!("[{}]{model_suffix} {}\n", m.role, m.timestamp));
+        for block in &m.content {
+            if let Some(thinking) = block.thinking.as_deref() {
+                out.push_str("(thinking)\n");
+                out.push_str(thinking);
+                if !thinking.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+            if let Some(text) = block.text.as_deref() {
+                if block.content_type == "tool_use" {
+                    out.push_str(&format!("  [tool] {text}\n"));
+                } else {
+                    out.push_str(text);
+                    if !text.ends_with('\n') {
+                        out.push('\n');
+                    }
                 }
             }
         }

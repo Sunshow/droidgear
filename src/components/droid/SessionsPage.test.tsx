@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 const { commandMocks, showContextMenuMock } = vi.hoisted(() => ({
   showContextMenuMock: vi.fn(),
   commandMocks: {
-    listSessions: vi.fn(),
+    listSessionsPage: vi.fn(),
     listSessionProjects: vi.fn(),
     getSessionDetail: vi.fn(),
     deleteSession: vi.fn(),
@@ -140,9 +140,14 @@ describe('SessionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
 
-    commandMocks.listSessions.mockResolvedValue({
+    commandMocks.listSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: sampleSessions,
+      data: {
+        items: sampleSessions,
+        total: sampleSessions.length,
+        nextOffset: sampleSessions.length,
+        hasMore: false,
+      },
     })
     commandMocks.listSessionProjects.mockResolvedValue({
       status: 'ok',

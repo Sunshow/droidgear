@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-A desktop enhancement tool for [Factory Droid](https://factory.ai) / [Claude](https://claude.ai) / [OpenClaw](https://openclaw.ai) / [Codex](https://github.com/openai/codex) / [OpenCode](https://opencode.ai) / [Hermes Agent](https://hermes-agent.nousresearch.com) / [Pi](https://pi.dev) / [Dsh (DeepSeek Harness)](https://deepseek.ai) / [MiniMax Code](https://code.minimax.cn).
+A desktop enhancement tool for [Factory Droid](https://factory.ai) / [Claude](https://claude.ai) / [OpenClaw](https://openclaw.ai) / [Codex](https://github.com/openai/codex) / [OpenCode](https://opencode.ai) / [Hermes Agent](https://hermes-agent.nousresearch.com) / [Pi](https://pi.dev) / [Dsh (DeepSeek Harness)](https://deepseek.ai) / [MiniMax Code](https://code.minimax.cn) / [Antigravity](https://antigravity.google).
 
 Supports custom AI models (BYOK), embedded terminal, session & specs management, MCP server configuration, and more.
 
@@ -175,6 +175,14 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 - **Data directory** - Defaults to `~/.minimax`, honors `MINIMAX_DATA_DIR` (`MAVIS_DATA_DIR` as compatibility fallback), and can be overridden in Preferences -> Paths
 - **Session browser (read-only)** - Browse sessions under `<dataDir>/v2/sessions`: title, model, messages, thinking, tool calls and token usage. No delete or rename
 - **mcode CLI** - Detects installation and version, shows the official install commands when it is missing, and launches `mcode` in an external or the embedded terminal
+
+### Google Antigravity Support
+
+- **CLI Settings** - Losslessly read and write `~/.gemini/antigravity-cli/settings.json` (`0600`, omitting default values and preserving unknown keys): default model & Orchestrator (`planner` / `executor`), `agentMode`, `toolPermission`, `artifactReviewPolicy`, terminal sandbox, non-workspace access, fine-grained `permissions` (`allow` / `ask` / `deny`), `trustedWorkspaces`, and display/usage indicator preferences
+- **Desktop & Shared Config** - Losslessly read and write `userSettings` in `~/.gemini/config/config.json` (permission preset, command auto-execution, non-workspace access, sandbox, ADC, remote control hostname) alongside a read-only list of recorded `plugins`
+- **Shared MCP Servers** - Manage `~/.gemini/config/mcp_config.json` shared across CLI and Desktop (Stdio & Streamable HTTP, `serverUrl`/`url`, env vars, headers, signed `timeoutSeconds`, and enable/disable toggle while preserving unknown fields)
+- **Read-only Session History** - Merge and deduplicate CLI (`~/.gemini/antigravity-cli/conversation_summaries.db`) and Desktop (`~/.gemini/antigravity/conversation_summaries.db`) conversations plus `transcript.jsonl`, with source filtering, workspace grouping, thinking & tool call rendering, token/cache stats, live watching, and `agy --resume <id>` launch for CLI sessions
+- **CLI Status & Quota** - Detect `agy` version and Desktop installation, fetch available models (`agy models`), inspect quota usage (`agy usage --json`), and launch `agy` from the built-in/external terminal or TUI (`droidgear-tui run antigravity`)
 
 ### Playground
 

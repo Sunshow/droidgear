@@ -9,13 +9,33 @@
 //! rewrite files. Token usage covers the assistant messages; the saved branch is
 //! the ancestry of the last entry.
 
-use crate::{paths, sessions::ContentBlock};
+use crate::{
+    paths,
+    session_cache::{
+        file_fingerprint, file_modified_at_ms, BoundedLru, FileFingerprint, SessionListPage,
+    },
+    sessions::ContentBlock,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+type OmpSummaryCache = BoundedLru<(PathBuf, FileFingerprint), OmpSessionSummary>;
+type OmpDetailCache = BoundedLru<(PathBuf, FileFingerprint), OmpSessionDetail>;
+
+fn omp_summary_cache() -> &'static OmpSummaryCache {
+    static CACHE: OnceLock<OmpSummaryCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(512))
+}
+
+fn omp_detail_cache() -> &'static OmpDetailCache {
+    static CACHE: OnceLock<OmpDetailCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(32))
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -566,36 +586,81 @@ fn read_session(path: &Path, include_messages: bool) -> Result<OmpSessionDetail,
     })
 }
 
-fn list_in_dir(dir: &Path) -> Result<Vec<OmpSessionSummary>, String> {
+fn list_page_in_dir(
+    dir: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<OmpSessionSummary>, String> {
     if !dir.exists() {
-        return Ok(Vec::new());
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
+        });
     }
     let mut files = Vec::new();
     collect_files(dir, &mut files)?;
-    let mut sessions: Vec<_> = files
-        .iter()
-        .filter_map(|path| match read_session(path, false) {
-            Ok(detail) => Some(detail.summary),
-            Err(error) => {
-                log::warn!("Skipping OMP session {}: {error}", path.display());
-                None
-            }
+    let mut ranked: Vec<(PathBuf, f64)> = files
+        .into_iter()
+        .map(|path| {
+            let mtime = file_modified_at_ms(&path);
+            (path, mtime)
         })
         .collect();
-    sessions.sort_by(|a, b| {
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let total = ranked.len();
+    let end = offset.saturating_add(limit).min(total);
+    let mut items = Vec::with_capacity(end.saturating_sub(offset));
+    if offset < total {
+        for (path, _) in &ranked[offset..end] {
+            let res = match file_fingerprint(path) {
+                Some(fp) => omp_summary_cache().get_or_try_insert_with((path.clone(), fp), || {
+                    read_session(path, false).map(|d| d.summary)
+                }),
+                None => read_session(path, false).map(|d| d.summary),
+            };
+            match res {
+                Ok(summary) => items.push(summary),
+                Err(error) => log::warn!("Skipping OMP session {}: {error}", path.display()),
+            }
+        }
+    }
+    items.sort_by(|a, b| {
         b.modified_at
             .total_cmp(&a.modified_at)
             .then_with(|| a.path.cmp(&b.path))
     });
-    Ok(sessions)
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: end as u32,
+        has_more: end < total,
+    })
+}
+
+pub fn list_omp_sessions_page_for_home(
+    home: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<OmpSessionSummary>, String> {
+    list_page_in_dir(&omp_sessions_dir_for_home(home), offset, limit)
+}
+
+pub fn list_omp_sessions_page(
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<OmpSessionSummary>, String> {
+    list_page_in_dir(&omp_sessions_dir()?, offset, limit)
 }
 
 pub fn list_omp_sessions_for_home(home: &Path) -> Result<Vec<OmpSessionSummary>, String> {
-    list_in_dir(&omp_sessions_dir_for_home(home))
+    Ok(list_page_in_dir(&omp_sessions_dir_for_home(home), 0, usize::MAX)?.items)
 }
 
 pub fn list_omp_sessions() -> Result<Vec<OmpSessionSummary>, String> {
-    list_in_dir(&omp_sessions_dir()?)
+    Ok(list_page_in_dir(&omp_sessions_dir()?, 0, usize::MAX)?.items)
 }
 
 fn validate_session_path(root: &Path, session_path: &str) -> Result<PathBuf, String> {
@@ -619,12 +684,20 @@ pub fn get_omp_session_detail_for_home(
     session_path: &str,
 ) -> Result<OmpSessionDetail, String> {
     let path = validate_session_path(&omp_sessions_dir_for_home(home), session_path)?;
-    read_session(&path, true)
+    match file_fingerprint(&path) {
+        Some(fp) => omp_detail_cache()
+            .get_or_try_insert_with((path.clone(), fp), || read_session(&path, true)),
+        None => read_session(&path, true),
+    }
 }
 
 pub fn get_omp_session_detail(session_path: &str) -> Result<OmpSessionDetail, String> {
     let path = validate_session_path(&omp_sessions_dir()?, session_path)?;
-    read_session(&path, true)
+    match file_fingerprint(&path) {
+        Some(fp) => omp_detail_cache()
+            .get_or_try_insert_with((path.clone(), fp), || read_session(&path, true)),
+        None => read_session(&path, true),
+    }
 }
 
 pub fn delete_omp_session_for_home(home: &Path, session_path: &str) -> Result<(), String> {

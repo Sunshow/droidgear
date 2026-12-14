@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -44,6 +44,12 @@ import {
   SessionTokenBadges,
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -56,16 +62,16 @@ function projectLabel(project: string): string {
 export function PiSessionsPage() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const [sessions, setSessions] = useState<PiSessionSummary[]>([])
   const [selectedSession, setSelectedSession] =
     useState<PiSessionDetail | null>(null)
-  const [selectedSessionPath, setSelectedSessionPath] = useState<string | null>(
-    null
-  )
-  const [loading, setLoading] = useState(true)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [selectedSummary, setSelectedSummary] =
+    useState<PiSessionSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
+  const detailCache = useSessionDetailCache<PiSessionDetail>()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -98,11 +104,7 @@ export function PiSessionsPage() {
   const contentScrollRef = useRef<HTMLDivElement>(null)
   const prevMessageCountRef = useRef(0)
   const prevSessionIdRef = useRef<string | null>(null)
-  const selectedSessionPathRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    selectedSessionPathRef.current = selectedSessionPath
-  }, [selectedSessionPath])
+  const selectedSummaryRef = useRef<PiSessionSummary | null>(null)
 
   const selectedSessionId = selectedSession?.summary.id
   useEffect(() => {
@@ -135,63 +137,91 @@ export function PiSessionsPage() {
     prevMessageCountRef.current = messageCount
   }, [followMode, messageCount])
 
-  const loadSessions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await commands.listPiSessions()
-      if (result.status === 'ok') {
-        setSessions(result.data)
-      } else {
-        setError(result.error)
-      }
-    } catch (err) {
-      setError(String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const loadSessionDetail = async (
+    summary: PiSessionSummary,
+    bypassCache = false
+  ) => {
+    const key = `${summary.path}:${summary.modifiedAt}`
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () => commands.getPiSessionDetail(summary.path),
+      onCacheMiss: bypassCache ? undefined : () => setSelectedSession(null),
+      onSuccess: detail => setSelectedSession(detail),
+      onError: err => setError(err),
+    })
+  }
 
-  const loadSessionDetail = useCallback(
-    async (path: string, isRefresh = false) => {
-      if (!isRefresh) setDetailLoading(true)
-      setSelectedSessionPath(path)
-      try {
-        const result = await commands.getPiSessionDetail(path)
-        if (result.status === 'ok') {
-          setSelectedSession(result.data)
-        } else {
-          setError(result.error)
+  const paginated = usePaginatedSessions<PiSessionSummary>({
+    fetchPage: (offset, limit) => commands.listPiSessionsPage(offset, limit),
+    getKey: item => `${item.id}:${item.path}`,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(s => s.path === current.path)
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadSessionDetail(updated, true)
         }
-      } catch (err) {
-        setError(String(err))
-      } finally {
-        if (!isRefresh) setDetailLoading(false)
       }
     },
-    []
-  )
+    onError: err => setError(err),
+  })
+  const { sessions, loading, hasMore, setSentinel } = paginated
+
+  const loadSessions = async (silent = false) => {
+    setError(null)
+    await paginated.loadInitial(silent)
+  }
+
+  const loadAllRemainingRef = useRef(paginated.loadAllRemaining)
 
   useEffect(() => {
-    loadSessions()
+    if (viewMode === 'grouped') {
+      void loadAllRemainingRef.current()
+    }
+  }, [viewMode])
+
+  const loadSessionsRef = useRef(loadSessions)
+
+  useEffect(() => {
+    selectedSummaryRef.current = selectedSummary
+    loadSessionsRef.current = loadSessions
+    loadAllRemainingRef.current = paginated.loadAllRemaining
+  })
+
+  useEffect(() => {
+    void loadSessionsRef.current(false)
     commands.startPiSessionsWatcher().catch(err => {
       console.error('Failed to start Pi sessions watcher:', err)
     })
 
-    const unlisten = listen('pi-sessions-changed', () => {
-      loadSessions()
-      if (selectedSessionPathRef.current) {
-        loadSessionDetail(selectedSessionPathRef.current, true)
+    let active = true
+    let unlistenFn: (() => void) | undefined
+    void listen('pi-sessions-changed', () => {
+      void loadSessionsRef.current(true)
+    }).then(fn => {
+      if (active) {
+        unlistenFn = fn
+      } else {
+        fn()
       }
     })
 
     return () => {
+      active = false
+      unlistenFn?.()
       commands.stopPiSessionsWatcher().catch(err => {
         console.error('Failed to stop Pi sessions watcher:', err)
       })
-      unlisten.then(unlistenFn => unlistenFn())
     }
-  }, [loadSessions, loadSessionDetail])
+  }, [])
+
+  const handleSelectSession = (session: PiSessionSummary) => {
+    setSelectedSummary(session)
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
+    void loadSessionDetail(session)
+  }
 
   const handleFollowToggle = () => {
     const nextFollowMode = !followMode
@@ -207,11 +237,13 @@ export function PiSessionsPage() {
   const handleDeleteSession = async (session: PiSessionSummary) => {
     const result = await commands.deletePiSession(session.path)
     if (result.status === 'ok') {
-      if (selectedSession?.summary.id === session.id) {
+      detailCache.invalidatePrefix(`${session.path}:`)
+      if (selectedSummary?.id === session.id) {
+        detailCache.cancelPending()
         setSelectedSession(null)
-        setSelectedSessionPath(null)
+        setSelectedSummary(null)
       }
-      loadSessions()
+      void loadSessions(true)
     } else {
       setError(result.error)
     }
@@ -267,7 +299,7 @@ export function PiSessionsPage() {
   ) => (
     <button
       key={session.id}
-      onClick={() => loadSessionDetail(session.path)}
+      onClick={() => handleSelectSession(session)}
       onContextMenu={event => handleSessionContextMenu(event, session)}
       className={cn(
         'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
@@ -323,10 +355,7 @@ export function PiSessionsPage() {
             {isExpanded && (
               <div className="ml-4 space-y-1">
                 {projectSessions.map(session =>
-                  renderSessionItem(
-                    session,
-                    selectedSession?.summary.id === session.id
-                  )
+                  renderSessionItem(session, selectedSummary?.id === session.id)
                 )}
               </div>
             )}
@@ -337,6 +366,13 @@ export function PiSessionsPage() {
   )
 
   const summary = selectedSession?.summary
+  const allMessages = selectedSession?.messages ?? []
+  const hiddenEarlierCount = Math.max(
+    0,
+    allMessages.length - visibleMessageCount
+  )
+  const visibleMessages =
+    hiddenEarlierCount > 0 ? allMessages.slice(hiddenEarlierCount) : allMessages
 
   return (
     <div className="flex flex-col h-full">
@@ -418,7 +454,7 @@ export function PiSessionsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadSessions}
+            onClick={() => void loadSessions(false)}
             disabled={loading}
           >
             <RefreshCw
@@ -446,11 +482,9 @@ export function PiSessionsPage() {
             ) : viewMode === 'list' ? (
               <div className="p-2 space-y-1">
                 {filteredSessions.map(session =>
-                  renderSessionItem(
-                    session,
-                    selectedSession?.summary.id === session.id
-                  )
+                  renderSessionItem(session, selectedSummary?.id === session.id)
                 )}
+                {hasMore && <div ref={setSentinel} className="h-px" />}
               </div>
             ) : (
               renderGroupedView()
@@ -462,11 +496,11 @@ export function PiSessionsPage() {
 
         <ResizablePanel defaultSize={75} minSize={30}>
           <div className="flex flex-col h-full min-w-0">
-            {detailLoading ? (
+            {detailCache.loading && !selectedSession ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 {t('common.loading')}
               </div>
-            ) : summary ? (
+            ) : summary && selectedSession ? (
               <>
                 <div className="p-4 border-b">
                   <div className="flex items-start justify-between gap-4">
@@ -509,7 +543,20 @@ export function PiSessionsPage() {
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">
-                    {selectedSession.messages.map(message => (
+                    <MessageWindowBanner
+                      shownCount={visibleMessages.length}
+                      totalCount={allMessages.length}
+                      batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                      onLoadEarlier={() =>
+                        setVisibleMessageCount(
+                          prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                        )
+                      }
+                      onShowAll={() =>
+                        setVisibleMessageCount(allMessages.length)
+                      }
+                    />
+                    {visibleMessages.map(message => (
                       <div
                         key={message.id}
                         className={cn(

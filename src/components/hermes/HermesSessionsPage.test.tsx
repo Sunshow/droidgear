@@ -6,7 +6,7 @@ const { commandMocks, listenMock, showContextMenuMock } = vi.hoisted(() => ({
   listenMock: vi.fn(),
   showContextMenuMock: vi.fn(),
   commandMocks: {
-    listHermesSessions: vi.fn(),
+    listHermesSessionsPage: vi.fn(),
     getHermesSessionDetail: vi.fn(),
     startHermesSessionsWatcher: vi.fn(),
     stopHermesSessionsWatcher: vi.fn(),
@@ -139,9 +139,14 @@ describe('HermesSessionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
     listenMock.mockResolvedValue(() => undefined)
-    commandMocks.listHermesSessions.mockResolvedValue({
+    commandMocks.listHermesSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [session],
+      data: {
+        items: [session],
+        total: 1,
+        nextOffset: 1,
+        hasMore: false,
+      },
     })
     commandMocks.getHermesSessionDetail.mockResolvedValue({
       status: 'ok',
@@ -168,15 +173,20 @@ describe('HermesSessionsPage', () => {
     render(<HermesSessionsPage />)
     await screen.findByText('Summarize the article')
 
-    commandMocks.listHermesSessions.mockResolvedValue({
+    commandMocks.listHermesSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [{ ...session, title: 'Updated session' }],
+      data: {
+        items: [{ ...session, title: 'Updated session' }],
+        total: 1,
+        nextOffset: 1,
+        hasMore: false,
+      },
     })
     const onChange = listenMock.mock.calls[0]?.[1] as (() => void) | undefined
     onChange?.()
 
     expect(await screen.findByText('Updated session')).toBeInTheDocument()
-    expect(commandMocks.listHermesSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listHermesSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('loads the selected session detail and renders thinking and tool calls', async () => {
@@ -260,10 +270,21 @@ describe('HermesSessionsPage', () => {
       id: `session-${index}`,
       title: `Session ${index}`,
     }))
-    commandMocks.listHermesSessions.mockResolvedValue({
-      status: 'ok',
-      data: manySessions,
-    })
+    commandMocks.listHermesSessionsPage.mockImplementation(
+      async (offset: number, limit: number) => {
+        const items = manySessions.slice(offset, offset + limit)
+        const nextOffset = Math.min(offset + limit, manySessions.length)
+        return {
+          status: 'ok',
+          data: {
+            items,
+            total: manySessions.length,
+            nextOffset,
+            hasMore: nextOffset < manySessions.length,
+          },
+        }
+      }
+    )
     const triggerSentinel = stubIntersectionObserver()
 
     render(<HermesSessionsPage />)
@@ -279,9 +300,9 @@ describe('HermesSessionsPage', () => {
   })
 
   it('shows the empty state when there are no sessions', async () => {
-    commandMocks.listHermesSessions.mockResolvedValue({
+    commandMocks.listHermesSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [],
+      data: { items: [], total: 0, nextOffset: 0, hasMore: false },
     })
     render(<HermesSessionsPage />)
 
@@ -289,7 +310,7 @@ describe('HermesSessionsPage', () => {
   })
 
   it('surfaces backend errors', async () => {
-    commandMocks.listHermesSessions.mockResolvedValue({
+    commandMocks.listHermesSessionsPage.mockResolvedValue({
       status: 'error',
       error: 'Hermes state database unavailable',
     })

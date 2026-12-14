@@ -14,6 +14,7 @@ import {
   BotMessageSquare,
   FlaskConical,
   Sparkles,
+  Orbit,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ActionButton } from '@/components/ui/action-button'
@@ -50,6 +51,7 @@ import { OmpFeatureList } from '@/components/omp/OmpFeatureList'
 import { CopilotFeatureList } from '@/components/copilot/CopilotFeatureList'
 import { DshFeatureList } from '@/components/dsh/DshFeatureList'
 import { MinimaxFeatureList } from '@/components/minimax/MinimaxFeatureList'
+import { AntigravityFeatureList } from '@/components/antigravity/AntigravityFeatureList'
 import { PlaygroundFeatureList } from '@/components/playground/PlaygroundFeatureList'
 import { useUIStore } from '@/store/ui-store'
 import { useChannelStore } from '@/store/channel-store'
@@ -75,6 +77,7 @@ type NavigationView =
   | 'copilot'
   | 'dsh'
   | 'minimax'
+  | 'antigravity'
   | 'playground'
 
 interface LeftSideBarProps {
@@ -161,6 +164,11 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
         <>
           <Sparkles className="h-4 w-4 mr-2" />
           {t('sidebar.minimax')}
+        </>
+      ) : lastToolView === 'antigravity' ? (
+        <>
+          <Orbit className="h-4 w-4 mr-2" />
+          {t('sidebar.antigravity')}
         </>
       ) : (
         <>
@@ -411,6 +419,18 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
                   <Check className="h-4 w-4 ml-auto" />
                 )}
               </ActionDropdownMenuItem>
+              <ActionDropdownMenuItem
+                onClick={() => {
+                  handleViewChange('antigravity')
+                  setDropdownOpen(false)
+                }}
+              >
+                <Orbit className="h-4 w-4 mr-2" />
+                {t('sidebar.antigravity')}
+                {lastToolView === 'antigravity' && (
+                  <Check className="h-4 w-4 ml-auto" />
+                )}
+              </ActionDropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -454,6 +474,8 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
           <DshFeatureList />
         ) : currentView === 'minimax' ? (
           <MinimaxFeatureList />
+        ) : currentView === 'antigravity' ? (
+          <AntigravityFeatureList />
         ) : currentView === 'playground' ? (
           <PlaygroundFeatureList />
         ) : (

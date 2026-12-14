@@ -18,6 +18,7 @@ use tempfile::{NamedTempFile, TempDir};
 
 mod actions;
 mod copilot_import;
+mod keys_antigravity;
 mod keys_channels;
 mod keys_claude;
 mod keys_codex;
@@ -53,12 +54,14 @@ mod utils;
 #[cfg(test)]
 mod tests;
 
+pub use utils::list_antigravity_run_targets;
 pub use utils::list_claude_temporary_run_targets;
 pub use utils::list_codex_temporary_run_targets;
 pub use utils::list_copilot_temporary_run_targets;
 pub use utils::list_droid_run_targets;
 pub use utils::list_minimax_run_targets;
 pub use utils::preview_claude_temporary_run_from_file;
+pub use utils::run_antigravity_run;
 pub use utils::run_claude_temporary_run_from_file;
 pub use utils::run_codex_temporary_run_for_selector;
 pub use utils::run_copilot_temporary_run_for_selector;
@@ -66,6 +69,11 @@ pub use utils::run_droid_run_for_settings_name;
 pub use utils::run_minimax_run;
 
 use actions::{read_to_string_if_exists, run_action};
+use keys_antigravity::{
+    handle_antigravity_cli_key, handle_antigravity_config_key, handle_antigravity_desktop_key,
+    handle_antigravity_mcp_key, handle_antigravity_permissions_key,
+    handle_antigravity_sessions_key, handle_antigravity_workspaces_key,
+};
 use keys_channels::{handle_channels_edit_key, handle_channels_key};
 use keys_claude::{handle_claude_key, handle_claude_settings_detail_key};
 use keys_codex::{handle_codex_key, handle_codex_profile_key, handle_codex_provider_key};
@@ -110,8 +118,8 @@ use refresh::*;
 use utils::{
     apply_factory_reasoning, factory_model_id, factory_reasoning_effort, factory_reasoning_format,
     insert_char_at, preview_codex_apply, preview_codex_temporary_run, preview_droid_run,
-    preview_openclaw_apply, preview_opencode_apply, remove_char_at, run_codex_temporary_run,
-    run_copilot_temporary_run, run_droid_run, run_minimax_cli,
+    preview_openclaw_apply, preview_opencode_apply, remove_char_at, run_antigravity_cli,
+    run_codex_temporary_run, run_copilot_temporary_run, run_droid_run, run_minimax_cli,
 };
 
 type UiTerminal = Terminal<CrosstermBackend<io::Stdout>>;
@@ -233,6 +241,19 @@ enum Action {
     },
     /// Hand the terminal over to the mcode CLI.
     RunMinimaxCli,
+    /// Open one Antigravity MCP server JSON in $EDITOR.
+    EditAntigravityMcp {
+        name: String,
+    },
+    /// View one Antigravity session transcript in pager (read-only).
+    ViewAntigravitySession {
+        id: String,
+        source: String,
+    },
+    /// Hand the terminal over to `agy` (optionally `--resume <id>`).
+    RunAntigravityCli {
+        conversation_id: Option<String>,
+    },
 }
 
 pub fn run(app: &mut app::App) -> anyhow::Result<()> {
@@ -392,5 +413,12 @@ fn refresh_screen_data(app: &mut app::App) {
         | app::Screen::MinimaxRuntime => refresh_minimax(app),
         app::Screen::MinimaxSessions => refresh_minimax_sessions(app),
         app::Screen::MinimaxCli => refresh_minimax_cli(app),
+        app::Screen::AntigravityConfig
+        | app::Screen::AntigravityDesktop
+        | app::Screen::AntigravityWorkspaces
+        | app::Screen::AntigravityPermissions => refresh_antigravity_config(app),
+        app::Screen::AntigravityMcp => refresh_antigravity_mcp(app),
+        app::Screen::AntigravitySessions => refresh_antigravity_sessions(app),
+        app::Screen::AntigravityCli => refresh_antigravity_cli(app),
     }
 }

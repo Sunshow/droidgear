@@ -118,6 +118,10 @@ pub fn run() {
         .manage(commands::hermes_sessions::HermesSessionsWatcherState(
             Mutex::new(None),
         ))
+        .manage(commands::minimax::MinimaxSessionsWatcherState(Mutex::new(
+            None,
+        )))
+        .manage(commands::antigravity_sessions::AntigravitySessionsWatcherState(Mutex::new(None)))
         .setup(|app| {
             log::info!("Application starting up");
             log::debug!(

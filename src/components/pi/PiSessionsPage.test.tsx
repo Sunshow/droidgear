@@ -6,7 +6,7 @@ const { commandMocks, showContextMenuMock, listenMock } = vi.hoisted(() => ({
   listenMock: vi.fn(),
   showContextMenuMock: vi.fn(),
   commandMocks: {
-    listPiSessions: vi.fn(),
+    listPiSessionsPage: vi.fn(),
     getPiSessionDetail: vi.fn(),
     deletePiSession: vi.fn(),
     startPiSessionsWatcher: vi.fn(),
@@ -86,9 +86,9 @@ describe('PiSessionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
     listenMock.mockResolvedValue(() => undefined)
-    commandMocks.listPiSessions.mockResolvedValue({
+    commandMocks.listPiSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [session],
+      data: { items: [session], total: 1, nextOffset: 1, hasMore: false },
     })
     commandMocks.getPiSessionDetail.mockResolvedValue({
       status: 'ok',
@@ -120,15 +120,20 @@ describe('PiSessionsPage', () => {
     render(<PiSessionsPage />)
     await screen.findByText('Inspect the parser')
 
-    commandMocks.listPiSessions.mockResolvedValue({
+    commandMocks.listPiSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [{ ...session, title: 'Updated session' }],
+      data: {
+        items: [{ ...session, title: 'Updated session' }],
+        total: 1,
+        nextOffset: 1,
+        hasMore: false,
+      },
     })
     const onChange = listenMock.mock.calls[0]?.[1] as (() => void) | undefined
     onChange?.()
 
     expect(await screen.findByText('Updated session')).toBeInTheDocument()
-    expect(commandMocks.listPiSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listPiSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('loads the selected session detail', async () => {
@@ -159,6 +164,6 @@ describe('PiSessionsPage', () => {
     await waitFor(() => {
       expect(commandMocks.deletePiSession).toHaveBeenCalledWith(session.path)
     })
-    expect(commandMocks.listPiSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listPiSessionsPage).toHaveBeenCalledTimes(2)
   })
 })

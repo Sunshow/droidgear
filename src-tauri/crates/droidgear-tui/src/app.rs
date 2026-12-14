@@ -1,6 +1,10 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use droidgear_core::{
+    antigravity::AntigravityConfigSnapshot,
+    antigravity_cli::{AntigravityCliStatus, AntigravityModelOption, AntigravityQuotaUsage},
+    antigravity_mcp::AntigravityMcpServer,
+    antigravity_sessions::AntigravitySessionSummary,
     channel::{Channel, ChannelToken},
     claude_settings_files::ClaudeSettingsFileInfo,
     codex::CodexProfile,
@@ -44,6 +48,12 @@ pub const MINIMAX_MODEL_FIELD_COUNT: usize = 9;
 /// Editable rows on the MiniMax runtime screen (defaultModel,
 /// defaultModelVariant, permissionMode, minimaxModelSource).
 pub const MINIMAX_RUNTIME_FIELD_COUNT: usize = 4;
+
+/// Editable rows on the Antigravity CLI Settings screen.
+pub const ANTIGRAVITY_CLI_FIELD_COUNT: usize = 18;
+
+/// Editable rows on the Antigravity Desktop Settings screen.
+pub const ANTIGRAVITY_DESKTOP_FIELD_COUNT: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -108,6 +118,13 @@ pub enum Screen {
     MinimaxRuntime,
     MinimaxSessions,
     MinimaxCli,
+    AntigravityConfig,
+    AntigravityDesktop,
+    AntigravityWorkspaces,
+    AntigravityPermissions,
+    AntigravityMcp,
+    AntigravitySessions,
+    AntigravityCli,
 }
 
 #[derive(Debug, Clone)]
@@ -318,6 +335,16 @@ pub enum ConfirmAction {
     MinimaxDeleteModel {
         provider_id: String,
         model_id: String,
+    },
+    AntigravityDeleteWorkspace {
+        path: String,
+    },
+    AntigravityDeletePermission {
+        bucket: String,
+        rule: String,
+    },
+    AntigravityDeleteMcp {
+        name: String,
     },
 }
 
@@ -788,6 +815,16 @@ pub enum InputAction {
     MinimaxImportProviderApiKey {
         provider_id: Option<String>,
     },
+    AntigravitySetCliField {
+        field: String,
+    },
+    AntigravitySetDesktopRemoteHost,
+    AntigravityAddWorkspace,
+    AntigravityAddPermission {
+        bucket: String,
+    },
+    AntigravityAddMcpStdio,
+    AntigravityAddMcpHttp,
 }
 
 #[derive(Debug, Clone)]
@@ -959,6 +996,12 @@ pub enum SelectAction {
     },
     MinimaxImportProviderModels {
         provider_id: Option<String>,
+    },
+    AntigravitySelectCliField {
+        field: String,
+    },
+    AntigravitySelectDesktopField {
+        field: String,
     },
 }
 
@@ -1241,6 +1284,22 @@ pub struct App {
     pub minimax_import_pending_base_url: Option<String>,
     pub minimax_import_pending_api_key: Option<String>,
     pub minimax_import_pending_models: Option<Vec<ModelInfo>>,
+
+    /// Google Antigravity CLI & Desktop state.
+    pub antigravity_config: Option<AntigravityConfigSnapshot>,
+    pub antigravity_cli_field_index: usize,
+    pub antigravity_desktop_field_index: usize,
+    pub antigravity_workspaces_index: usize,
+    pub antigravity_permissions_index: usize,
+    pub antigravity_mcp_servers: Vec<AntigravityMcpServer>,
+    pub antigravity_mcp_index: usize,
+    pub antigravity_sessions: Vec<AntigravitySessionSummary>,
+    pub antigravity_sessions_index: usize,
+    /// `"all"` | `"cli"` | `"desktop"`
+    pub antigravity_sessions_filter: String,
+    pub antigravity_cli_status: Option<AntigravityCliStatus>,
+    pub antigravity_models: Vec<AntigravityModelOption>,
+    pub antigravity_quota: Option<AntigravityQuotaUsage>,
 }
 
 /// A navigation group shown in the left sidebar. Groups mirror the GUI's
@@ -1460,6 +1519,19 @@ impl App {
             minimax_import_pending_models: None,
             dsh_sessions: Vec::new(),
             dsh_sessions_index: 0,
+            antigravity_config: None,
+            antigravity_cli_field_index: 0,
+            antigravity_desktop_field_index: 0,
+            antigravity_workspaces_index: 0,
+            antigravity_permissions_index: 0,
+            antigravity_mcp_servers: Vec::new(),
+            antigravity_mcp_index: 0,
+            antigravity_sessions: Vec::new(),
+            antigravity_sessions_index: 0,
+            antigravity_sessions_filter: "all".to_string(),
+            antigravity_cli_status: None,
+            antigravity_models: Vec::new(),
+            antigravity_quota: None,
         }
     }
 
@@ -1552,6 +1624,19 @@ impl App {
                     ("Runtime", Screen::MinimaxRuntime),
                     ("Sessions", Screen::MinimaxSessions),
                     ("CLI", Screen::MinimaxCli),
+                ],
+                system: false,
+            },
+            NavGroup {
+                label: "Antigravity",
+                items: &[
+                    ("CLI Settings", Screen::AntigravityConfig),
+                    ("Desktop & Shared", Screen::AntigravityDesktop),
+                    ("Workspaces", Screen::AntigravityWorkspaces),
+                    ("Permissions", Screen::AntigravityPermissions),
+                    ("MCP", Screen::AntigravityMcp),
+                    ("Sessions", Screen::AntigravitySessions),
+                    ("CLI & Quota", Screen::AntigravityCli),
                 ],
                 system: false,
             },
@@ -1763,6 +1848,7 @@ impl App {
             &paths.claude,
             &paths.openclaw,
             &paths.hermes,
+            &paths.antigravity,
         ];
         keys.get(self.paths_index).map(|p| p.key.clone())
     }
@@ -1777,6 +1863,7 @@ impl App {
             &paths.claude,
             &paths.openclaw,
             &paths.hermes,
+            &paths.antigravity,
         ];
         entries.get(self.paths_index).copied()
     }
@@ -1792,7 +1879,7 @@ impl App {
             }
         }
 
-        let paths_count = 7;
+        let paths_count = 8;
         if self.paths_index >= paths_count {
             self.paths_index = paths_count.saturating_sub(1);
         }
@@ -2159,5 +2246,59 @@ impl App {
         if self.codex_auth_index >= self.codex_auth_profiles.len() {
             self.codex_auth_index = self.codex_auth_profiles.len().saturating_sub(1);
         }
+        // --- Antigravity ---
+        if self.antigravity_cli_field_index >= ANTIGRAVITY_CLI_FIELD_COUNT {
+            self.antigravity_cli_field_index = ANTIGRAVITY_CLI_FIELD_COUNT.saturating_sub(1);
+        }
+        if self.antigravity_desktop_field_index >= ANTIGRAVITY_DESKTOP_FIELD_COUNT {
+            self.antigravity_desktop_field_index =
+                ANTIGRAVITY_DESKTOP_FIELD_COUNT.saturating_sub(1);
+        }
+        let agy_ws_count = self
+            .antigravity_config
+            .as_ref()
+            .map(|c| c.cli.trusted_workspaces.len())
+            .unwrap_or(0);
+        if self.antigravity_workspaces_index >= agy_ws_count {
+            self.antigravity_workspaces_index = agy_ws_count.saturating_sub(1);
+        }
+        let agy_perm_count = self.antigravity_permission_rows().len();
+        if self.antigravity_permissions_index >= agy_perm_count {
+            self.antigravity_permissions_index = agy_perm_count.saturating_sub(1);
+        }
+        if self.antigravity_mcp_index >= self.antigravity_mcp_servers.len() {
+            self.antigravity_mcp_index = self.antigravity_mcp_servers.len().saturating_sub(1);
+        }
+        let agy_sess_count = self.antigravity_filtered_sessions().len();
+        if self.antigravity_sessions_index >= agy_sess_count {
+            self.antigravity_sessions_index = agy_sess_count.saturating_sub(1);
+        }
+    }
+
+    pub fn antigravity_permission_rows(&self) -> Vec<(String, String)> {
+        let Some(cfg) = self.antigravity_config.as_ref() else {
+            return Vec::new();
+        };
+        let mut rows = Vec::new();
+        for r in &cfg.cli.permissions.allow {
+            rows.push(("allow".to_string(), r.clone()));
+        }
+        for r in &cfg.cli.permissions.ask {
+            rows.push(("ask".to_string(), r.clone()));
+        }
+        for r in &cfg.cli.permissions.deny {
+            rows.push(("deny".to_string(), r.clone()));
+        }
+        rows
+    }
+
+    pub fn antigravity_filtered_sessions(&self) -> Vec<&AntigravitySessionSummary> {
+        self.antigravity_sessions
+            .iter()
+            .filter(|s| {
+                self.antigravity_sessions_filter == "all"
+                    || s.source == self.antigravity_sessions_filter
+            })
+            .collect()
     }
 }

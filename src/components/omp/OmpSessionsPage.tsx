@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -47,6 +47,13 @@ import {
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
 import { SessionUsageBreakdown } from '@/components/sessions/SessionUsageBreakdown'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import { LazyDetails } from '@/components/sessions/LazyDetails'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -70,16 +77,16 @@ function ToolCallSummary({ block }: { block: ContentBlock }) {
 export function OmpSessionsPage() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const [sessions, setSessions] = useState<OmpSessionSummary[]>([])
   const [selectedSession, setSelectedSession] =
     useState<OmpSessionDetail | null>(null)
-  const [selectedSessionPath, setSelectedSessionPath] = useState<string | null>(
-    null
-  )
-  const [loading, setLoading] = useState(true)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [selectedSummary, setSelectedSummary] =
+    useState<OmpSessionSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
+  const detailCache = useSessionDetailCache<OmpSessionDetail>()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -90,9 +97,6 @@ export function OmpSessionsPage() {
   const [hideEmptySessions, setHideEmptySessions] = useState(() => {
     return localStorage.getItem('omp-sessions-hide-empty') !== 'false'
   })
-  const [visibleSessionCount, setVisibleSessionCount] =
-    useState(LIST_BATCH_SIZE)
-  const [listSentinel, setListSentinel] = useState<HTMLDivElement | null>(null)
   const [systemPrefersDark, setSystemPrefersDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches
   )
@@ -115,11 +119,7 @@ export function OmpSessionsPage() {
   const contentScrollRef = useRef<HTMLDivElement>(null)
   const prevMessageCountRef = useRef(0)
   const prevSessionIdRef = useRef<string | null>(null)
-  const selectedSessionPathRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    selectedSessionPathRef.current = selectedSessionPath
-  }, [selectedSessionPath])
+  const selectedSummaryRef = useRef<OmpSessionSummary | null>(null)
 
   const selectedSessionId = selectedSession?.summary.id
   useEffect(() => {
@@ -152,83 +152,91 @@ export function OmpSessionsPage() {
     prevMessageCountRef.current = messageCount
   }, [followMode, messageCount])
 
-  const loadSessions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await commands.listOmpSessions()
-      if (result.status === 'ok') {
-        setSessions(result.data)
-      } else {
-        setError(result.error)
-      }
-    } catch (err) {
-      setError(String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const loadSessionDetail = async (
+    summary: OmpSessionSummary,
+    bypassCache = false
+  ) => {
+    const key = `${summary.path}:${summary.modifiedAt}`
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () => commands.getOmpSessionDetail(summary.path),
+      onCacheMiss: bypassCache ? undefined : () => setSelectedSession(null),
+      onSuccess: detail => setSelectedSession(detail),
+      onError: err => setError(err),
+    })
+  }
 
-  const loadSessionDetail = useCallback(
-    async (path: string, isRefresh = false) => {
-      if (!isRefresh) setDetailLoading(true)
-      setSelectedSessionPath(path)
-      try {
-        const result = await commands.getOmpSessionDetail(path)
-        if (result.status === 'ok') {
-          setSelectedSession(result.data)
-        } else {
-          setError(result.error)
+  const paginated = usePaginatedSessions<OmpSessionSummary>({
+    pageSize: LIST_BATCH_SIZE,
+    fetchPage: (offset, limit) => commands.listOmpSessionsPage(offset, limit),
+    getKey: item => `${item.id}:${item.path}`,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(s => s.path === current.path)
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadSessionDetail(updated, true)
         }
-      } catch (err) {
-        setError(String(err))
-      } finally {
-        if (!isRefresh) setDetailLoading(false)
       }
     },
-    []
-  )
+    onError: err => setError(err),
+  })
+  const { sessions, loading, hasMore: hasMoreSessions, setSentinel } = paginated
 
-  // Start over from the first batch when the view configuration changes
-  useEffect(() => {
-    setVisibleSessionCount(LIST_BATCH_SIZE)
-  }, [viewMode, hideEmptySessions])
+  const loadSessions = async (silent = false) => {
+    setError(null)
+    await paginated.loadInitial(silent)
+  }
 
-  // Load the next batch when the sentinel scrolls into view
-  useEffect(() => {
-    if (!listSentinel) return
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries[0]?.isIntersecting) {
-          setVisibleSessionCount(prev => prev + LIST_BATCH_SIZE)
-        }
-      },
-      { rootMargin: '200px' }
-    )
-    observer.observe(listSentinel)
-    return () => observer.disconnect()
-  }, [listSentinel])
+  const loadSessionsRef = useRef(loadSessions)
+  const loadAllRemainingRef = useRef(paginated.loadAllRemaining)
 
   useEffect(() => {
-    loadSessions()
+    selectedSummaryRef.current = selectedSummary
+    loadSessionsRef.current = loadSessions
+    loadAllRemainingRef.current = paginated.loadAllRemaining
+  })
+
+  useEffect(() => {
+    if (viewMode === 'grouped') {
+      void loadAllRemainingRef.current()
+    }
+  }, [viewMode])
+
+  useEffect(() => {
+    void loadSessionsRef.current(false)
     commands.startOmpSessionsWatcher().catch(err => {
       console.error('Failed to start OMP sessions watcher:', err)
     })
 
-    const unlisten = listen('omp-sessions-changed', () => {
-      loadSessions()
-      if (selectedSessionPathRef.current) {
-        loadSessionDetail(selectedSessionPathRef.current, true)
+    let active = true
+    let unlistenFn: (() => void) | undefined
+    void listen('omp-sessions-changed', () => {
+      void loadSessionsRef.current(true)
+    }).then(fn => {
+      if (active) {
+        unlistenFn = fn
+      } else {
+        fn()
       }
     })
 
     return () => {
+      active = false
+      unlistenFn?.()
       commands.stopOmpSessionsWatcher().catch(err => {
         console.error('Failed to stop OMP sessions watcher:', err)
       })
-      unlisten.then(unlistenFn => unlistenFn())
     }
-  }, [loadSessions, loadSessionDetail])
+  }, [])
+
+  const handleSelectSession = (session: OmpSessionSummary) => {
+    setSelectedSummary(session)
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
+    void loadSessionDetail(session)
+  }
 
   const handleFollowToggle = () => {
     const nextFollowMode = !followMode
@@ -244,11 +252,13 @@ export function OmpSessionsPage() {
   const handleDeleteSession = async (session: OmpSessionSummary) => {
     const result = await commands.deleteOmpSession(session.path)
     if (result.status === 'ok') {
-      if (selectedSession?.summary.id === session.id) {
+      detailCache.invalidatePrefix(`${session.path}:`)
+      if (selectedSummary?.id === session.id) {
+        detailCache.cancelPending()
         setSelectedSession(null)
-        setSelectedSessionPath(null)
+        setSelectedSummary(null)
       }
-      loadSessions()
+      void loadSessions(true)
     } else {
       setError(result.error)
     }
@@ -304,7 +314,7 @@ export function OmpSessionsPage() {
   ) => (
     <button
       key={session.id}
-      onClick={() => loadSessionDetail(session.path)}
+      onClick={() => handleSelectSession(session)}
       onContextMenu={event => handleSessionContextMenu(event, session)}
       className={cn(
         'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
@@ -325,73 +335,51 @@ export function OmpSessionsPage() {
     </button>
   )
 
-  const expandedSessionTotal = groupedProjectNames.reduce(
-    (sum, projectName) =>
-      expandedProjects.has(projectName)
-        ? sum + (groupedSessions[projectName]?.length ?? 0)
-        : sum,
-    0
-  )
-  const hasMoreSessions =
-    viewMode === 'list'
-      ? filteredSessions.length > visibleSessionCount
-      : expandedSessionTotal > visibleSessionCount
-
-  const renderGroupedView = () => {
-    let remaining = visibleSessionCount
-    return (
-      <div className="p-2 space-y-1">
-        {groupedProjectNames.map(projectName => {
-          const projectSessions = groupedSessions[projectName] ?? []
-          const isExpanded = expandedProjects.has(projectName)
-          const visibleSessions = isExpanded
-            ? projectSessions.slice(0, remaining)
-            : []
-          remaining -= visibleSessions.length
-          return (
-            <div key={projectName}>
-              <button
-                onClick={() =>
-                  setExpandedProjects(previous => {
-                    const next = new Set(previous)
-                    if (next.has(projectName)) next.delete(projectName)
-                    else next.add(projectName)
-                    return next
-                  })
-                }
-                className="w-full flex items-center gap-2 p-2 rounded-md hover:bg-accent transition-colors text-sm"
-              >
-                {isExpanded ? (
-                  <ChevronDown className="h-4 w-4" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" />
-                )}
-                <span className="truncate flex-1 text-start font-medium">
-                  {projectName === 'unknown'
-                    ? t('omp.sessions.unknownProject')
-                    : projectLabel(projectName)}
-                </span>
-                <Badge variant="secondary" className="text-xs">
-                  {projectSessions.length}
-                </Badge>
-              </button>
-              {isExpanded && (
-                <div className="ml-4 space-y-1">
-                  {visibleSessions.map(session =>
-                    renderSessionItem(
-                      session,
-                      selectedSession?.summary.id === session.id
-                    )
-                  )}
-                </div>
+  const renderGroupedView = () => (
+    <div className="p-2 space-y-1">
+      {groupedProjectNames.map(projectName => {
+        const projectSessions = groupedSessions[projectName] ?? []
+        const isExpanded = expandedProjects.has(projectName)
+        return (
+          <div key={projectName}>
+            <button
+              onClick={() =>
+                setExpandedProjects(previous => {
+                  const next = new Set(previous)
+                  if (next.has(projectName)) next.delete(projectName)
+                  else next.add(projectName)
+                  return next
+                })
+              }
+              className="w-full flex items-center gap-2 p-2 rounded-md hover:bg-accent transition-colors text-sm"
+            >
+              {isExpanded ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
               )}
-            </div>
-          )
-        })}
-        {hasMoreSessions && <div ref={setListSentinel} className="h-px" />}
-      </div>
-    )
-  }
+              <span className="truncate flex-1 text-start font-medium">
+                {projectName === 'unknown'
+                  ? t('omp.sessions.unknownProject')
+                  : projectLabel(projectName)}
+              </span>
+              <Badge variant="secondary" className="text-xs">
+                {projectSessions.length}
+              </Badge>
+            </button>
+            {isExpanded && (
+              <div className="ml-4 space-y-1">
+                {projectSessions.map(session =>
+                  renderSessionItem(session, selectedSummary?.id === session.id)
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {hasMoreSessions && <div ref={setSentinel} className="h-px" />}
+    </div>
+  )
 
   const renderBlocks = (message: OmpSessionDetail['messages'][number]) => (
     <>
@@ -423,17 +411,22 @@ export function OmpSessionsPage() {
           )
         }
         if (!block.text) return null
-        // Tool results stay collapsed so long outputs don't dominate the view.
+        const blockText = block.text
+        // Tool results stay collapsed and lazy-mount Markdown until expanded.
         if (message.role === 'toolResult') {
           return (
-            <details key={index} className="text-xs mt-1">
-              <summary className="cursor-pointer text-muted-foreground">
-                {t('omp.sessions.toolResult')}
-              </summary>
-              <div className="mt-1 select-text">
-                <Streamdown shikiTheme={shikiTheme}>{block.text}</Streamdown>
-              </div>
-            </details>
+            <LazyDetails
+              key={index}
+              className="text-xs mt-1"
+              summaryClassName="cursor-pointer text-muted-foreground"
+              summary={t('omp.sessions.toolResult')}
+            >
+              {() => (
+                <div className="mt-1 select-text">
+                  <Streamdown shikiTheme={shikiTheme}>{blockText}</Streamdown>
+                </div>
+              )}
+            </LazyDetails>
           )
         }
         return (
@@ -450,6 +443,13 @@ export function OmpSessionsPage() {
   )
 
   const summary = selectedSession?.summary
+  const allMessages = selectedSession?.messages ?? []
+  const hiddenEarlierCount = Math.max(
+    0,
+    allMessages.length - visibleMessageCount
+  )
+  const visibleMessages =
+    hiddenEarlierCount > 0 ? allMessages.slice(hiddenEarlierCount) : allMessages
 
   return (
     <div className="flex flex-col h-full">
@@ -531,7 +531,7 @@ export function OmpSessionsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadSessions}
+            onClick={() => void loadSessions(false)}
             disabled={loading}
           >
             <RefreshCw
@@ -558,17 +558,10 @@ export function OmpSessionsPage() {
               </div>
             ) : viewMode === 'list' ? (
               <div className="p-2 space-y-1">
-                {filteredSessions
-                  .slice(0, visibleSessionCount)
-                  .map(session =>
-                    renderSessionItem(
-                      session,
-                      selectedSession?.summary.id === session.id
-                    )
-                  )}
-                {hasMoreSessions && (
-                  <div ref={setListSentinel} className="h-px" />
+                {filteredSessions.map(session =>
+                  renderSessionItem(session, selectedSummary?.id === session.id)
                 )}
+                {hasMoreSessions && <div ref={setSentinel} className="h-px" />}
               </div>
             ) : (
               renderGroupedView()
@@ -580,11 +573,11 @@ export function OmpSessionsPage() {
 
         <ResizablePanel defaultSize={75} minSize={30}>
           <div className="flex flex-col h-full min-w-0">
-            {detailLoading ? (
+            {detailCache.loading && !selectedSession ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 {t('common.loading')}
               </div>
-            ) : summary ? (
+            ) : summary && selectedSession ? (
               <>
                 <div className="p-4 border-b">
                   <div className="flex items-start justify-between gap-4">
@@ -630,7 +623,20 @@ export function OmpSessionsPage() {
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">
-                    {selectedSession.messages.map(message => (
+                    <MessageWindowBanner
+                      shownCount={visibleMessages.length}
+                      totalCount={allMessages.length}
+                      batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                      onLoadEarlier={() =>
+                        setVisibleMessageCount(
+                          prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                        )
+                      }
+                      onShowAll={() =>
+                        setVisibleMessageCount(allMessages.length)
+                      }
+                    />
+                    {visibleMessages.map(message => (
                       <div
                         key={message.id}
                         className={cn(

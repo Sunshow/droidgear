@@ -63,6 +63,13 @@ enum RunTarget {
         #[arg(long)]
         list: bool,
     },
+    /// Run the Antigravity CLI (agy)
+    Antigravity {
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        resume: Option<String>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -163,6 +170,14 @@ fn main() -> anyhow::Result<()> {
                     Ok(())
                 } else {
                     tui::run_minimax_run(&home_dir)
+                }
+            }
+            RunTarget::Antigravity { list, resume } => {
+                if list {
+                    println!("{}", tui::list_antigravity_run_targets(&home_dir)?);
+                    Ok(())
+                } else {
+                    tui::run_antigravity_run(&home_dir, resume.as_deref())
                 }
             }
         },

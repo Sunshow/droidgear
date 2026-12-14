@@ -6,7 +6,7 @@ const { commandMocks, showContextMenuMock, listenMock } = vi.hoisted(() => ({
   listenMock: vi.fn(),
   showContextMenuMock: vi.fn(),
   commandMocks: {
-    listDshSessions: vi.fn(),
+    listDshSessionsPage: vi.fn(),
     getDshSessionDetail: vi.fn(),
     deleteDshSession: vi.fn(),
     startDshSessionsWatcher: vi.fn(),
@@ -81,9 +81,9 @@ describe('DshSessionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
     listenMock.mockResolvedValue(() => undefined)
-    commandMocks.listDshSessions.mockResolvedValue({
+    commandMocks.listDshSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [session],
+      data: { items: [session], total: 1, nextOffset: 1, hasMore: false },
     })
     commandMocks.getDshSessionDetail.mockResolvedValue({
       status: 'ok',
@@ -115,15 +115,20 @@ describe('DshSessionsPage', () => {
     render(<DshSessionsPage />)
     await screen.findByText('Inspect the parser')
 
-    commandMocks.listDshSessions.mockResolvedValue({
+    commandMocks.listDshSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [{ ...session, title: 'Updated session' }],
+      data: {
+        items: [{ ...session, title: 'Updated session' }],
+        total: 1,
+        nextOffset: 1,
+        hasMore: false,
+      },
     })
     const onChange = listenMock.mock.calls[0]?.[1] as (() => void) | undefined
     onChange?.()
 
     expect(await screen.findByText('Updated session')).toBeInTheDocument()
-    expect(commandMocks.listDshSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listDshSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('loads the selected session detail', async () => {
@@ -201,7 +206,7 @@ describe('DshSessionsPage', () => {
     await waitFor(() => {
       expect(commandMocks.deleteDshSession).toHaveBeenCalledWith(session.path)
     })
-    expect(commandMocks.listDshSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listDshSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('displays total tokens including cache read and cache hit rate in list and detail', async () => {
@@ -215,9 +220,9 @@ describe('DshSessionsPage', () => {
         totalTokens: 8_989_022,
       },
     }
-    commandMocks.listDshSessions.mockResolvedValue({
+    commandMocks.listDshSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [cachedSession],
+      data: { items: [cachedSession], total: 1, nextOffset: 1, hasMore: false },
     })
     commandMocks.getDshSessionDetail.mockResolvedValue({
       status: 'ok',

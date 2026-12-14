@@ -1451,6 +1451,14 @@ async listHermesSessions() : Promise<Result<HermesSessionSummary[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listHermesSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<HermesSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_hermes_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getHermesSessionDetail(sessionId: string) : Promise<Result<HermesSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_hermes_session_detail", { sessionId }) };
@@ -1829,6 +1837,14 @@ async listOmpSessions() : Promise<Result<OmpSessionSummary[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listOmpSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<OmpSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_omp_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getOmpSessionDetail(sessionPath: string) : Promise<Result<OmpSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_omp_session_detail", { sessionPath }) };
@@ -1875,6 +1891,14 @@ async testPiProviderConnection(providerId: string, config: PiProviderConfig) : P
 async listPiSessions() : Promise<Result<PiSessionSummary[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_pi_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listPiSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<PiSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_pi_sessions_page", { offset, limit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2333,6 +2357,14 @@ async listDshSessions() : Promise<Result<DshSessionSummary[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listDshSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<DshSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_dsh_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getDshSessionDetail(sessionPath: string) : Promise<Result<DshSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_dsh_session_detail", { sessionPath }) };
@@ -2468,11 +2500,44 @@ async listMinimaxSessions() : Promise<Result<MinimaxSessionSummary[], string>> {
 }
 },
 /**
+ * List a paginated slice of MiniMax sessions (read-only, newest first).
+ */
+async listMinimaxSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<MinimaxSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_minimax_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Read one MiniMax session with its messages (read-only).
  */
 async getMinimaxSessionDetail(sessionDir: string) : Promise<Result<MinimaxSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_minimax_session_detail", { sessionDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Starts watching `<dataDir>/v2/sessions` for MiniMax session changes.
+ */
+async startMinimaxSessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_minimax_sessions_watcher") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stops watching the MiniMax sessions directory.
+ */
+async stopMinimaxSessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_minimax_sessions_watcher") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2522,6 +2587,174 @@ async launchMcode(cwd: string | null) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async getAntigravityConfigStatus() : Promise<Result<AntigravityConfigStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_antigravity_config_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async readAntigravityConfig() : Promise<Result<AntigravityConfigSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("read_antigravity_config") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async saveAntigravityCliSettings(settings: AntigravityCliSettings) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_antigravity_cli_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async addAntigravityTrustedWorkspace(path: string) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("add_antigravity_trusted_workspace", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async removeAntigravityTrustedWorkspace(path: string) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remove_antigravity_trusted_workspace", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async saveAntigravityDesktopSettings(settings: AntigravityDesktopUserSettings) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_antigravity_desktop_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async loadAntigravityMcpServers() : Promise<Result<AntigravityMcpServer[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_antigravity_mcp_servers") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async saveAntigravityMcpServer(server: AntigravityMcpServer) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_antigravity_mcp_server", { server }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async toggleAntigravityMcpServer(name: string, disabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("toggle_antigravity_mcp_server", { name, disabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteAntigravityMcpServer(name: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_antigravity_mcp_server", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getAgyCliStatus() : Promise<Result<AntigravityCliStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_agy_cli_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getAgyInstallCommands() : Promise<Result<AntigravityInstallCommand[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_agy_install_commands") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listAgyModels() : Promise<Result<AntigravityModelOption[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_agy_models") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getAgyQuotaUsage() : Promise<Result<AntigravityQuotaUsage, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_agy_quota_usage") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getAgyLaunchCommand(conversationId: string | null) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_agy_launch_command", { conversationId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async launchAgy(cwd: string | null, conversationId: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("launch_agy", { cwd, conversationId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listAntigravitySessions() : Promise<Result<AntigravitySessionSummary[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_antigravity_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listAntigravitySessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<AntigravitySessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_antigravity_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getAntigravitySessionDetail(sessionId: string, source: string) : Promise<Result<AntigravitySessionDetail, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_antigravity_session_detail", { sessionId, source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async startAntigravitySessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_antigravity_sessions_watcher") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopAntigravitySessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_antigravity_sessions_watcher") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Lists all session projects from ~/.factory/sessions directory.
  */
@@ -2539,6 +2772,17 @@ async listSessionProjects() : Promise<Result<SessionProject[], string>> {
 async listSessions(project: string | null) : Promise<Result<SessionSummary[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_sessions", { project }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Lists a paginated slice of sessions, optionally filtered by project.
+ */
+async listSessionsPage(project: string | null, offset: number, limit: number) : Promise<Result<SessionListPage<SessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_sessions_page", { project, offset, limit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3045,6 +3289,17 @@ async listCodexSessions() : Promise<Result<CodexSessionSummary[], string>> {
 }
 },
 /**
+ * Lists a paginated slice of Codex sessions (newest first).
+ */
+async listCodexSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<CodexSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_codex_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Lists all Codex model providers aggregated from every configured profile.
  */
 async listCodexSessionProviders() : Promise<Result<CodexSessionProvider[], string>> {
@@ -3270,6 +3525,69 @@ async resetWindowState() : Promise<Result<null, string>> {
 
 /** user-defined types **/
 
+/**
+ * Managed fields of `~/.gemini/antigravity-cli/settings.json`.
+ * 
+ * Defaults match <https://antigravity.google/schemas/v1/settings.json>.
+ * Writing removes keys whose values equal their schema defaults so the file
+ * stays normalized in the same way `agy` itself writes it.
+ */
+export type AntigravityCliSettings = { model?: string | null; 
+/**
+ * Read-only awareness of `modelProvider` (e.g. `"gemini"`). Never cleared by normal saves.
+ */
+modelProvider?: string | null; orchestratorPlanner?: string | null; orchestratorExecutor?: string | null; 
+/**
+ * `None` = unset (CLI default: `auto` where available). `Some("")` = explicit default mode.
+ */
+agentMode?: string | null; toolPermission?: string | null; artifactReviewPolicy?: string | null; enableTerminalSandbox?: boolean; allowNonWorkspaceAccess?: boolean; altScreenMode?: string | null; colorScheme?: string | null; lightColorScheme?: string | null; darkColorScheme?: string | null; runningLightSpeed?: string | null; verbosity?: string | null; showThinking?: boolean; hideActiveItems?: boolean; copyOnSelect?: boolean; notifications?: boolean; editor?: string | null; editorMode?: string | null; vimInsertFirst?: boolean; queuedMessages?: string | null; pickerGrouping?: string | null; useG1Credits?: boolean; showTips?: boolean; showFeedbackSurvey?: boolean; usageIndicators?: string[]; trustedWorkspaces?: string[]; permissions?: AntigravityPermissions }
+export type AntigravityCliStatus = { installed: boolean; program?: string | null; version?: string | null; error?: string | null; desktopInstalled: boolean; desktopPath?: string | null }
+export type AntigravityConfigSnapshot = { cli: AntigravityCliSettings; desktop: AntigravityDesktopUserSettings; plugins: AntigravityPluginSummary[] }
+export type AntigravityConfigStatus = { rootDir: string; cliSettingsPath: string; cliSettingsExists: boolean; desktopConfigPath: string; desktopConfigExists: boolean; mcpConfigPath: string; mcpConfigExists: boolean; cliSessionsDbExists: boolean; desktopSessionsDbExists: boolean; mcpServerCount: number; trustedWorkspaceCount: number }
+/**
+ * Managed subset of `~/.gemini/config/config.json` -> `userSettings` (shared/Desktop).
+ */
+export type AntigravityDesktopUserSettings = { permissionPreset?: string | null; autoExecutionPolicy?: string | null; nonWorkspaceFileAccessPolicy?: string | null; enableTerminalSandbox?: boolean | null; enableAdc?: boolean | null; remoteControlHostname?: string | null }
+export type AntigravityInstallCommand = { id: string; label: string; command: string }
+export type AntigravityMcpServer = { name: string; config: AntigravityMcpServerConfig }
+export type AntigravityMcpServerConfig = { transport: AntigravityMcpTransport; disabled?: boolean; command?: string | null; args?: string[] | null; env?: Partial<{ [key in string]: string }> | null; cwd?: string | null; url?: string | null; headers?: Partial<{ [key in string]: string }> | null; 
+/**
+ * Timeout in seconds (`-1` disables timeouts, `0` / unset uses Antigravity defaults).
+ */
+timeoutSeconds?: number | null }
+export type AntigravityMcpTransport = "stdio" | "http"
+export type AntigravityModelOption = { id: string; label: string }
+export type AntigravityPermissions = { allow?: string[]; ask?: string[]; deny?: string[] }
+/**
+ * Read-only summary of plugins recorded in `~/.gemini/config/config.json`.
+ */
+export type AntigravityPluginSummary = { name: string; enabled: boolean }
+export type AntigravityQuotaBucket = { id: string; name: string; description: string; window: string; remainingFraction: number; resetTime?: string | null; disabled: boolean }
+export type AntigravityQuotaGroup = { name: string; description: string; buckets: AntigravityQuotaBucket[] }
+export type AntigravityQuotaUsage = { description: string; groups: AntigravityQuotaGroup[]; fetchedAt: string }
+export type AntigravitySessionDetail = { summary: AntigravitySessionSummary; messages: AntigravitySessionMessage[] }
+export type AntigravitySessionMessage = { id: string; stepIndex: number; 
+/**
+ * `"user"` | `"assistant"` | `"tool"` | `"checkpoint"` | `"error"`
+ */
+role: string; model?: string | null; content: ContentBlock[]; timestamp: string; exitCode?: number | null }
+export type AntigravitySessionSummary = { id: string; title: string; preview: string; 
+/**
+ * `"cli"` or `"desktop"`.
+ */
+source: string; 
+/**
+ * Decoded primary workspace path from `workspace_uris` (empty if none).
+ */
+project: string; projectId: string; status: string; stepCount: number; model: string; 
+/**
+ * Last modified timestamp in milliseconds since Unix epoch.
+ */
+modifiedAt: number; 
+/**
+ * Last user input timestamp in milliseconds since Unix epoch.
+ */
+lastUserInputAt: number; tokenUsage: TokenUsage; parentConversationId?: string | null; nestingDepth: number; agentName?: string | null; hasTranscript: boolean }
 /**
  * Application preferences that persist to disk.
  * Only contains settings that should be saved between sessions.
@@ -3584,7 +3902,7 @@ export type CodexTokenUsage = { inputTokens: number; outputTokens: number; cache
 /**
  * User-defined configuration paths (only stores explicitly set paths)
  */
-export type ConfigPaths = { factory?: string | null; opencode?: string | null; opencodeAuth?: string | null; codex?: string | null; claude?: string | null; openclaw?: string | null; hermes?: string | null; pi?: string | null; omp?: string | null; minimax?: string | null }
+export type ConfigPaths = { factory?: string | null; opencode?: string | null; opencodeAuth?: string | null; codex?: string | null; claude?: string | null; openclaw?: string | null; hermes?: string | null; pi?: string | null; omp?: string | null; minimax?: string | null; antigravity?: string | null }
 export type ConnectionDiagnostics = { success: boolean; provider: string; modelId: string; latencyMs: number; error?: string | null; timestamp: string; testMode: TestMode; 
 /**
  * Actual model response text (inference mode only).
@@ -3837,7 +4155,7 @@ export type EffectivePath = { key: string; path: string; isDefault: boolean }
 /**
  * All effective paths
  */
-export type EffectivePaths = { factory: EffectivePath; opencode: EffectivePath; opencodeAuth: EffectivePath; codex: EffectivePath; claude: EffectivePath; openclaw: EffectivePath; hermes: EffectivePath; pi: EffectivePath; omp: EffectivePath; minimax: EffectivePath }
+export type EffectivePaths = { factory: EffectivePath; opencode: EffectivePath; opencodeAuth: EffectivePath; codex: EffectivePath; claude: EffectivePath; openclaw: EffectivePath; hermes: EffectivePath; pi: EffectivePath; omp: EffectivePath; minimax: EffectivePath; antigravity: EffectivePath }
 /**
  * Output format
  */
@@ -4645,6 +4963,12 @@ export type SessionDefaultSettings = { model?: string | null; reasoningEffort?: 
  * Session detail with messages
  */
 export type SessionDetail = { id: string; title: string; project: string; model: string; cwd: string; modifiedAt: number; tokenUsage: TokenUsage; inclusiveTokenUsage?: TokenUsage | null; messages: SessionMessage[] }
+/**
+ * Generic paginated slice returned by `list_*_sessions_page` commands so UI
+ * sidebars paint the newest sessions immediately instead of waiting for a full
+ * directory scan and parse.
+ */
+export type SessionListPage<T> = { items: T[]; total: number; nextOffset: number; hasMore: boolean }
 /**
  * Session message
  */

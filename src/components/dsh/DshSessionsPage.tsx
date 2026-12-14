@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -45,6 +45,12 @@ import {
   SessionTokenBadges,
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -111,16 +117,16 @@ function groupConsecutiveThinking(messages: DshSessionMessage[]): RenderItem[] {
 export function DshSessionsPage() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const [sessions, setSessions] = useState<DshSessionSummary[]>([])
   const [selectedSession, setSelectedSession] =
     useState<DshSessionDetail | null>(null)
-  const [selectedSessionPath, setSelectedSessionPath] = useState<string | null>(
-    null
-  )
-  const [loading, setLoading] = useState(true)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [selectedSummary, setSelectedSummary] =
+    useState<DshSessionSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
+  const detailCache = useSessionDetailCache<DshSessionDetail>()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -153,11 +159,7 @@ export function DshSessionsPage() {
   const contentScrollRef = useRef<HTMLDivElement>(null)
   const prevMessageCountRef = useRef(0)
   const prevSessionIdRef = useRef<string | null>(null)
-  const selectedSessionPathRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    selectedSessionPathRef.current = selectedSessionPath
-  }, [selectedSessionPath])
+  const selectedSummaryRef = useRef<DshSessionSummary | null>(null)
 
   const selectedSessionId = selectedSession?.summary.id
   useEffect(() => {
@@ -190,63 +192,91 @@ export function DshSessionsPage() {
     prevMessageCountRef.current = messageCount
   }, [followMode, messageCount])
 
-  const loadSessions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await commands.listDshSessions()
-      if (result.status === 'ok') {
-        setSessions(result.data)
-      } else {
-        setError(result.error)
-      }
-    } catch (err) {
-      setError(String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const loadSessionDetail = async (
+    summary: DshSessionSummary,
+    bypassCache = false
+  ) => {
+    const key = `${summary.path}:${summary.modifiedAt}`
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () => commands.getDshSessionDetail(summary.path),
+      onCacheMiss: bypassCache ? undefined : () => setSelectedSession(null),
+      onSuccess: detail => setSelectedSession(detail),
+      onError: err => setError(err),
+    })
+  }
 
-  const loadSessionDetail = useCallback(
-    async (path: string, isRefresh = false) => {
-      if (!isRefresh) setDetailLoading(true)
-      setSelectedSessionPath(path)
-      try {
-        const result = await commands.getDshSessionDetail(path)
-        if (result.status === 'ok') {
-          setSelectedSession(result.data)
-        } else {
-          setError(result.error)
+  const paginated = usePaginatedSessions<DshSessionSummary>({
+    fetchPage: (offset, limit) => commands.listDshSessionsPage(offset, limit),
+    getKey: item => `${item.id}:${item.path}`,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(s => s.path === current.path)
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadSessionDetail(updated, true)
         }
-      } catch (err) {
-        setError(String(err))
-      } finally {
-        if (!isRefresh) setDetailLoading(false)
       }
     },
-    []
-  )
+    onError: err => setError(err),
+  })
+  const { sessions, loading, hasMore, setSentinel } = paginated
+
+  const loadSessions = async (silent = false) => {
+    setError(null)
+    await paginated.loadInitial(silent)
+  }
+
+  const loadAllRemainingRef = useRef(paginated.loadAllRemaining)
 
   useEffect(() => {
-    loadSessions()
+    if (viewMode === 'grouped') {
+      void loadAllRemainingRef.current()
+    }
+  }, [viewMode])
+
+  const loadSessionsRef = useRef(loadSessions)
+
+  useEffect(() => {
+    selectedSummaryRef.current = selectedSummary
+    loadSessionsRef.current = loadSessions
+    loadAllRemainingRef.current = paginated.loadAllRemaining
+  })
+
+  useEffect(() => {
+    void loadSessionsRef.current(false)
     commands.startDshSessionsWatcher().catch(err => {
       console.error('Failed to start Dsh sessions watcher:', err)
     })
 
-    const unlisten = listen('dsh-sessions-changed', () => {
-      loadSessions()
-      if (selectedSessionPathRef.current) {
-        loadSessionDetail(selectedSessionPathRef.current, true)
+    let active = true
+    let unlistenFn: (() => void) | undefined
+    void listen('dsh-sessions-changed', () => {
+      void loadSessionsRef.current(true)
+    }).then(fn => {
+      if (active) {
+        unlistenFn = fn
+      } else {
+        fn()
       }
     })
 
     return () => {
+      active = false
+      unlistenFn?.()
       commands.stopDshSessionsWatcher().catch(err => {
         console.error('Failed to stop Dsh sessions watcher:', err)
       })
-      unlisten.then(unlistenFn => unlistenFn())
     }
-  }, [loadSessions, loadSessionDetail])
+  }, [])
+
+  const handleSelectSession = (session: DshSessionSummary) => {
+    setSelectedSummary(session)
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
+    void loadSessionDetail(session)
+  }
 
   const handleFollowToggle = () => {
     const nextFollowMode = !followMode
@@ -262,11 +292,13 @@ export function DshSessionsPage() {
   const handleDeleteSession = async (session: DshSessionSummary) => {
     const result = await commands.deleteDshSession(session.path)
     if (result.status === 'ok') {
-      if (selectedSession?.summary.id === session.id) {
+      detailCache.invalidatePrefix(`${session.path}:`)
+      if (selectedSummary?.id === session.id) {
+        detailCache.cancelPending()
         setSelectedSession(null)
-        setSelectedSessionPath(null)
+        setSelectedSummary(null)
       }
-      loadSessions()
+      void loadSessions(true)
     } else {
       setError(result.error)
     }
@@ -322,7 +354,7 @@ export function DshSessionsPage() {
   ) => (
     <button
       key={session.id}
-      onClick={() => loadSessionDetail(session.path)}
+      onClick={() => handleSelectSession(session)}
       onContextMenu={event => handleSessionContextMenu(event, session)}
       className={cn(
         'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
@@ -378,10 +410,7 @@ export function DshSessionsPage() {
             {isExpanded && (
               <div className="ml-4 space-y-1">
                 {projectSessions.map(session =>
-                  renderSessionItem(
-                    session,
-                    selectedSession?.summary.id === session.id
-                  )
+                  renderSessionItem(session, selectedSummary?.id === session.id)
                 )}
               </div>
             )}
@@ -395,6 +424,12 @@ export function DshSessionsPage() {
   const renderItems = selectedSession
     ? groupConsecutiveThinking(selectedSession.messages)
     : []
+  const hiddenEarlierCount = Math.max(
+    0,
+    renderItems.length - visibleMessageCount
+  )
+  const visibleRenderItems =
+    hiddenEarlierCount > 0 ? renderItems.slice(hiddenEarlierCount) : renderItems
 
   return (
     <div className="flex flex-col h-full">
@@ -476,7 +511,7 @@ export function DshSessionsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadSessions}
+            onClick={() => void loadSessions(false)}
             disabled={loading}
           >
             <RefreshCw
@@ -504,11 +539,9 @@ export function DshSessionsPage() {
             ) : viewMode === 'list' ? (
               <div className="p-2 space-y-1">
                 {filteredSessions.map(session =>
-                  renderSessionItem(
-                    session,
-                    selectedSession?.summary.id === session.id
-                  )
+                  renderSessionItem(session, selectedSummary?.id === session.id)
                 )}
+                {hasMore && <div ref={setSentinel} className="h-px" />}
               </div>
             ) : (
               renderGroupedView()
@@ -520,11 +553,11 @@ export function DshSessionsPage() {
 
         <ResizablePanel defaultSize={75} minSize={30}>
           <div className="flex flex-col h-full min-w-0">
-            {detailLoading ? (
+            {detailCache.loading && !selectedSession ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 {t('common.loading')}
               </div>
-            ) : summary ? (
+            ) : summary && selectedSession ? (
               <>
                 <div className="p-4 border-b">
                   <div className="flex items-start justify-between gap-4">
@@ -567,7 +600,20 @@ export function DshSessionsPage() {
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">
-                    {renderItems.map(item => {
+                    <MessageWindowBanner
+                      shownCount={visibleRenderItems.length}
+                      totalCount={renderItems.length}
+                      batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                      onLoadEarlier={() =>
+                        setVisibleMessageCount(
+                          prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                        )
+                      }
+                      onShowAll={() =>
+                        setVisibleMessageCount(renderItems.length)
+                      }
+                    />
+                    {visibleRenderItems.map(item => {
                       if (item.kind === 'thinking') {
                         return (
                           <div

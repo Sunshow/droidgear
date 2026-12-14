@@ -333,6 +333,62 @@ pub fn list_minimax_run_targets(home_dir: &Path) -> anyhow::Result<String> {
     Ok(out)
 }
 
+/// Launch the Antigravity CLI (`agy`) from inside the TUI, optionally resuming a conversation.
+pub(super) fn run_antigravity_cli(
+    _home_dir: &Path,
+    conversation_id: Option<&str>,
+) -> anyhow::Result<()> {
+    let status = droidgear_core::antigravity_cli::detect_agy_cli();
+    if !status.installed {
+        let hint = droidgear_core::antigravity_cli::agy_install_commands()
+            .iter()
+            .map(|c| format!("{}: {}", c.label, c.command))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        anyhow::bail!("agy CLI is not installed ({hint})");
+    }
+    let program = status
+        .program
+        .unwrap_or_else(|| droidgear_core::antigravity_cli::AGY_PROGRAM.to_string());
+    let mut args = Vec::new();
+    if let Some(id) = conversation_id.map(str::trim).filter(|s| !s.is_empty()) {
+        args.push("--resume".to_string());
+        args.push(id.to_string());
+    }
+    start_command_in_foreground(&program, &args, &[], &[], &[], None)
+}
+
+/// Launch `agy` from the command line (`droidgear-tui run antigravity`).
+pub fn run_antigravity_run(home_dir: &Path, conversation_id: Option<&str>) -> anyhow::Result<()> {
+    sanitize_terminal_for_direct_exec()?;
+    run_antigravity_cli(home_dir, conversation_id)
+}
+
+/// Describe the available Antigravity run target.
+pub fn list_antigravity_run_targets(home_dir: &Path) -> anyhow::Result<String> {
+    let status = droidgear_core::antigravity_cli::detect_agy_cli();
+    let root = droidgear_core::antigravity::antigravity_root_dir_for_home(home_dir);
+
+    let mut out = String::from("Available Antigravity run targets:\n");
+    out.push_str(&format!("  agy (root dir: {})\n", root.display()));
+    if status.installed {
+        out.push_str(&format!(
+            "  status: installed ({})\n",
+            status.version.as_deref().unwrap_or("unknown version")
+        ));
+    } else {
+        out.push_str("  status: not installed\n");
+        for command in droidgear_core::antigravity_cli::agy_install_commands() {
+            out.push_str(&format!(
+                "  install [{}]: {}\n",
+                command.label, command.command
+            ));
+        }
+    }
+    out.push_str("\nUse `droidgear-tui run antigravity [--resume <conversation-id>]`.\n");
+    Ok(out)
+}
+
 pub fn list_droid_run_targets(home_dir: &Path) -> anyhow::Result<String> {
     let files = droidgear_core::droid_settings_files::list_settings_files_for_home(home_dir)
         .map_err(anyhow::Error::msg)?;

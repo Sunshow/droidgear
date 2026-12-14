@@ -1,3 +1,7 @@
+pub mod antigravity;
+pub mod antigravity_cli;
+pub mod antigravity_mcp;
+pub mod antigravity_sessions;
 pub mod channel;
 pub mod channel_export;
 pub mod channel_import;
@@ -42,6 +46,7 @@ pub mod pi_sessions;
 pub mod pi_settings;
 pub mod pi_startup;
 pub mod playground;
+pub mod session_cache;
 pub mod sessions;
 pub mod specs;
 pub mod storage;

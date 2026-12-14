@@ -446,6 +446,13 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
         app::Screen::MinimaxRuntime => draw_minimax_runtime(frame, app, area),
         app::Screen::MinimaxSessions => draw_minimax_sessions(frame, app, area),
         app::Screen::MinimaxCli => draw_minimax_cli(frame, app, area),
+        app::Screen::AntigravityConfig => draw_antigravity_config(frame, app, area),
+        app::Screen::AntigravityDesktop => draw_antigravity_desktop(frame, app, area),
+        app::Screen::AntigravityWorkspaces => draw_antigravity_workspaces(frame, app, area),
+        app::Screen::AntigravityPermissions => draw_antigravity_permissions(frame, app, area),
+        app::Screen::AntigravityMcp => draw_antigravity_mcp(frame, app, area),
+        app::Screen::AntigravitySessions => draw_antigravity_sessions(frame, app, area),
+        app::Screen::AntigravityCli => draw_antigravity_cli(frame, app, area),
         app::Screen::Specs => draw_specs(frame, app, area),
         app::Screen::Channels => draw_channels(frame, app, area),
         app::Screen::ChannelsEdit => draw_channels_edit(frame, app, area),
@@ -528,6 +535,7 @@ fn draw_paths(frame: &mut Frame, app: &app::App, area: Rect) {
             &paths.claude,
             &paths.openclaw,
             &paths.hermes,
+            &paths.antigravity,
         ];
         for (i, p) in entries.iter().enumerate() {
             let selected = i == app.paths_index;
@@ -5367,5 +5375,948 @@ fn draw_minimax_cli(frame: &mut Frame, app: &app::App, area: Rect) {
     render_list(frame, list, chunks[0], selected);
 
     let help = help_paragraph("Up/Down: move  Enter: run mcode  r: re-detect  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+#[derive(Debug, Clone, Copy)]
+struct AntigravityPreviewPalette {
+    resolved_name: &'static str,
+    bg: Color,
+    fg: Color,
+    muted: Color,
+    accent: Color,
+    accent_text: Color,
+    mode: Color,
+    tool: Color,
+    success: Color,
+    warning: Color,
+    diff_add: Color,
+    diff_del: Color,
+    border: Color,
+    divider: Color,
+}
+
+fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
+    match scheme.trim().to_ascii_lowercase().as_str() {
+        "light" => AntigravityPreviewPalette {
+            resolved_name: "light",
+            bg: Color::Rgb(255, 255, 255),
+            fg: Color::Rgb(24, 24, 27),
+            muted: Color::Rgb(113, 113, 122),
+            accent: Color::Rgb(37, 99, 235),
+            accent_text: Color::Rgb(255, 255, 255),
+            mode: Color::Rgb(234, 88, 12),
+            tool: Color::Rgb(2, 132, 199),
+            success: Color::Rgb(22, 163, 74),
+            warning: Color::Rgb(217, 119, 6),
+            diff_add: Color::Rgb(4, 120, 87),
+            diff_del: Color::Rgb(185, 28, 28),
+            border: Color::Rgb(212, 212, 216),
+            divider: Color::Rgb(212, 212, 216),
+        },
+        "solarized light" => AntigravityPreviewPalette {
+            resolved_name: "solarized light",
+            bg: Color::Rgb(253, 246, 227),
+            fg: Color::Rgb(88, 110, 117),
+            muted: Color::Rgb(131, 148, 150),
+            accent: Color::Rgb(38, 139, 210),
+            accent_text: Color::Rgb(253, 246, 227),
+            mode: Color::Rgb(203, 75, 22),
+            tool: Color::Rgb(42, 161, 152),
+            success: Color::Rgb(133, 153, 0),
+            warning: Color::Rgb(181, 137, 0),
+            diff_add: Color::Rgb(108, 124, 0),
+            diff_del: Color::Rgb(203, 75, 22),
+            border: Color::Rgb(217, 210, 190),
+            divider: Color::Rgb(201, 193, 171),
+        },
+        "colorblind-friendly light" => AntigravityPreviewPalette {
+            resolved_name: "colorblind-friendly light",
+            bg: Color::Rgb(255, 255, 255),
+            fg: Color::Rgb(22, 27, 34),
+            muted: Color::Rgb(87, 96, 106),
+            accent: Color::Rgb(0, 114, 178),
+            accent_text: Color::Rgb(255, 255, 255),
+            mode: Color::Rgb(213, 94, 0),
+            tool: Color::Rgb(0, 114, 178),
+            success: Color::Rgb(0, 158, 115),
+            warning: Color::Rgb(230, 159, 0),
+            diff_add: Color::Rgb(0, 90, 141),
+            diff_del: Color::Rgb(179, 77, 0),
+            border: Color::Rgb(216, 224, 234),
+            divider: Color::Rgb(198, 209, 223),
+        },
+        "solarized dark" => AntigravityPreviewPalette {
+            resolved_name: "solarized dark",
+            bg: Color::Rgb(0, 43, 54),
+            fg: Color::Rgb(147, 161, 161),
+            muted: Color::Rgb(101, 123, 131),
+            accent: Color::Rgb(38, 139, 210),
+            accent_text: Color::Rgb(253, 246, 227),
+            mode: Color::Rgb(203, 75, 22),
+            tool: Color::Rgb(42, 161, 152),
+            success: Color::Rgb(133, 153, 0),
+            warning: Color::Rgb(181, 137, 0),
+            diff_add: Color::Rgb(168, 189, 28),
+            diff_del: Color::Rgb(240, 104, 101),
+            border: Color::Rgb(19, 73, 87),
+            divider: Color::Rgb(29, 90, 106),
+        },
+        "colorblind-friendly dark" => AntigravityPreviewPalette {
+            resolved_name: "colorblind-friendly dark",
+            bg: Color::Rgb(11, 13, 18),
+            fg: Color::Rgb(238, 242, 246),
+            muted: Color::Rgb(148, 163, 184),
+            accent: Color::Rgb(86, 180, 233),
+            accent_text: Color::Rgb(11, 16, 23),
+            mode: Color::Rgb(230, 159, 0),
+            tool: Color::Rgb(86, 180, 233),
+            success: Color::Rgb(0, 158, 115),
+            warning: Color::Rgb(230, 159, 0),
+            diff_add: Color::Rgb(124, 199, 240),
+            diff_del: Color::Rgb(245, 158, 86),
+            border: Color::Rgb(39, 47, 61),
+            divider: Color::Rgb(51, 62, 80),
+        },
+        "tokyo night" => AntigravityPreviewPalette {
+            resolved_name: "tokyo night",
+            bg: Color::Rgb(8, 9, 13),
+            fg: Color::Rgb(192, 202, 245),
+            muted: Color::Rgb(113, 123, 167),
+            accent: Color::Rgb(99, 153, 254),
+            accent_text: Color::Rgb(8, 9, 13),
+            mode: Color::Rgb(255, 141, 76),
+            tool: Color::Rgb(187, 154, 247),
+            success: Color::Rgb(134, 201, 80),
+            warning: Color::Rgb(224, 175, 104),
+            diff_add: Color::Rgb(134, 201, 80),
+            diff_del: Color::Rgb(247, 118, 142),
+            border: Color::Rgb(39, 45, 70),
+            divider: Color::Rgb(55, 63, 96),
+        },
+        "dark" => AntigravityPreviewPalette {
+            resolved_name: "dark",
+            bg: Color::Rgb(9, 9, 11),
+            fg: Color::Rgb(228, 228, 231),
+            muted: Color::Rgb(161, 161, 170),
+            accent: Color::Rgb(96, 165, 250),
+            accent_text: Color::Rgb(9, 9, 11),
+            mode: Color::Rgb(251, 146, 60),
+            tool: Color::Rgb(56, 189, 248),
+            success: Color::Rgb(74, 222, 128),
+            warning: Color::Rgb(251, 191, 36),
+            diff_add: Color::Rgb(134, 239, 172),
+            diff_del: Color::Rgb(252, 165, 165),
+            border: Color::Rgb(39, 39, 42),
+            divider: Color::Rgb(63, 63, 70),
+        },
+        _ => AntigravityPreviewPalette {
+            resolved_name: "terminal",
+            bg: Color::Reset,
+            fg: Color::Reset,
+            muted: Color::DarkGray,
+            accent: Color::Cyan,
+            accent_text: Color::Black,
+            mode: Color::Yellow,
+            tool: Color::Blue,
+            success: Color::Green,
+            warning: Color::Yellow,
+            diff_add: Color::Green,
+            diff_del: Color::Red,
+            border: Color::DarkGray,
+            divider: Color::DarkGray,
+        },
+    }
+}
+
+fn resolve_antigravity_preview_palette(
+    cli: &droidgear_core::antigravity::AntigravityCliSettings,
+) -> AntigravityPreviewPalette {
+    let scheme = cli.color_scheme.as_deref().unwrap_or("terminal");
+    if scheme.eq_ignore_ascii_case("adaptive") {
+        let dark_target = cli.dark_color_scheme.as_deref().unwrap_or("dark");
+        return palette_for_scheme(dark_target);
+    }
+    palette_for_scheme(scheme)
+}
+
+fn draw_antigravity_display_preview(
+    frame: &mut Frame,
+    cli: &droidgear_core::antigravity::AntigravityCliSettings,
+    area: Rect,
+) {
+    let p = resolve_antigravity_preview_palette(cli);
+    let base_style = Style::default().fg(p.fg).bg(p.bg);
+    let muted_style = Style::default().fg(p.muted).bg(p.bg);
+    let divider_style = Style::default().fg(p.divider).bg(p.bg);
+
+    let scheme_raw = cli.color_scheme.as_deref().unwrap_or("terminal");
+    let title = if scheme_raw.eq_ignore_ascii_case("adaptive") {
+        format!(" Display Preview (adaptive -> {}) ", p.resolved_name)
+    } else {
+        format!(" Display Preview ({}) ", p.resolved_name)
+    };
+
+    let model_raw = cli
+        .model
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Gemini 4 Neon (High)");
+    let (model_name, model_effort) = match model_raw.rfind('(') {
+        Some(idx) if model_raw.ends_with(')') && idx > 0 => (
+            model_raw[..idx].trim(),
+            Some(
+                model_raw[idx + 1..model_raw.len() - 1]
+                    .trim()
+                    .to_ascii_lowercase(),
+            ),
+        ),
+        _ => (model_raw, None),
+    };
+    let agent_mode_label = match cli.agent_mode.as_deref() {
+        None | Some("auto") => "auto",
+        Some("") => "default",
+        Some(other) => other,
+    };
+    let render_mode = match cli.alt_screen_mode.as_deref() {
+        Some("always") => "alt-screen",
+        Some("never") => "inline",
+        _ => "hybrid",
+    };
+    let verbosity = cli.verbosity.as_deref().unwrap_or("medium");
+    let speed = cli.running_light_speed.as_deref().unwrap_or("medium");
+    let queued = cli.queued_messages.as_deref().unwrap_or("queue");
+    let editor_mode = cli.editor_mode.as_deref().unwrap_or("default");
+
+    let mut lines: Vec<Line> = Vec::new();
+
+    // Header
+    let mut header_spans = vec![
+        Span::styled(
+            "agy",
+            Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(format!(" [{render_mode}]"), muted_style),
+    ];
+    if cli.notifications {
+        header_spans.push(Span::styled(" [bell]", Style::default().fg(p.warning)));
+    }
+    lines.push(Line::from(header_spans));
+    lines.push(Line::raw(""));
+
+    // User prompt
+    lines.push(Line::from(vec![
+        Span::styled(
+            "› ",
+            Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Fix the token refresh race condition", base_style),
+    ]));
+
+    // Thinking block
+    if cli.show_thinking {
+        lines.push(Line::from(vec![Span::styled(
+            "  ✦ Thought for 2.1s › Coalescing refresh calls...",
+            muted_style.add_modifier(Modifier::ITALIC),
+        )]));
+    }
+
+    // Tool call + verbosity
+    match verbosity {
+        "low" => {
+            lines.push(Line::from(vec![Span::styled(
+                "  ✓ src/auth.ts (+2 -1)",
+                Style::default().fg(p.success),
+            )]));
+        }
+        "high" => {
+            lines.push(Line::from(vec![
+                Span::styled("  ● edit_file(src/auth.ts) ", Style::default().fg(p.tool)),
+                Span::styled("+2 -1", Style::default().fg(p.success)),
+            ]));
+            lines.push(Line::from(vec![Span::styled(
+                "  - const token = await refreshToken()",
+                Style::default().fg(p.diff_del),
+            )]));
+            lines.push(Line::from(vec![Span::styled(
+                "  + const token = await (inFlight ??= refreshToken())",
+                Style::default().fg(p.diff_add),
+            )]));
+        }
+        _ => {
+            lines.push(Line::from(vec![
+                Span::styled("  ● edit_file(src/auth.ts) ", Style::default().fg(p.tool)),
+                Span::styled("+2 -1", Style::default().fg(p.success)),
+            ]));
+        }
+    }
+
+    // Assistant reply
+    lines.push(Line::from(vec![Span::styled(
+        "  Deduplicated concurrent refreshes.",
+        base_style,
+    )]));
+
+    // Feedback survey
+    if cli.show_feedback_survey {
+        lines.push(Line::from(vec![
+            Span::styled("  Rate reply: ", muted_style),
+            Span::styled("[1] [2] [3]", Style::default().fg(p.accent)),
+        ]));
+    }
+
+    lines.push(Line::raw(""));
+
+    // Running light & queued mode
+    let running_span = if speed == "off" {
+        Span::styled("○ Idle indicator off", muted_style)
+    } else {
+        Span::styled(
+            format!("● Running ({speed})"),
+            Style::default().fg(p.accent),
+        )
+    };
+    let queued_span = if queued == "send-immediately" {
+        Span::styled(" · Send immediately", Style::default().fg(p.warning))
+    } else {
+        Span::styled(" · Queued (1)", muted_style)
+    };
+    lines.push(Line::from(vec![running_span, queued_span]));
+
+    // Authentic agy prompt box framed by horizontal rules
+    let rule_width = area.width.saturating_sub(4) as usize;
+    lines.push(Line::from(Span::styled(
+        "─".repeat(rule_width.max(8)),
+        divider_style,
+    )));
+
+    // Input prompt line
+    let mut input_spans: Vec<Span> = Vec::new();
+    if editor_mode == "vim" {
+        input_spans.push(Span::styled(
+            " NORMAL ",
+            Style::default()
+                .fg(p.accent_text)
+                .bg(p.accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+        input_spans.push(Span::raw(" "));
+    }
+    input_spans.push(Span::styled(
+        "❯ ",
+        Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
+    ));
+    input_spans.push(Span::styled("Ask Antigravity...", muted_style));
+    lines.push(Line::from(input_spans));
+
+    // Bottom prompt divider with inline `ctx 24%`
+    let indicators = cli.usage_indicators.as_slice();
+    let show_context = indicators.iter().any(|item| item == "context");
+    let show_quota = indicators.iter().any(|item| item == "quota");
+    let show_reset = indicators.iter().any(|item| item == "reset");
+
+    if show_context {
+        let prefix_len = rule_width.saturating_sub(12).max(4);
+        lines.push(Line::from(vec![
+            Span::styled("─".repeat(prefix_len), divider_style),
+            Span::styled(" ctx ", muted_style),
+            Span::styled("24%", Style::default().fg(p.accent)),
+            Span::styled(" ──", divider_style),
+        ]));
+    } else {
+        lines.push(Line::from(Span::styled(
+            "─".repeat(rule_width.max(8)),
+            divider_style,
+        )));
+    }
+
+    // Status line (`auto · Gemini 4 Neon · high · █ 81%(5d)`)
+    let mut status_spans: Vec<Span> = vec![
+        Span::styled(agent_mode_label, Style::default().fg(p.mode)),
+        Span::styled(format!(" · {model_name}"), muted_style),
+    ];
+    if let Some(effort) = model_effort {
+        status_spans.push(Span::styled(format!(" · {effort}"), muted_style));
+    }
+    if show_quota {
+        status_spans.push(Span::styled(" · ", muted_style));
+        let quota_text = if show_reset { "█ 81%(5d)" } else { "█ 81%" };
+        status_spans.push(Span::styled(quota_text, Style::default().fg(p.success)));
+    } else if show_reset {
+        status_spans.push(Span::styled(" · ", muted_style));
+        status_spans.push(Span::styled("resets 5d", Style::default().fg(p.success)));
+    }
+    if cli.use_g1_credits {
+        status_spans.push(Span::styled(" · ", muted_style));
+        status_spans.push(Span::styled("G1", Style::default().fg(p.warning)));
+    }
+    lines.push(Line::from(status_spans));
+
+    // Tip footer
+    if cli.show_tips {
+        lines.push(Line::from(vec![Span::styled(
+            "Tip: Type /model to switch models.",
+            muted_style,
+        )]));
+    }
+
+    let preview_block = Block::default()
+        .borders(Borders::ALL)
+        .padding(Padding::horizontal(1))
+        .title(title)
+        .border_style(Style::default().fg(p.border))
+        .style(base_style);
+
+    let paragraph = Paragraph::new(lines)
+        .block(preview_block)
+        .style(base_style)
+        .wrap(Wrap { trim: false });
+    frame.render_widget(paragraph, area);
+}
+
+fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let cli = app
+        .antigravity_config
+        .as_ref()
+        .map(|c| c.cli.clone())
+        .unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let agent_mode_label = match cli.agent_mode.as_deref() {
+        None => "(unset / auto)",
+        Some("") => "default",
+        Some(v) => v,
+    };
+
+    let rows: Vec<(&str, String)> = vec![
+        (
+            "Default Model",
+            cli.model.clone().unwrap_or_else(|| "(default)".to_string()),
+        ),
+        (
+            "Orchestrator Planner",
+            cli.orchestrator_planner
+                .clone()
+                .unwrap_or_else(|| "(default)".to_string()),
+        ),
+        (
+            "Orchestrator Executor",
+            cli.orchestrator_executor
+                .clone()
+                .unwrap_or_else(|| "(default)".to_string()),
+        ),
+        ("Agent Mode", agent_mode_label.to_string()),
+        (
+            "Tool Permission",
+            cli.tool_permission
+                .clone()
+                .unwrap_or_else(|| "request-review".to_string()),
+        ),
+        (
+            "Artifact Review Policy",
+            cli.artifact_review_policy
+                .clone()
+                .unwrap_or_else(|| "asks-for-review".to_string()),
+        ),
+        (
+            "Terminal Sandbox",
+            if cli.enable_terminal_sandbox {
+                "on"
+            } else {
+                "off"
+            }
+            .to_string(),
+        ),
+        (
+            "Non-Workspace Access",
+            if cli.allow_non_workspace_access {
+                "on"
+            } else {
+                "off"
+            }
+            .to_string(),
+        ),
+        (
+            "Color Scheme",
+            cli.color_scheme
+                .clone()
+                .unwrap_or_else(|| "terminal".to_string()),
+        ),
+        (
+            "Rendering Mode",
+            cli.alt_screen_mode
+                .clone()
+                .unwrap_or_else(|| "default".to_string()),
+        ),
+        (
+            "Verbosity",
+            cli.verbosity
+                .clone()
+                .unwrap_or_else(|| "medium".to_string()),
+        ),
+        (
+            "Animation Speed",
+            cli.running_light_speed
+                .clone()
+                .unwrap_or_else(|| "medium".to_string()),
+        ),
+        (
+            "Show Thinking",
+            if cli.show_thinking { "on" } else { "off" }.to_string(),
+        ),
+        (
+            "Notifications",
+            if cli.notifications { "on" } else { "off" }.to_string(),
+        ),
+        (
+            "Use AI Credits",
+            if cli.use_g1_credits { "on" } else { "off" }.to_string(),
+        ),
+        (
+            "Queued Messages",
+            cli.queued_messages
+                .clone()
+                .unwrap_or_else(|| "queue".to_string()),
+        ),
+        (
+            "Picker Grouping",
+            cli.picker_grouping
+                .clone()
+                .unwrap_or_else(|| "none".to_string()),
+        ),
+        (
+            "Editor Mode",
+            cli.editor_mode
+                .clone()
+                .unwrap_or_else(|| "default".to_string()),
+        ),
+    ];
+
+    let items: Vec<ListItem> = rows
+        .into_iter()
+        .map(|(label, val)| {
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("{label:<24}"), t.dim_style()),
+                Span::raw(val),
+            ]))
+        })
+        .collect();
+
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity CLI Settings")))
+        .highlight_style(t.selected_row_style());
+
+    if chunks[0].width >= 96 {
+        let body = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(58), Constraint::Percentage(42)].as_ref())
+            .split(chunks[0]);
+        render_list(frame, list, body[0], Some(app.antigravity_cli_field_index));
+        draw_antigravity_display_preview(frame, &cli, body[1]);
+    } else {
+        render_list(
+            frame,
+            list,
+            chunks[0],
+            Some(app.antigravity_cli_field_index),
+        );
+    }
+
+    let help = help_paragraph("Up/Down: select  Enter/Space: edit/toggle  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_desktop(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let cfg = app.antigravity_config.clone().unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Min(0),
+                Constraint::Length(5),
+                Constraint::Length(2),
+            ]
+            .as_ref(),
+        )
+        .split(area);
+
+    let rows: Vec<(&str, String)> = vec![
+        (
+            "Permission Preset",
+            cfg.desktop
+                .permission_preset
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+        (
+            "Auto Execution Policy",
+            cfg.desktop
+                .auto_execution_policy
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+        (
+            "Non-Workspace Access",
+            cfg.desktop
+                .non_workspace_file_access_policy
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+        (
+            "Terminal Sandbox",
+            cfg.desktop
+                .enable_terminal_sandbox
+                .map(|b| if b { "on" } else { "off" })
+                .unwrap_or("(unset)")
+                .to_string(),
+        ),
+        (
+            "Enable ADC Auth",
+            cfg.desktop
+                .enable_adc
+                .map(|b| if b { "on" } else { "off" })
+                .unwrap_or("(unset)")
+                .to_string(),
+        ),
+        (
+            "Remote Control Hostname",
+            cfg.desktop
+                .remote_control_hostname
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+    ];
+
+    let items: Vec<ListItem> = rows
+        .into_iter()
+        .map(|(label, val)| {
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("{label:<26}"), t.dim_style()),
+                Span::raw(val),
+            ]))
+        })
+        .collect();
+
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Desktop & Shared")))
+        .highlight_style(t.selected_row_style());
+    render_list(
+        frame,
+        list,
+        chunks[0],
+        Some(app.antigravity_desktop_field_index),
+    );
+
+    let plugin_text = if cfg.plugins.is_empty() {
+        "No plugins recorded in ~/.gemini/config/config.json".to_string()
+    } else {
+        cfg.plugins
+            .iter()
+            .map(|p| format!("{} [{}]", p.name, if p.enabled { "on" } else { "off" }))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let plugins_widget = Paragraph::new(plugin_text)
+        .block(block("Plugins (read-only)".to_string()))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(plugins_widget, chunks[1]);
+
+    let help = help_paragraph("Up/Down: select  Enter/Space: edit/toggle  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[2]);
+}
+
+fn draw_antigravity_workspaces(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let workspaces = app
+        .antigravity_config
+        .as_ref()
+        .map(|c| c.cli.trusted_workspaces.clone())
+        .unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = workspaces
+        .iter()
+        .map(|path| ListItem::new(Line::from(Span::raw(path.clone()))))
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No trusted workspaces recorded",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!workspaces.is_empty()).then_some(app.antigravity_workspaces_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Trusted Workspaces")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph("Up/Down: select  a: add  d: remove  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_permissions(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let rows = app.antigravity_permission_rows();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = rows
+        .iter()
+        .map(|(bucket, rule)| {
+            let tag_style = match bucket.as_str() {
+                "deny" => t.warning_fg_style(),
+                "ask" => t.key_style(),
+                _ => t.success_fg_style(),
+            };
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("[{bucket:<5}] "), tag_style),
+                Span::raw(rule.clone()),
+            ]))
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No global permission rules configured",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!rows.is_empty()).then_some(app.antigravity_permissions_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Permissions")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph("a: +allow  s: +ask  x: +deny  d: remove  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_mcp(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = app
+        .antigravity_mcp_servers
+        .iter()
+        .map(|server| {
+            let status_span = if server.config.disabled {
+                Span::styled("[off] ", t.dim_style())
+            } else {
+                Span::styled("[on]  ", t.success_fg_style())
+            };
+            let transport = match server.config.transport {
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Stdio => "stdio",
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Http => "http",
+            };
+            let target = match server.config.transport {
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Stdio => {
+                    server.config.command.clone().unwrap_or_default()
+                }
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Http => {
+                    server.config.url.clone().unwrap_or_default()
+                }
+            };
+            ListItem::new(Line::from(vec![
+                status_span,
+                Span::raw(format!("{:<18} ", server.name)),
+                Span::styled(format!("[{transport}] "), t.key_style()),
+                Span::styled(target, t.dim_style()),
+            ]))
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No shared MCP servers in ~/.gemini/config/mcp_config.json",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!app.antigravity_mcp_servers.is_empty()).then_some(app.antigravity_mcp_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Shared MCP")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph(
+        "a: +stdio  h: +http  Space: toggle  Enter/e: edit JSON  d: delete  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let filtered = app.antigravity_filtered_sessions();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = filtered
+        .iter()
+        .enumerate()
+        .map(|(i, session)| {
+            let selected = i == app.antigravity_sessions_index;
+            let src_badge = if session.source == "desktop" {
+                "[Desktop]"
+            } else {
+                "[CLI]    "
+            };
+            let time_span = if selected {
+                Span::raw(format!("[{}]", format_epoch_minutes(session.modified_at)))
+            } else {
+                Span::styled(
+                    format!("[{}]", format_epoch_minutes(session.modified_at)),
+                    t.dim_style(),
+                )
+            };
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("{src_badge} "), t.key_style()),
+                Span::raw(session.title.clone()),
+                Span::raw("  "),
+                time_span,
+                Span::raw("  "),
+                Span::styled(session.project.clone(), t.dim_style()),
+            ]))
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No Antigravity sessions found",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let title = format!(
+        "{} [filter: {}]",
+        crumb_title(app, "Antigravity Sessions"),
+        app.antigravity_sessions_filter
+    );
+    let selected = (!filtered.is_empty()).then_some(app.antigravity_sessions_index);
+    let list = List::new(items)
+        .block(block(title))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph(
+        "Enter/v: view  l: resume CLI  f: filter (all/cli/desktop)  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_cli(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let status = app.antigravity_cli_status.clone().unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(vec![
+        Span::styled("CLI (agy): ", t.dim_style()),
+        if status.installed {
+            Span::styled(
+                format!(
+                    "installed ({})",
+                    status.version.as_deref().unwrap_or("unknown")
+                ),
+                t.success_fg_style(),
+            )
+        } else {
+            Span::styled("not installed", t.warning_fg_style())
+        },
+    ]));
+    lines.push(Line::from(vec![
+        Span::styled("Desktop App: ", t.dim_style()),
+        if status.desktop_installed {
+            Span::styled(
+                format!(
+                    "detected ({})",
+                    status
+                        .desktop_path
+                        .as_deref()
+                        .unwrap_or("~/.gemini/antigravity")
+                ),
+                t.success_fg_style(),
+            )
+        } else {
+            Span::styled("not detected", t.dim_style())
+        },
+    ]));
+
+    if !status.installed {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("Install commands:", t.key_style())));
+        for cmd in droidgear_core::antigravity_cli::agy_install_commands() {
+            lines.push(Line::from(Span::styled(
+                format!("  [{}] {}", cmd.label, cmd.command),
+                t.dim_style(),
+            )));
+        }
+    }
+
+    if let Some(quota) = app.antigravity_quota.as_ref() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("Quota Usage:", t.key_style())));
+        for group in &quota.groups {
+            lines.push(Line::from(Span::raw(format!("  {}", group.name))));
+            for bucket in &group.buckets {
+                let pct = (bucket.remaining_fraction * 100.0).round() as u32;
+                let value = if bucket.disabled {
+                    "disabled".to_string()
+                } else {
+                    format!("{pct}%")
+                };
+                let reset = bucket
+                    .reset_time
+                    .as_deref()
+                    .map(|r| format!(" (resets {r})"))
+                    .unwrap_or_default();
+                lines.push(Line::from(Span::styled(
+                    format!("    - {}: {value}{reset}", bucket.name),
+                    t.dim_style(),
+                )));
+            }
+        }
+    }
+
+    if !app.antigravity_models.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!("Available Models ({}):", app.antigravity_models.len()),
+            t.key_style(),
+        )));
+        for m in app.antigravity_models.iter().take(12) {
+            lines.push(Line::from(Span::styled(
+                format!("  {}  ({})", m.label, m.id),
+                t.dim_style(),
+            )));
+        }
+    }
+
+    let body = Paragraph::new(lines)
+        .block(block(crumb_title(app, "Antigravity CLI & Quota")))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(body, chunks[0]);
+
+    let help = help_paragraph(
+        "Enter/l: run agy  u: check quota  m: list models  r: re-detect  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
 }

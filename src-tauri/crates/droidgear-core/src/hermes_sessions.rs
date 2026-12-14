@@ -19,6 +19,7 @@
 
 use crate::{
     hermes,
+    session_cache::{sqlite_db_fingerprint, BoundedLru, FileFingerprint, SessionListPage},
     sessions::{ContentBlock, SessionUsageBreakdown, TokenUsage},
 };
 use rusqlite::{Connection, OpenFlags, Row};
@@ -26,7 +27,22 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
+
+type HermesDbFp = (Option<FileFingerprint>, Option<FileFingerprint>);
+type HermesListCache = BoundedLru<(PathBuf, HermesDbFp), Vec<HermesSessionSummary>>;
+type HermesDetailCache = BoundedLru<(PathBuf, String, HermesDbFp), HermesSessionDetail>;
+
+fn hermes_list_cache() -> &'static HermesListCache {
+    static CACHE: OnceLock<HermesListCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(4))
+}
+
+fn hermes_detail_cache() -> &'static HermesDetailCache {
+    static CACHE: OnceLock<HermesDetailCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(32))
+}
 
 /// Token accounting for one session, mirroring the other session readers so
 /// the GUI/TUI token widgets work unchanged.
@@ -494,22 +510,93 @@ fn read_messages(conn: &Connection, session_id: &str) -> Result<Vec<HermesSessio
     Ok(messages)
 }
 
-pub fn list_hermes_sessions_for_home(home_dir: &Path) -> Result<Vec<HermesSessionSummary>, String> {
-    let db_path = hermes_state_db_path_for_home(home_dir)?;
+fn list_from_db_cached(db_path: &Path) -> Result<Vec<HermesSessionSummary>, String> {
     if !db_path.is_file() {
         return Ok(Vec::new());
     }
-    let db = open_state_db(&db_path)?;
-    read_summaries(&db.conn)
+    let key = (db_path.to_path_buf(), sqlite_db_fingerprint(db_path));
+    hermes_list_cache().get_or_try_insert_with(key, || {
+        let db = open_state_db(db_path)?;
+        read_summaries(&db.conn)
+    })
+}
+
+fn list_page_from_db(
+    db_path: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<HermesSessionSummary>, String> {
+    if !db_path.is_file() {
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
+        });
+    }
+    let db = open_state_db(db_path)?;
+    if !has_table(&db.conn, "sessions") {
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
+        });
+    }
+
+    let total: usize = db
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM sessions WHERE COALESCE(hidden, 0) = 0",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(|e| format!("Failed to count Hermes sessions: {e}"))?
+        .max(0) as usize;
+
+    let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+    let offset_i64 = i64::try_from(offset).unwrap_or(i64::MAX);
+    let items = query_summaries(
+        &db.conn,
+        "WHERE COALESCE(s.hidden, 0) = 0 \
+         ORDER BY COALESCE(s.last_activity_at, s.started_at) DESC, s.id \
+         LIMIT ?1 OFFSET ?2",
+        &[&limit_i64, &offset_i64],
+    )?;
+    let next_offset = offset.saturating_add(items.len()).min(total);
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: next_offset as u32,
+        has_more: next_offset < total,
+    })
+}
+
+pub fn list_hermes_sessions_page_for_home(
+    home_dir: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<HermesSessionSummary>, String> {
+    let db_path = hermes_state_db_path_for_home(home_dir)?;
+    list_page_from_db(&db_path, offset, limit)
+}
+
+pub fn list_hermes_sessions_page(
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<HermesSessionSummary>, String> {
+    let db_path = hermes_state_db_path()?;
+    list_page_from_db(&db_path, offset, limit)
+}
+
+pub fn list_hermes_sessions_for_home(home_dir: &Path) -> Result<Vec<HermesSessionSummary>, String> {
+    let db_path = hermes_state_db_path_for_home(home_dir)?;
+    list_from_db_cached(&db_path)
 }
 
 pub fn list_hermes_sessions() -> Result<Vec<HermesSessionSummary>, String> {
     let db_path = hermes_state_db_path()?;
-    if !db_path.is_file() {
-        return Ok(Vec::new());
-    }
-    let db = open_state_db(&db_path)?;
-    read_summaries(&db.conn)
+    list_from_db_cached(&db_path)
 }
 
 fn read_usage_breakdown(
@@ -562,39 +649,39 @@ fn read_usage_breakdown(
     Ok(usage)
 }
 
+fn detail_from_db_cached(db_path: &Path, session_id: &str) -> Result<HermesSessionDetail, String> {
+    if !db_path.is_file() {
+        return Err("Hermes state database not found".to_string());
+    }
+    let key = (
+        db_path.to_path_buf(),
+        session_id.to_string(),
+        sqlite_db_fingerprint(db_path),
+    );
+    hermes_detail_cache().get_or_try_insert_with(key, || {
+        let db = open_state_db(db_path)?;
+        let summary = read_summary(&db.conn, session_id)?;
+        let messages = read_messages(&db.conn, session_id)?;
+        let usage_breakdown = read_usage_breakdown(&db.conn, session_id)?;
+        Ok(HermesSessionDetail {
+            summary,
+            messages,
+            usage_breakdown,
+        })
+    })
+}
+
 pub fn get_hermes_session_detail_for_home(
     home_dir: &Path,
     session_id: &str,
 ) -> Result<HermesSessionDetail, String> {
     let db_path = hermes_state_db_path_for_home(home_dir)?;
-    if !db_path.is_file() {
-        return Err("Hermes state database not found".to_string());
-    }
-    let db = open_state_db(&db_path)?;
-    let summary = read_summary(&db.conn, session_id)?;
-    let messages = read_messages(&db.conn, session_id)?;
-    let usage_breakdown = read_usage_breakdown(&db.conn, session_id)?;
-    Ok(HermesSessionDetail {
-        summary,
-        messages,
-        usage_breakdown,
-    })
+    detail_from_db_cached(&db_path, session_id)
 }
 
 pub fn get_hermes_session_detail(session_id: &str) -> Result<HermesSessionDetail, String> {
     let db_path = hermes_state_db_path()?;
-    if !db_path.is_file() {
-        return Err("Hermes state database not found".to_string());
-    }
-    let db = open_state_db(&db_path)?;
-    let summary = read_summary(&db.conn, session_id)?;
-    let messages = read_messages(&db.conn, session_id)?;
-    let usage_breakdown = read_usage_breakdown(&db.conn, session_id)?;
-    Ok(HermesSessionDetail {
-        summary,
-        messages,
-        usage_breakdown,
-    })
+    detail_from_db_cached(&db_path, session_id)
 }
 
 #[cfg(test)]

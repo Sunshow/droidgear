@@ -20,6 +20,7 @@ export function useTerminalActive(): boolean {
   const copilotSubView = useUIStore(state => state.copilotSubView)
   const dshSubView = useUIStore(state => state.dshSubView)
   const minimaxSubView = useUIStore(state => state.minimaxSubView)
+  const antigravitySubView = useUIStore(state => state.antigravitySubView)
 
   switch (currentView) {
     case 'droid':
@@ -44,6 +45,8 @@ export function useTerminalActive(): boolean {
       return dshSubView === 'terminal'
     case 'minimax':
       return minimaxSubView === 'terminal'
+    case 'antigravity':
+      return antigravitySubView === 'terminal'
     default:
       return false
   }
