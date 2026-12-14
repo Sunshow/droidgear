@@ -5386,12 +5386,14 @@ struct AntigravityPreviewPalette {
     muted: Color,
     accent: Color,
     accent_text: Color,
+    mode: Color,
     tool: Color,
     success: Color,
     warning: Color,
     diff_add: Color,
     diff_del: Color,
     border: Color,
+    divider: Color,
 }
 
 fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
@@ -5403,26 +5405,30 @@ fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
             muted: Color::Rgb(113, 113, 122),
             accent: Color::Rgb(37, 99, 235),
             accent_text: Color::Rgb(255, 255, 255),
+            mode: Color::Rgb(234, 88, 12),
             tool: Color::Rgb(2, 132, 199),
-            success: Color::Rgb(5, 150, 105),
+            success: Color::Rgb(22, 163, 74),
             warning: Color::Rgb(217, 119, 6),
             diff_add: Color::Rgb(4, 120, 87),
             diff_del: Color::Rgb(185, 28, 28),
             border: Color::Rgb(212, 212, 216),
+            divider: Color::Rgb(212, 212, 216),
         },
         "solarized light" => AntigravityPreviewPalette {
             resolved_name: "solarized light",
             bg: Color::Rgb(253, 246, 227),
             fg: Color::Rgb(88, 110, 117),
-            muted: Color::Rgb(147, 161, 161),
+            muted: Color::Rgb(131, 148, 150),
             accent: Color::Rgb(38, 139, 210),
             accent_text: Color::Rgb(253, 246, 227),
+            mode: Color::Rgb(203, 75, 22),
             tool: Color::Rgb(42, 161, 152),
             success: Color::Rgb(133, 153, 0),
             warning: Color::Rgb(181, 137, 0),
             diff_add: Color::Rgb(108, 124, 0),
             diff_del: Color::Rgb(203, 75, 22),
             border: Color::Rgb(217, 210, 190),
+            divider: Color::Rgb(201, 193, 171),
         },
         "colorblind-friendly light" => AntigravityPreviewPalette {
             resolved_name: "colorblind-friendly light",
@@ -5431,12 +5437,14 @@ fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
             muted: Color::Rgb(87, 96, 106),
             accent: Color::Rgb(0, 114, 178),
             accent_text: Color::Rgb(255, 255, 255),
+            mode: Color::Rgb(213, 94, 0),
             tool: Color::Rgb(0, 114, 178),
             success: Color::Rgb(0, 158, 115),
             warning: Color::Rgb(230, 159, 0),
             diff_add: Color::Rgb(0, 90, 141),
             diff_del: Color::Rgb(179, 77, 0),
             border: Color::Rgb(216, 224, 234),
+            divider: Color::Rgb(198, 209, 223),
         },
         "solarized dark" => AntigravityPreviewPalette {
             resolved_name: "solarized dark",
@@ -5445,54 +5453,62 @@ fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
             muted: Color::Rgb(101, 123, 131),
             accent: Color::Rgb(38, 139, 210),
             accent_text: Color::Rgb(253, 246, 227),
+            mode: Color::Rgb(203, 75, 22),
             tool: Color::Rgb(42, 161, 152),
             success: Color::Rgb(133, 153, 0),
             warning: Color::Rgb(181, 137, 0),
             diff_add: Color::Rgb(168, 189, 28),
             diff_del: Color::Rgb(240, 104, 101),
             border: Color::Rgb(19, 73, 87),
+            divider: Color::Rgb(29, 90, 106),
         },
         "colorblind-friendly dark" => AntigravityPreviewPalette {
             resolved_name: "colorblind-friendly dark",
-            bg: Color::Rgb(17, 20, 26),
+            bg: Color::Rgb(11, 13, 18),
             fg: Color::Rgb(238, 242, 246),
             muted: Color::Rgb(148, 163, 184),
             accent: Color::Rgb(86, 180, 233),
             accent_text: Color::Rgb(11, 16, 23),
+            mode: Color::Rgb(230, 159, 0),
             tool: Color::Rgb(86, 180, 233),
             success: Color::Rgb(0, 158, 115),
             warning: Color::Rgb(230, 159, 0),
             diff_add: Color::Rgb(124, 199, 240),
             diff_del: Color::Rgb(245, 158, 86),
-            border: Color::Rgb(44, 52, 66),
+            border: Color::Rgb(39, 47, 61),
+            divider: Color::Rgb(51, 62, 80),
         },
         "tokyo night" => AntigravityPreviewPalette {
             resolved_name: "tokyo night",
-            bg: Color::Rgb(26, 27, 38),
+            bg: Color::Rgb(8, 9, 13),
             fg: Color::Rgb(192, 202, 245),
-            muted: Color::Rgb(115, 122, 162),
-            accent: Color::Rgb(122, 162, 247),
-            accent_text: Color::Rgb(26, 27, 38),
+            muted: Color::Rgb(113, 123, 167),
+            accent: Color::Rgb(99, 153, 254),
+            accent_text: Color::Rgb(8, 9, 13),
+            mode: Color::Rgb(255, 141, 76),
             tool: Color::Rgb(187, 154, 247),
-            success: Color::Rgb(158, 206, 106),
+            success: Color::Rgb(134, 201, 80),
             warning: Color::Rgb(224, 175, 104),
-            diff_add: Color::Rgb(158, 206, 106),
+            diff_add: Color::Rgb(134, 201, 80),
             diff_del: Color::Rgb(247, 118, 142),
-            border: Color::Rgb(52, 59, 88),
+            border: Color::Rgb(39, 45, 70),
+            divider: Color::Rgb(55, 63, 96),
         },
         "dark" => AntigravityPreviewPalette {
             resolved_name: "dark",
-            bg: Color::Rgb(15, 17, 23),
+            bg: Color::Rgb(9, 9, 11),
             fg: Color::Rgb(228, 228, 231),
-            muted: Color::Rgb(142, 149, 165),
+            muted: Color::Rgb(161, 161, 170),
             accent: Color::Rgb(96, 165, 250),
-            accent_text: Color::Rgb(15, 17, 23),
+            accent_text: Color::Rgb(9, 9, 11),
+            mode: Color::Rgb(251, 146, 60),
             tool: Color::Rgb(56, 189, 248),
-            success: Color::Rgb(52, 211, 153),
+            success: Color::Rgb(74, 222, 128),
             warning: Color::Rgb(251, 191, 36),
-            diff_add: Color::Rgb(110, 231, 183),
+            diff_add: Color::Rgb(134, 239, 172),
             diff_del: Color::Rgb(252, 165, 165),
-            border: Color::Rgb(39, 43, 56),
+            border: Color::Rgb(39, 39, 42),
+            divider: Color::Rgb(63, 63, 70),
         },
         _ => AntigravityPreviewPalette {
             resolved_name: "terminal",
@@ -5501,12 +5517,14 @@ fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
             muted: Color::DarkGray,
             accent: Color::Cyan,
             accent_text: Color::Black,
+            mode: Color::Yellow,
             tool: Color::Blue,
             success: Color::Green,
             warning: Color::Yellow,
             diff_add: Color::Green,
             diff_del: Color::Red,
             border: Color::DarkGray,
+            divider: Color::DarkGray,
         },
     }
 }
@@ -5530,6 +5548,7 @@ fn draw_antigravity_display_preview(
     let p = resolve_antigravity_preview_palette(cli);
     let base_style = Style::default().fg(p.fg).bg(p.bg);
     let muted_style = Style::default().fg(p.muted).bg(p.bg);
+    let divider_style = Style::default().fg(p.divider).bg(p.bg);
 
     let scheme_raw = cli.color_scheme.as_deref().unwrap_or("terminal");
     let title = if scheme_raw.eq_ignore_ascii_case("adaptive") {
@@ -5538,15 +5557,31 @@ fn draw_antigravity_display_preview(
         format!(" Display Preview ({}) ", p.resolved_name)
     };
 
-    let model_label = cli
+    let model_raw = cli
         .model
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or("Gemini 4 Neon");
-    let render_mode = if cli.alt_screen_mode.as_deref() == Some("no-alt-screen") {
-        "inline"
-    } else {
-        "alt-screen"
+        .unwrap_or("Gemini 4 Neon (High)");
+    let (model_name, model_effort) = match model_raw.rfind('(') {
+        Some(idx) if model_raw.ends_with(')') && idx > 0 => (
+            model_raw[..idx].trim(),
+            Some(
+                model_raw[idx + 1..model_raw.len() - 1]
+                    .trim()
+                    .to_ascii_lowercase(),
+            ),
+        ),
+        _ => (model_raw, None),
+    };
+    let agent_mode_label = match cli.agent_mode.as_deref() {
+        None | Some("auto") => "auto",
+        Some("") => "default",
+        Some(other) => other,
+    };
+    let render_mode = match cli.alt_screen_mode.as_deref() {
+        Some("always") => "alt-screen",
+        Some("never") => "inline",
+        _ => "hybrid",
     };
     let verbosity = cli.verbosity.as_deref().unwrap_or("medium");
     let speed = cli.running_light_speed.as_deref().unwrap_or("medium");
@@ -5561,7 +5596,7 @@ fn draw_antigravity_display_preview(
             "agy",
             Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(format!(" · {model_label} [{render_mode}]"), muted_style),
+        Span::styled(format!(" [{render_mode}]"), muted_style),
     ];
     if cli.notifications {
         header_spans.push(Span::styled(" [bell]", Style::default().fg(p.warning)));
@@ -5648,7 +5683,14 @@ fn draw_antigravity_display_preview(
     };
     lines.push(Line::from(vec![running_span, queued_span]));
 
-    // Input prompt box
+    // Authentic agy prompt box framed by horizontal rules
+    let rule_width = area.width.saturating_sub(4) as usize;
+    lines.push(Line::from(Span::styled(
+        "─".repeat(rule_width.max(8)),
+        divider_style,
+    )));
+
+    // Input prompt line
     let mut input_spans: Vec<Span> = Vec::new();
     if editor_mode == "vim" {
         input_spans.push(Span::styled(
@@ -5667,23 +5709,46 @@ fn draw_antigravity_display_preview(
     input_spans.push(Span::styled("Ask Antigravity...", muted_style));
     lines.push(Line::from(input_spans));
 
-    // Status bar / usage indicators
+    // Bottom prompt divider with inline `ctx 24%`
     let indicators = cli.usage_indicators.as_slice();
-    let mut status_spans: Vec<Span> = Vec::new();
-    if indicators.iter().any(|item| item == "context") {
-        status_spans.push(Span::styled("ctx 38%  ", muted_style));
+    let show_context = indicators.iter().any(|item| item == "context");
+    let show_quota = indicators.iter().any(|item| item == "quota");
+    let show_reset = indicators.iter().any(|item| item == "reset");
+
+    if show_context {
+        let prefix_len = rule_width.saturating_sub(12).max(4);
+        lines.push(Line::from(vec![
+            Span::styled("─".repeat(prefix_len), divider_style),
+            Span::styled(" ctx ", muted_style),
+            Span::styled("24%", Style::default().fg(p.accent)),
+            Span::styled(" ──", divider_style),
+        ]));
+    } else {
+        lines.push(Line::from(Span::styled(
+            "─".repeat(rule_width.max(8)),
+            divider_style,
+        )));
     }
-    if indicators.iter().any(|item| item == "quota") {
-        status_spans.push(Span::styled("quota 82%  ", Style::default().fg(p.success)));
+
+    // Status line (`auto · Gemini 4 Neon · high · █ 81%(5d)`)
+    let mut status_spans: Vec<Span> = vec![
+        Span::styled(agent_mode_label, Style::default().fg(p.mode)),
+        Span::styled(format!(" · {model_name}"), muted_style),
+    ];
+    if let Some(effort) = model_effort {
+        status_spans.push(Span::styled(format!(" · {effort}"), muted_style));
     }
-    if indicators.iter().any(|item| item == "reset") {
-        status_spans.push(Span::styled("reset 2h14m  ", muted_style));
-    }
-    if status_spans.is_empty() {
-        status_spans.push(Span::styled("indicators hidden", muted_style));
+    if show_quota {
+        status_spans.push(Span::styled(" · ", muted_style));
+        let quota_text = if show_reset { "█ 81%(5d)" } else { "█ 81%" };
+        status_spans.push(Span::styled(quota_text, Style::default().fg(p.success)));
+    } else if show_reset {
+        status_spans.push(Span::styled(" · ", muted_style));
+        status_spans.push(Span::styled("resets 5d", Style::default().fg(p.success)));
     }
     if cli.use_g1_credits {
-        status_spans.push(Span::styled(" [G1]", Style::default().fg(p.warning)));
+        status_spans.push(Span::styled(" · ", muted_style));
+        status_spans.push(Span::styled("G1", Style::default().fg(p.warning)));
     }
     lines.push(Line::from(status_spans));
 

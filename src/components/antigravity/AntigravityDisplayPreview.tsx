@@ -30,6 +30,27 @@ export function ColorSchemeSwatch({
   )
 }
 
+function parseModelAndEffort(rawModel: string | null | undefined): {
+  name: string
+  effort: string | null
+} {
+  const trimmed = rawModel?.trim() || 'Gemini 4 Neon (High)'
+  const match = trimmed.match(/^(.*?)\s*\(([^)]+)\)\s*$/)
+  if (match && match[1] && match[2]) {
+    return {
+      name: match[1].trim(),
+      effort: match[2].trim().toLowerCase(),
+    }
+  }
+  return { name: trimmed, effort: null }
+}
+
+function resolveAgentModeLabel(agentMode: string | null | undefined): string {
+  if (agentMode === undefined || agentMode === null) return 'auto'
+  if (agentMode === '') return 'default'
+  return agentMode
+}
+
 interface AntigravityDisplayPreviewProps {
   draft: AntigravityCliSettings
   appIsDark: boolean
@@ -40,15 +61,16 @@ export function AntigravityDisplayPreview({
   appIsDark,
 }: AntigravityDisplayPreviewProps) {
   const { t } = useTranslation()
-  const [adaptiveOverride, setAdaptiveOverride] = useState<
+  const [appearanceOverride, setAppearanceOverride] = useState<
     'light' | 'dark' | null
   >(null)
 
   const colorScheme = draft.colorScheme ?? 'terminal'
-  const isAdaptive = colorScheme === 'adaptive'
-  const simulatedDark = isAdaptive
-    ? adaptiveOverride !== null
-      ? adaptiveOverride === 'dark'
+  const supportsAppearanceToggle =
+    colorScheme === 'adaptive' || colorScheme === 'terminal'
+  const simulatedDark = supportsAppearanceToggle
+    ? appearanceOverride !== null
+      ? appearanceOverride === 'dark'
       : appIsDark
     : appIsDark
 
@@ -65,11 +87,24 @@ export function AntigravityDisplayPreview({
   const altScreenMode = draft.altScreenMode ?? 'default'
   const indicators = draft.usageIndicators ?? []
 
-  const isInlineScrollback = altScreenMode === 'no-alt-screen'
+  const isInlineOnly = altScreenMode === 'never'
+  const altScreenBadgeLabel =
+    altScreenMode === 'always'
+      ? t('antigravity.preview.altScreen')
+      : altScreenMode === 'never'
+        ? t('antigravity.preview.inlineScrollback')
+        : t('antigravity.preview.altScreenDefault')
+
   const runningDuration =
     runningSpeed === 'fast' ? '0.7s' : runningSpeed === 'slow' ? '2.8s' : '1.5s'
 
-  const modelLabel = draft.model?.trim() || 'Gemini 4 Neon'
+  const { name: modelName, effort: modelEffort } = parseModelAndEffort(
+    draft.model
+  )
+  const agentModeLabel = resolveAgentModeLabel(draft.agentMode)
+  const showContext = indicators.includes('context')
+  const showQuota = indicators.includes('quota')
+  const showReset = indicators.includes('reset')
 
   return (
     <div className="space-y-2">
@@ -83,7 +118,7 @@ export function AntigravityDisplayPreview({
           </span>
         </div>
 
-        {isAdaptive && (
+        {supportsAppearanceToggle && (
           <div
             className="inline-flex items-center rounded-md border bg-muted/40 p-0.5 text-[11px]"
             role="group"
@@ -91,7 +126,7 @@ export function AntigravityDisplayPreview({
           >
             <button
               type="button"
-              onClick={() => setAdaptiveOverride('light')}
+              onClick={() => setAppearanceOverride('light')}
               className={cn(
                 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors',
                 !simulatedDark
@@ -104,7 +139,7 @@ export function AntigravityDisplayPreview({
             </button>
             <button
               type="button"
-              onClick={() => setAdaptiveOverride('dark')}
+              onClick={() => setAppearanceOverride('dark')}
               className={cn(
                 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors',
                 simulatedDark
@@ -130,7 +165,7 @@ export function AntigravityDisplayPreview({
           borderColor: palette.border,
         }}
       >
-        {/* Terminal Chrome Header */}
+        {/* Minimal Terminal Chrome Header */}
         <div
           className="flex items-center justify-between gap-2 px-3 py-1.5 border-b text-[10px]"
           style={{
@@ -164,7 +199,6 @@ export function AntigravityDisplayPreview({
             >
               agy
             </span>
-            <span className="truncate opacity-80">· {modelLabel}</span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -176,9 +210,7 @@ export function AntigravityDisplayPreview({
                 color: palette.muted,
               }}
             >
-              {isInlineScrollback
-                ? t('antigravity.preview.inlineScrollback')
-                : t('antigravity.preview.altScreen')}
+              {altScreenBadgeLabel}
             </span>
             {draft.notifications && (
               <Bell
@@ -193,11 +225,11 @@ export function AntigravityDisplayPreview({
         {/* Terminal Transcript Body */}
         <div
           className={cn(
-            'p-3 space-y-2.5',
-            isInlineScrollback && 'border-l-2 border-dashed'
+            'px-3 pt-3 pb-2 space-y-2.5',
+            isInlineOnly && 'border-l-2 border-dashed'
           )}
           style={
-            isInlineScrollback ? { borderLeftColor: palette.border } : undefined
+            isInlineOnly ? { borderLeftColor: palette.divider } : undefined
           }
         >
           {/* User Prompt */}
@@ -303,7 +335,7 @@ export function AntigravityDisplayPreview({
 
           {/* Running Light & Queued Messages Row */}
           <div
-            className="flex items-center justify-between gap-2 pt-1 text-[10px]"
+            className="flex items-center justify-between gap-2 pt-0.5 text-[10px]"
             style={{ color: palette.muted }}
           >
             <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -344,15 +376,18 @@ export function AntigravityDisplayPreview({
                 : t('antigravity.preview.queuedWaiting')}
             </span>
           </div>
+        </div>
 
-          {/* Input Prompt Box */}
+        {/* Authentic agy Prompt Area + Horizontal Dividers + Status Line */}
+        <div className="px-3 pb-2.5 space-y-1">
+          {/* Top Prompt Rule */}
           <div
-            className="flex items-center gap-2 rounded px-2.5 py-1.5 border"
-            style={{
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            }}
-          >
+            className="h-px w-full"
+            style={{ backgroundColor: palette.divider }}
+          />
+
+          {/* Input Prompt Line */}
+          <div className="flex items-center gap-2 py-1">
             {editorMode === 'vim' && (
               <span
                 data-testid="preview-vim-badge"
@@ -373,84 +408,94 @@ export function AntigravityDisplayPreview({
             </span>
             <span
               className="inline-block h-3.5 w-1.5 rounded-[1px]"
-              style={{ backgroundColor: palette.accent, opacity: 0.8 }}
+              style={{ backgroundColor: palette.accent, opacity: 0.85 }}
             />
           </div>
-        </div>
 
-        {/* Status Bar + Usage Indicators */}
-        <div
-          data-testid="preview-status-bar"
-          className="flex items-center justify-between gap-2 px-3 py-1.5 border-t text-[10px]"
-          style={{
-            backgroundColor: palette.statusBg,
-            borderColor: palette.border,
-            color: palette.muted,
-          }}
-        >
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {indicators.includes('context') && (
-              <span>
-                ctx{' '}
-                <strong style={{ color: palette.fg }} className="font-medium">
-                  38%
-                </strong>
-              </span>
-            )}
-            {indicators.includes('quota') && (
-              <span>
-                quota{' '}
-                <strong
-                  style={{ color: palette.success }}
-                  className="font-medium"
-                >
-                  82%
-                </strong>
-              </span>
-            )}
-            {indicators.includes('reset') && (
-              <span>
-                reset{' '}
-                <strong style={{ color: palette.fg }} className="font-medium">
-                  2h14m
-                </strong>
-              </span>
-            )}
-            {indicators.length === 0 && (
-              <span className="italic opacity-75">
-                {t('antigravity.preview.noIndicators')}
-              </span>
+          {/* Bottom Prompt Divider with inline `ctx 24%` (matches real agy) */}
+          <div
+            data-testid="preview-prompt-divider"
+            className="flex items-center gap-1.5 text-[10px] leading-none"
+          >
+            <div
+              className="h-px flex-1"
+              style={{ backgroundColor: palette.divider }}
+            />
+            {showContext && (
+              <>
+                <span className="shrink-0">
+                  <span style={{ color: palette.muted }}>ctx </span>
+                  <span style={{ color: palette.accent }}>24%</span>
+                </span>
+                <div
+                  className="h-px w-3 shrink-0"
+                  style={{ backgroundColor: palette.divider }}
+                />
+              </>
             )}
           </div>
 
-          {draft.useG1Credits && (
-            <span
-              className="px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0"
-              style={{
-                backgroundColor: palette.bg,
-                border: `1px solid ${palette.border}`,
-                color: palette.warning,
-              }}
+          {/* Right-Aligned Status Line (matches real agy: `auto · Gemini 4 Neon · high · █ 81%(5d)`) */}
+          <div
+            data-testid="preview-status-bar"
+            className="flex items-center justify-end gap-1.5 flex-wrap text-[10px] pt-0.5"
+            style={{ color: palette.muted }}
+          >
+            <span style={{ color: palette.mode }}>{agentModeLabel}</span>
+            <span>·</span>
+            <span className="truncate max-w-[140px]">{modelName}</span>
+            {modelEffort && (
+              <>
+                <span>·</span>
+                <span>{modelEffort}</span>
+              </>
+            )}
+            {showQuota && (
+              <>
+                <span>·</span>
+                <span
+                  className="inline-flex items-center gap-1 shrink-0"
+                  style={{ color: palette.success }}
+                >
+                  <span
+                    className="inline-block h-2.5 w-1.5 rounded-[1px]"
+                    style={{ backgroundColor: palette.success }}
+                    aria-hidden="true"
+                  />
+                  <span>{showReset ? '81%(5d)' : '81%'}</span>
+                </span>
+              </>
+            )}
+            {!showQuota && showReset && (
+              <>
+                <span>·</span>
+                <span style={{ color: palette.success }}>resets 5d</span>
+              </>
+            )}
+            {draft.useG1Credits && (
+              <>
+                <span>·</span>
+                <span
+                  className="font-semibold"
+                  style={{ color: palette.warning }}
+                >
+                  G1
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Tip Footer */}
+          {draft.showTips && (
+            <div
+              data-testid="preview-tip-line"
+              className="pt-1 text-[10px] truncate"
+              style={{ color: palette.muted }}
             >
-              G1
-            </span>
+              {t('antigravity.preview.sampleTip')}
+            </div>
           )}
         </div>
-
-        {/* Tip Footer */}
-        {draft.showTips && (
-          <div
-            data-testid="preview-tip-line"
-            className="px-3 py-1 border-t text-[10px] truncate"
-            style={{
-              backgroundColor: palette.bg,
-              borderColor: palette.border,
-              color: palette.muted,
-            }}
-          >
-            {t('antigravity.preview.sampleTip')}
-          </div>
-        )}
       </div>
     </div>
   )

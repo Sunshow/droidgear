@@ -7,7 +7,6 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -123,25 +122,22 @@ pub fn agy_install_commands() -> Vec<AntigravityInstallCommand> {
 fn candidate_programs() -> Vec<String> {
     let mut programs: Vec<String> = CANDIDATES.iter().map(|s| (*s).to_string()).collect();
 
+    #[cfg(not(target_os = "windows"))]
     if let Ok(home) = paths::get_home_dir() {
-        #[cfg(not(target_os = "windows"))]
-        {
-            let local_bin = home.join(".local").join("bin").join("agy");
-            if local_bin.is_file() {
-                programs.push(local_bin.to_string_lossy().to_string());
-            }
+        let local_bin = home.join(".local").join("bin").join("agy");
+        if local_bin.is_file() {
+            programs.push(local_bin.to_string_lossy().to_string());
         }
-        #[cfg(target_os = "windows")]
-        {
-            if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
-                let win_bin = PathBuf::from(local_app_data)
-                    .join("agy")
-                    .join("bin")
-                    .join("agy.exe");
-                if win_bin.is_file() {
-                    programs.push(win_bin.to_string_lossy().to_string());
-                }
-            }
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+        let win_bin = std::path::PathBuf::from(local_app_data)
+            .join("agy")
+            .join("bin")
+            .join("agy.exe");
+        if win_bin.is_file() {
+            programs.push(win_bin.to_string_lossy().to_string());
         }
     }
 
@@ -225,7 +221,7 @@ pub fn resolve_agy_program() -> Option<String> {
 fn detect_desktop_app() -> (bool, Option<String>) {
     #[cfg(target_os = "macos")]
     {
-        let mut candidates = vec![PathBuf::from("/Applications/Antigravity.app")];
+        let mut candidates = vec![std::path::PathBuf::from("/Applications/Antigravity.app")];
         if let Ok(home) = paths::get_home_dir() {
             candidates.push(home.join("Applications").join("Antigravity.app"));
         }
@@ -238,7 +234,7 @@ fn detect_desktop_app() -> (bool, Option<String>) {
     #[cfg(target_os = "windows")]
     {
         if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
-            let candidate = PathBuf::from(local_app_data)
+            let candidate = std::path::PathBuf::from(local_app_data)
                 .join("Programs")
                 .join("Antigravity")
                 .join("Antigravity.exe");

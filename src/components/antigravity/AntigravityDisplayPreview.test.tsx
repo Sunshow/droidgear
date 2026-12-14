@@ -41,11 +41,12 @@ describe('AntigravityDisplayPreview', () => {
     expect(screen.queryByTestId('preview-diff-block')).not.toBeInTheDocument()
     expect(screen.queryByTestId('preview-vim-badge')).not.toBeInTheDocument()
     expect(screen.getByTestId('preview-tip-line')).toBeInTheDocument()
-    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent('ctx')
-    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent('quota')
-    expect(screen.getByTestId('preview-status-bar')).not.toHaveTextContent(
-      'reset'
+    expect(screen.getByTestId('preview-prompt-divider')).toHaveTextContent(
+      'ctx 24%'
     )
+    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent('auto')
+    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent('81%')
+    expect(screen.getByTestId('preview-status-bar')).not.toHaveTextContent('5d')
 
     rerender(
       <AntigravityDisplayPreview
@@ -73,8 +74,29 @@ describe('AntigravityDisplayPreview', () => {
     expect(screen.getByTestId('preview-vim-badge')).toHaveTextContent('NORMAL')
     expect(screen.queryByTestId('preview-tip-line')).not.toBeInTheDocument()
     expect(screen.getByTestId('preview-feedback-survey')).toBeInTheDocument()
-    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent('reset')
+    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent(
+      '81%(5d)'
+    )
     expect(screen.getByTestId('preview-status-bar')).toHaveTextContent('G1')
+
+    rerender(
+      <AntigravityDisplayPreview
+        draft={{
+          ...baseDraft,
+          usageIndicators: ['context', 'reset'],
+        }}
+        appIsDark={false}
+      />
+    )
+    expect(screen.getByTestId('preview-prompt-divider')).toHaveTextContent(
+      'ctx 24%'
+    )
+    expect(screen.getByTestId('preview-status-bar')).toHaveTextContent(
+      'resets 5d'
+    )
+    expect(screen.getByTestId('preview-status-bar')).not.toHaveTextContent(
+      '81%'
+    )
   })
 
   it('allows toggling Light/Dark simulation when adaptive scheme is selected', async () => {

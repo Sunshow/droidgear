@@ -6,9 +6,13 @@ import {
 
 describe('antigravity-themes', () => {
   it('resolves all concrete color schemes accurately', () => {
-    expect(
-      resolveAntigravityPalette('tokyo night', { isDarkHost: false }).bg
-    ).toBe('#1a1b26')
+    const tokyo = resolveAntigravityPalette('tokyo night', {
+      isDarkHost: false,
+    })
+    expect(tokyo.bg).toBe('#08090d')
+    expect(tokyo.accent).toBe('#6399fe')
+    expect(tokyo.mode).toBe('#ff8d4c')
+    expect(tokyo.success).toBe('#86c950')
     expect(
       resolveAntigravityPalette('solarized light', { isDarkHost: true }).bg
     ).toBe('#fdf6e3')
@@ -57,15 +61,15 @@ describe('antigravity-themes', () => {
       darkColorScheme: 'tokyo night',
     })
     expect(darkResolved.id).toBe('tokyo night')
-    expect(darkResolved.bg).toBe('#1a1b26')
+    expect(darkResolved.bg).toBe('#08090d')
   })
 
   it('returns 3-dot swatch colors for schemes including adaptive', () => {
     expect(getColorSchemeSwatchColors('tokyo night', false)).toHaveLength(3)
     expect(getColorSchemeSwatchColors('adaptive', false)).toEqual([
       '#fdf6e3',
-      '#7aa2f7',
-      '#1a1b26',
+      '#6399fe',
+      '#08090d',
     ])
   })
 })
