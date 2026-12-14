@@ -85,6 +85,8 @@ export type EntryTitleKey =
   | 'dsh.entry.title.ui-theme'
   | 'dsh.entry.title.ui-chat'
   | 'dsh.entry.title.ui-conversation'
+  | 'dsh.entry.title.ui-cua'
+  | 'dsh.entry.title.action-cards'
   | 'dsh.entry.title.ui-settings'
   | 'dsh.entry.title.session-log-deepseek'
   | 'dsh.entry.title.agent-default-model'
@@ -111,6 +113,10 @@ export function entryTitleKey(entryId: string): EntryTitleKey | null {
       return 'dsh.entry.title.ui-chat'
     case 'ui-conversation':
       return 'dsh.entry.title.ui-conversation'
+    case 'ui-cua':
+      return 'dsh.entry.title.ui-cua'
+    case 'action-cards':
+      return 'dsh.entry.title.action-cards'
     case 'ui-settings':
       return 'dsh.entry.title.ui-settings'
     case 'session-log-deepseek':

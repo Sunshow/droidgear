@@ -163,4 +163,72 @@ describe('DshGeneralTab', () => {
       screen.getByText('No configuration entries to show')
     ).toBeInTheDocument()
   })
+
+  it('renders DSH 0.3 Computer use, recommendations, and folded replies settings', () => {
+    useDshStore.setState({
+      snapshot: makeSnapshot({
+        entries: [
+          makeEntry({
+            id: 'action-cards',
+            tier: 'B',
+            config: { enabled: true },
+            fields: [
+              makeField({
+                name: 'enabled',
+                kind: 'boolean',
+                value: true,
+                tier: 'A',
+              }),
+            ],
+          }),
+          makeEntry({
+            id: 'ui-cua',
+            tier: 'B',
+            config: { enabled: false, blockSystemInput: true },
+            fields: [
+              makeField({
+                name: 'enabled',
+                kind: 'boolean',
+                value: false,
+                tier: 'A',
+              }),
+              makeField({
+                name: 'blockSystemInput',
+                kind: 'boolean',
+                value: true,
+                tier: 'A',
+              }),
+            ],
+          }),
+          makeEntry({
+            id: 'ui-chat',
+            tier: 'A',
+            config: { foldedReplies: 'all' },
+            fields: [
+              makeField({
+                name: 'foldedReplies',
+                kind: 'enum',
+                value: 'all',
+                enumValues: ['all', 'final'],
+              }),
+            ],
+          }),
+        ],
+      }),
+    })
+
+    render(<DshGeneralTab />)
+
+    expect(screen.getByText('Computer use')).toBeInTheDocument()
+    expect(screen.getByText('Enable Computer use')).toBeInTheDocument()
+    expect(
+      screen.getByText('Block system mouse and keyboard')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Personalized recommendations')).toBeInTheDocument()
+    expect(
+      screen.getByText('Show personalized recommendations')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Replies after collapse')).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveTextContent('All replies')
+  })
 })

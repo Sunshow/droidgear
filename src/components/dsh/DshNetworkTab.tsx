@@ -38,6 +38,10 @@ export function DshNetworkTab() {
             searchProvider: t('dsh.field.label.web.searchProvider'),
             fetchProvider: t('dsh.field.label.web.fetchProvider'),
           },
+          hints: {
+            searchProvider: t('dsh.field.hint.web.searchProvider'),
+            fetchProvider: t('dsh.field.hint.web.fetchProvider'),
+          },
         }
       case 'web-search-deepseek':
         return {
@@ -56,23 +60,34 @@ export function DshNetworkTab() {
       case 'web-deepseek-api':
         return {
           fields: [
-            'apiKeyEnv',
-            'baseURL',
+            'searchBilling',
+            'fetchBilling',
             'count',
+            'searchRequestsPerSecond',
             'sendOriginalQuestion',
-            'apiKey',
+            'searchBaseURL',
+            'searchApiKeyEnv',
+            'fetchBaseURL',
+            'fetchApiKeyEnv',
           ],
           labels: {
-            apiKeyEnv: t('dsh.field.label.web-deepseek-api.apiKeyEnv'),
-            baseURL: t('dsh.field.label.web-deepseek-api.baseURL'),
+            searchBilling: t('dsh.field.label.web-deepseek-api.searchBilling'),
+            fetchBilling: t('dsh.field.label.web-deepseek-api.fetchBilling'),
             count: t('dsh.field.label.web-deepseek-api.count'),
+            searchRequestsPerSecond: t(
+              'dsh.field.label.web-deepseek-api.searchRequestsPerSecond'
+            ),
             sendOriginalQuestion: t(
               'dsh.field.label.web-deepseek-api.sendOriginalQuestion'
             ),
-            apiKey: t('dsh.field.label.web-deepseek-api.apiKey'),
-          },
-          hints: {
-            apiKey: t('dsh.field.hint.web-deepseek-api.apiKey'),
+            searchBaseURL: t('dsh.field.label.web-deepseek-api.searchBaseURL'),
+            searchApiKeyEnv: t(
+              'dsh.field.label.web-deepseek-api.searchApiKeyEnv'
+            ),
+            fetchBaseURL: t('dsh.field.label.web-deepseek-api.fetchBaseURL'),
+            fetchApiKeyEnv: t(
+              'dsh.field.label.web-deepseek-api.fetchApiKeyEnv'
+            ),
           },
         }
       case 'web-fetch-http':

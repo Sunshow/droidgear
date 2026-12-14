@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "dshVersion": "0.2.2-rc.1",
-  "generatedAt": "2026-11-11",
-  "source": "deepseek-ai/deepseek-harness@dsh-v0.2.2-rc.1",
-  "generator": "node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness-checkout> --version 0.2.2-rc.1  (reads DSH bundle patches + docs/config-catalog.zh.md + schemastery sources; never hand-edit the output)",
+  "dshVersion": "0.3.0-rc.2",
+  "generatedAt": "2026-12-14",
+  "source": "deepseek-ai/deepseek-harness@dsh-v0.3.0-rc.2",
+  "generator": "node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness-checkout> --version 0.3.0-rc.2  (reads DSH bundle patches + docs/config-catalog.zh.md + schemastery sources; never hand-edit the output)",
   "bundles": {
     "@deepseek-ai/dsh-base": {
       "entries": [
@@ -72,7 +72,7 @@
         },
         {
           "id": "session",
-          "name": "@deepseek-ai/dsh-session"
+          "name": "@deepseek-ai/dsh-session-store"
         },
         {
           "id": "session-log-deepseek",
@@ -180,12 +180,16 @@
         },
         {
           "id": "deepseek-account",
-          "name": "@deepseek-ai/dsh-deepseek-account-platform",
+          "name": "@deepseek-ai/dsh-deepseek-account",
           "config": {
             "desktopPlatform": {
-              "$js": "ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32'].includes(process.platform) ? process.platform : null"
+              "$js": "ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32', 'linux'].includes(process.platform) ? process.platform : null"
             }
           }
+        },
+        {
+          "id": "deepseek-auth",
+          "name": "@deepseek-ai/dsh-deepseek-auth"
         },
         {
           "id": "credentials",
@@ -205,6 +209,10 @@
           }
         },
         {
+          "id": "session-data-persisted",
+          "name": "@deepseek-ai/dsh-session-data-persisted"
+        },
+        {
           "id": "attachment-local",
           "name": "@deepseek-ai/dsh-attachment-local"
         },
@@ -221,12 +229,28 @@
           "name": "@deepseek-ai/dsh-working-directory"
         },
         {
-          "id": "tool-working-directory",
-          "name": "@deepseek-ai/dsh-tool-working-directory"
+          "id": "working-directory-context",
+          "name": "@deepseek-ai/dsh-working-directory-context"
         },
         {
           "id": "session-projection",
           "name": "@deepseek-ai/dsh-session-projection"
+        },
+        {
+          "id": "agent-preset-registry",
+          "name": "@deepseek-ai/dsh-agent-preset-registry",
+          "disabledByProfileOs": {
+            "desktop": {
+              "darwin": true,
+              "win32": true,
+              "linux": true
+            },
+            "web": {
+              "darwin": true,
+              "win32": true,
+              "linux": true
+            }
+          }
         },
         {
           "id": "storage",
@@ -287,6 +311,10 @@
         {
           "id": "subprocess",
           "name": "@deepseek-ai/dsh-subprocess-local"
+        },
+        {
+          "id": "cli-account",
+          "name": "@deepseek-ai/dsh-cli-account"
         },
         {
           "id": "sandbox",
@@ -426,10 +454,7 @@
         },
         {
           "id": "tool-fs",
-          "name": "@deepseek-ai/dsh-tool-fs",
-          "config": {
-            "applyPatch": false
-          }
+          "name": "@deepseek-ai/dsh-tool-fs"
         },
         {
           "id": "tool-fs-search",
@@ -458,6 +483,10 @@
           "name": "@deepseek-ai/dsh-tool-skill"
         },
         {
+          "id": "upstream-skills",
+          "name": "@deepseek-ai/dsh-upstream-skills"
+        },
+        {
           "id": "commands",
           "name": "@deepseek-ai/dsh-commands"
         },
@@ -481,7 +510,7 @@
           "id": "plan-mode",
           "name": "@deepseek-ai/dsh-plan-mode",
           "config": {
-            "section": "You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.\n\nExplore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.\n\nThe tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed only to keep the request shape stable. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.\n\nResolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.\n\nMake the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.\n\nWhen ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask \"should I proceed?\" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.\n"
+            "section": "You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.\n\nExplore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.\n\nThe tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.\n\nResolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.\n\nMake the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.\n\nWhen ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask \"should I proceed?\" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.\n"
           }
         },
         {
@@ -501,6 +530,17 @@
           "name": "@deepseek-ai/dsh-subagent"
         },
         {
+          "id": "agent-team",
+          "name": "@deepseek-ai/dsh-agent-team",
+          "config": {
+            "maxTasks": 256
+          }
+        },
+        {
+          "id": "tool-agent-team",
+          "name": "@deepseek-ai/dsh-tool-agent-team"
+        },
+        {
           "id": "subagent-spawn-in-process",
           "name": "@deepseek-ai/dsh-subagent-spawn-in-process",
           "config": {
@@ -516,7 +556,10 @@
         },
         {
           "id": "tool-subagent-control",
-          "name": "@deepseek-ai/dsh-tool-subagent-control"
+          "name": "@deepseek-ai/dsh-tool-subagent-control",
+          "config": {
+            "interrupt": false
+          }
         },
         {
           "id": "tool-subagent",
@@ -601,6 +644,16 @@
               5,
               8
             ],
+            "exclude": [
+              "todo_write",
+              "team_task_update",
+              "update_goal"
+            ],
+            "restartCountAfter": [
+              "wait_agent",
+              "job_output",
+              "ask_user_question"
+            ],
             "argumentsPreviewChars": 500
           }
         },
@@ -608,7 +661,6 @@
           "id": "web",
           "name": "@deepseek-ai/dsh-web",
           "config": {
-            "searchProvider": "deepseek-official",
             "fetchProvider": "http"
           }
         },
@@ -621,10 +673,7 @@
         },
         {
           "id": "web-deepseek-api",
-          "name": "@deepseek-ai/dsh-web-deepseek-api",
-          "config": {
-            "apiKeyEnv": "DEEPSEEK_API_KEY"
-          }
+          "name": "@deepseek-ai/dsh-web-deepseek-api"
         },
         {
           "id": "web-fetch-http",
@@ -647,12 +696,12 @@
           "name": "@deepseek-ai/dsh-tools"
         },
         {
-          "id": "tool-executor-native",
-          "name": "@deepseek-ai/dsh-tool-executor-native"
+          "id": "tool-registry-native",
+          "name": "@deepseek-ai/dsh-tool-registry-native"
         },
         {
-          "id": "tool-executor-ptc",
-          "name": "@deepseek-ai/dsh-tool-executor-ptc",
+          "id": "tool-registry-ptc",
+          "name": "@deepseek-ai/dsh-tool-registry-ptc",
           "disabledByProfileOs": {
             "desktop": {
               "darwin": true,
@@ -675,10 +724,7 @@
         },
         {
           "id": "agent-loop",
-          "name": "@deepseek-ai/dsh-agent-loop",
-          "config": {
-            "agents": []
-          }
+          "name": "@deepseek-ai/dsh-agent-loop"
         },
         {
           "id": "fs-sandbox",
@@ -707,6 +753,14 @@
           "config": {
             "path": ":memory:",
             "openAt": "never"
+          }
+        },
+        {
+          "id": "typert-loader",
+          "config": {
+            "packages": [
+              "@deepseek-ai/dsh-file-reference"
+            ]
           }
         },
         {
@@ -797,6 +851,10 @@
           "name": "@deepseek-ai/dsh-client-ui-open-in-app"
         },
         {
+          "id": "shared-texture",
+          "name": "@deepseek-ai/dsh-shared-texture"
+        },
+        {
           "id": "workspace",
           "name": "@deepseek-ai/dsh-workspace"
         },
@@ -829,6 +887,22 @@
           "name": "@deepseek-ai/dsh-api-session-controller"
         },
         {
+          "id": "tool-session-control",
+          "name": "@deepseek-ai/dsh-tool-session-control",
+          "disabledByProfileOs": {
+            "desktop": {
+              "darwin": true,
+              "win32": true,
+              "linux": true
+            },
+            "web": {
+              "darwin": true,
+              "win32": true,
+              "linux": true
+            }
+          }
+        },
+        {
           "id": "job-controller",
           "name": "@deepseek-ai/dsh-api-job-controller"
         },
@@ -849,12 +923,20 @@
           "name": "@deepseek-ai/dsh-client-ui-settings-account"
         },
         {
-          "id": "account-controller",
-          "name": "@deepseek-ai/dsh-api-account-controller"
+          "id": "ui-account-notifications",
+          "name": "@deepseek-ai/dsh-client-ui-account-notifications"
         },
         {
           "id": "settings-controller",
           "name": "@deepseek-ai/dsh-api-settings-controller"
+        },
+        {
+          "id": "mcp-manager",
+          "name": "@deepseek-ai/dsh-mcp-manager"
+        },
+        {
+          "id": "mcp-account",
+          "name": "@deepseek-ai/dsh-mcp-account"
         },
         {
           "id": "workspace-controller",
@@ -863,10 +945,6 @@
         {
           "id": "cordis-host-runner",
           "name": "@deepseek-ai/dsh-cordis-host-runner"
-        },
-        {
-          "id": "cordis-inspect-providers",
-          "name": "@deepseek-ai/dsh-tool-cordis/host"
         },
         {
           "id": "web-startup",
@@ -894,14 +972,14 @@
           "id": "web-runtime",
           "name": "@deepseek-ai/dsh-web-app",
           "config": {
-            "openBrowser": {
-              "$js": "ctx.webStartup.openBrowser"
-            },
-            "printUrl": true,
             "publicUrl": {
               "$js": "ctx.webStartup.publicUrl"
             },
-            "surfaceContext": true
+            "surfaceContext": true,
+            "openBrowser": {
+              "$js": "ctx.webStartup.openBrowser"
+            },
+            "printUrl": true
           }
         },
         {
@@ -917,6 +995,14 @@
           "name": "@deepseek-ai/dsh-client-modules"
         },
         {
+          "id": "script-realm",
+          "name": "@deepseek-ai/dsh-client-script-realm"
+        },
+        {
+          "id": "script-realm-iframe",
+          "name": "@deepseek-ai/dsh-client-script-realm-iframe"
+        },
+        {
           "id": "connection",
           "name": "@deepseek-ai/dsh-client-connection",
           "config": {
@@ -924,6 +1010,10 @@
               "$js": "ctx.webStartup.trustedHosts"
             }
           }
+        },
+        {
+          "id": "authentication-token",
+          "name": "@deepseek-ai/dsh-host-authentication-token"
         },
         {
           "id": "file-upload",
@@ -958,12 +1048,36 @@
           "name": "@deepseek-ai/dsh-client-ui-layout"
         },
         {
+          "id": "ui-responsive",
+          "name": "@deepseek-ai/dsh-client-ui-responsive"
+        },
+        {
+          "id": "ui-react",
+          "name": "@deepseek-ai/dsh-client-ui-react"
+        },
+        {
+          "id": "ui-slots",
+          "name": "@deepseek-ai/dsh-client-ui-slots"
+        },
+        {
+          "id": "ui-primitives",
+          "name": "@deepseek-ai/dsh-client-ui-primitives"
+        },
+        {
+          "id": "ui-dockkit",
+          "name": "@deepseek-ai/dsh-client-ui-dockkit"
+        },
+        {
           "id": "ui-renderer",
           "name": "@deepseek-ai/dsh-client-ui-renderer"
         },
         {
           "id": "ui-session",
           "name": "@deepseek-ai/dsh-client-ui-session"
+        },
+        {
+          "id": "ui-session-status",
+          "name": "@deepseek-ai/dsh-client-ui-session-status"
         },
         {
           "id": "resources",
@@ -978,8 +1092,46 @@
           "name": "@deepseek-ai/dsh-client-ui-sidebar-right"
         },
         {
-          "id": "office-to-pdf",
-          "name": "@deepseek-ai/dsh-office-to-pdf"
+          "id": "office-kit",
+          "name": "@deepseek-ai/dsh-office-kit",
+          "config": {
+            "outputDirectory": {
+              "$js": "dshHomePath('office-kit', 'outputs')"
+            }
+          }
+        },
+        {
+          "id": "workspace-dependencies",
+          "name": "@deepseek-ai/dsh-tool-workspace-dependencies",
+          "config": {
+            "source": {
+              "$js": "process.env.DSH_PRIMARY_RUNTIME"
+            },
+            "root": {
+              "$js": "dshHomePath('dsh-runtimes', 'dsh-primary-runtime')"
+            }
+          },
+          "disabledByProfileOs": {
+            "desktop": {
+              "darwin": true,
+              "win32": true,
+              "linux": true
+            },
+            "web": {
+              "darwin": true,
+              "win32": true,
+              "linux": true
+            }
+          }
+        },
+        {
+          "id": "skill-office",
+          "name": "@deepseek-ai/dsh-skill-office",
+          "config": {
+            "pythonEnvironment": {
+              "$js": "ctx.get('profileContext')?.name === 'desktop' && process.env.DSH_PRIMARY_RUNTIME ? 'workspace-dependencies' : 'user'"
+            }
+          }
         },
         {
           "id": "ui-sidebar-documentpreview",
@@ -1018,6 +1170,18 @@
           "name": "@deepseek-ai/dsh-client-ui-settings-general"
         },
         {
+          "id": "device-hub",
+          "name": "@deepseek-ai/dsh-device-hub"
+        },
+        {
+          "id": "ui-device-info",
+          "name": "@deepseek-ai/dsh-client-ui-device-info"
+        },
+        {
+          "id": "remote-connection",
+          "name": "@deepseek-ai/dsh-client-remote-connection"
+        },
+        {
           "id": "ui-settings-models",
           "name": "@deepseek-ai/dsh-client-ui-settings-models"
         },
@@ -1026,8 +1190,8 @@
           "name": "@deepseek-ai/dsh-client-ui-plugin-manager"
         },
         {
-          "id": "ui-settings-plugin-inventory",
-          "name": "@deepseek-ai/dsh-client-ui-settings-plugin-inventory"
+          "id": "ui-connector-account",
+          "name": "@deepseek-ai/dsh-client-ui-connector-account"
         },
         {
           "id": "ui-conversation",
@@ -1078,8 +1242,40 @@
           "name": "@deepseek-ai/dsh-workspace-changes"
         },
         {
+          "id": "action-cards",
+          "name": "@deepseek-ai/dsh-action-cards"
+        },
+        {
+          "id": "client-ui-action-cards",
+          "name": "@deepseek-ai/dsh-client-ui-action-cards"
+        },
+        {
+          "id": "creation-recommendations",
+          "name": "@deepseek-ai/dsh-creation-recommendations"
+        },
+        {
+          "id": "client-ui-creation-recommendations",
+          "name": "@deepseek-ai/dsh-client-ui-creation-recommendations"
+        },
+        {
+          "id": "plugin-recommendations",
+          "name": "@deepseek-ai/dsh-plugin-recommendations"
+        },
+        {
+          "id": "client-ui-plugin-recommendations",
+          "name": "@deepseek-ai/dsh-client-ui-plugin-recommendations"
+        },
+        {
           "id": "ui-workspace",
           "name": "@deepseek-ai/dsh-client-ui-workspace"
+        },
+        {
+          "id": "ui-directory-picker-browse",
+          "name": "@deepseek-ai/dsh-client-ui-directory-picker-browse"
+        },
+        {
+          "id": "ui-directory-picker-native",
+          "name": "@deepseek-ai/dsh-client-ui-directory-picker-native"
         },
         {
           "id": "ui-workflow-run",
@@ -1096,6 +1292,10 @@
         {
           "id": "ui-skill",
           "name": "@deepseek-ai/dsh-client-ui-skill"
+        },
+        {
+          "id": "ui-agent-team",
+          "name": "@deepseek-ai/dsh-client-ui-agent-team"
         },
         {
           "id": "ui-subagent",
@@ -1116,6 +1316,10 @@
         {
           "id": "ui-schedule",
           "name": "@deepseek-ai/dsh-client-ui-schedule"
+        },
+        {
+          "id": "ui-session-panel",
+          "name": "@deepseek-ai/dsh-client-ui-session-panel"
         },
         {
           "id": "ui-goal",
@@ -1146,8 +1350,13 @@
           "name": "@deepseek-ai/dsh-client-ui-settings-session-log"
         },
         {
-          "id": "ui-settings-plugins",
-          "name": "@deepseek-ai/dsh-client-ui-settings-plugins"
+          "id": "deepseek-chat-import",
+          "name": "@deepseek-ai/dsh-deepseek-chat-import",
+          "config": {
+            "stagingDirectory": {
+              "$js": "dshHomePath('cache', 'deepseek-chat-import')"
+            }
+          }
         },
         {
           "id": "ui-settings-shell",
@@ -1509,10 +1718,98 @@
         },
         {
           "id": "agent-preset-registry",
-          "name": "@deepseek-ai/dsh-agent-preset-registry",
           "config": {
             "default": "standard"
+          },
+          "disabledByProfileOs": {
+            "desktop": {
+              "darwin": false,
+              "win32": false,
+              "linux": false
+            },
+            "web": {
+              "darwin": false,
+              "win32": false,
+              "linux": false
+            }
           }
+        },
+        {
+          "id": "ui-cua",
+          "name": "@deepseek-ai/dsh-cua",
+          "disabledByProfileOs": {
+            "desktop": {
+              "darwin": false,
+              "win32": false,
+              "linux": true
+            },
+            "web": {
+              "darwin": false,
+              "win32": false,
+              "linux": true
+            }
+          }
+        },
+        {
+          "id": "cua-runtime",
+          "name": "@deepseek-ai/dsh-cua/runtime-group",
+          "group": true,
+          "config": [
+            {
+              "id": "cua-provider-registry",
+              "name": "@deepseek-ai/dsh-computer-use",
+              "inject": [
+                "cuaEnabled"
+              ]
+            },
+            {
+              "id": "cua-macos",
+              "name": "@deepseek-ai/dsh-cua-macos",
+              "inject": [
+                "cuaEnabled"
+              ],
+              "disabled": {
+                "$js": "process.platform !== 'darwin'"
+              },
+              "config": {
+                "agentPreset": "ptc"
+              }
+            },
+            {
+              "id": "cua-windows",
+              "name": "@deepseek-ai/dsh-cua-windows",
+              "inject": [
+                "cuaEnabled"
+              ],
+              "disabled": {
+                "$js": "process.platform !== 'win32'"
+              },
+              "config": {
+                "agentPreset": "ptc"
+              }
+            },
+            {
+              "id": "frame-forwarding",
+              "name": "@deepseek-ai/dsh-frame-forwarding",
+              "inject": [
+                "cuaEnabled"
+              ]
+            },
+            {
+              "id": "app-cast",
+              "name": "@deepseek-ai/dsh-app-cast",
+              "inject": [
+                "cuaEnabled"
+              ]
+            },
+            {
+              "id": "cua-animations",
+              "name": "@deepseek-ai/dsh-cua-animations",
+              "inject": [
+                "cuaEnabled"
+              ]
+            }
+          ]
         },
         {
           "id": "preset-standard",
@@ -1555,10 +1852,7 @@
               },
               {
                 "id": "tool-fs",
-                "name": "@deepseek-ai/dsh-tool-fs",
-                "config": {
-                  "applyPatch": false
-                }
+                "name": "@deepseek-ai/dsh-tool-fs"
               },
               {
                 "id": "tool-fs-search",
@@ -1577,7 +1871,14 @@
               },
               {
                 "id": "skill-filesystem",
-                "name": "@deepseek-ai/dsh-skill-filesystem"
+                "name": "@deepseek-ai/dsh-skill-filesystem",
+                "config": {
+                  "customSkillDirs": [
+                    {
+                      "$js": "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')"
+                    }
+                  ]
+                }
               },
               {
                 "id": "tool-skill",
@@ -1646,7 +1947,10 @@
                 "config": [
                   {
                     "id": "tool-subagent-control",
-                    "name": "@deepseek-ai/dsh-tool-subagent-control"
+                    "name": "@deepseek-ai/dsh-tool-subagent-control",
+                    "config": {
+                      "interrupt": false
+                    }
                   },
                   {
                     "id": "tool-subagent",
@@ -1699,8 +2003,16 @@
                 }
               },
               {
+                "id": "tool-cordis",
+                "name": "@deepseek-ai/dsh-tool-cordis"
+              },
+              {
                 "id": "present",
                 "name": "@deepseek-ai/dsh-tool-present"
+              },
+              {
+                "id": "tool-document",
+                "name": "@deepseek-ai/dsh-tool-document"
               },
               {
                 "id": "tool-plugin-manager",
@@ -1718,11 +2030,60 @@
           }
         },
         {
+          "id": "preset-chat",
+          "name": "@deepseek-ai/dsh-agent-preset",
+          "config": {
+            "id": "chat",
+            "order": 2,
+            "plugins": [
+              {
+                "id": "persona",
+                "name": "@deepseek-ai/dsh-persona",
+                "config": {
+                  "prefix": "该助手为DeepSeek，由深度求索公司创造。",
+                  "complete": true,
+                  "includeRuntimeContext": false
+                }
+              },
+              {
+                "id": "latest-reminder",
+                "name": "@deepseek-ai/dsh-latest-reminder"
+              },
+              {
+                "id": "tool-web",
+                "name": "@deepseek-ai/dsh-tool-web",
+                "config": {
+                  "fetch": true,
+                  "searchTimeoutMs": 60000
+                }
+              },
+              {
+                "id": "compaction",
+                "name": "cordis:group",
+                "group": true,
+                "isolate": {
+                  "compaction": true
+                },
+                "config": [
+                  {
+                    "id": "compaction-basic",
+                    "name": "@deepseek-ai/dsh-compaction-basic"
+                  },
+                  {
+                    "id": "command-compact",
+                    "name": "@deepseek-ai/dsh-command-compact"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
           "id": "preset-ptc",
           "name": "@deepseek-ai/dsh-agent-preset",
           "config": {
             "id": "ptc",
-            "order": 2,
+            "order": 3,
             "plugins": [
               {
                 "id": "persona",
@@ -1758,10 +2119,7 @@
               },
               {
                 "id": "tool-fs",
-                "name": "@deepseek-ai/dsh-tool-fs",
-                "config": {
-                  "applyPatch": false
-                }
+                "name": "@deepseek-ai/dsh-tool-fs"
               },
               {
                 "id": "tool-fs-search",
@@ -1780,7 +2138,14 @@
               },
               {
                 "id": "skill-filesystem",
-                "name": "@deepseek-ai/dsh-skill-filesystem"
+                "name": "@deepseek-ai/dsh-skill-filesystem",
+                "config": {
+                  "customSkillDirs": [
+                    {
+                      "$js": "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')"
+                    }
+                  ]
+                }
               },
               {
                 "id": "tool-skill",
@@ -1849,7 +2214,10 @@
                 "config": [
                   {
                     "id": "tool-subagent-control",
-                    "name": "@deepseek-ai/dsh-tool-subagent-control"
+                    "name": "@deepseek-ai/dsh-tool-subagent-control",
+                    "config": {
+                      "interrupt": false
+                    }
                   },
                   {
                     "id": "tool-subagent",
@@ -1904,17 +2272,23 @@
                 }
               },
               {
-                "id": "tool-executor-ptc",
-                "name": "@deepseek-ai/dsh-tool-executor-ptc"
+                "id": "tool-registry-ptc",
+                "name": "@deepseek-ai/dsh-tool-registry-ptc"
               },
               {
                 "id": "present",
                 "name": "@deepseek-ai/dsh-tool-present"
               },
               {
+                "id": "tool-document",
+                "name": "@deepseek-ai/dsh-tool-document"
+              },
+              {
                 "id": "tool-plugin-manager",
                 "name": "@deepseek-ai/dsh-plugin-manager/tools",
-                "disabled": true
+                "disabled": {
+                  "$js": "!ctx.get('profileContext')"
+                }
               },
               {
                 "id": "tool-plugin-market",
@@ -1929,7 +2303,7 @@
           "name": "@deepseek-ai/dsh-agent-preset",
           "config": {
             "id": "minimal",
-            "order": 3,
+            "order": 4,
             "plugins": [
               {
                 "id": "persona",
@@ -2033,13 +2407,13 @@
           "name": "@deepseek-ai/dsh-agent-preset",
           "config": {
             "id": "cordis",
-            "order": 4,
+            "order": 5,
             "plugins": [
               {
                 "id": "persona",
                 "name": "@deepseek-ai/dsh-persona",
                 "config": {
-                  "prefix": "You are a coding agent powered by the {{model}} model."
+                  "prefix": "You are a coding agent powered by the {{model}} model. You help the user customize DeepSeek Harness itself."
                 }
               },
               {
@@ -2069,10 +2443,7 @@
               },
               {
                 "id": "tool-fs",
-                "name": "@deepseek-ai/dsh-tool-fs",
-                "config": {
-                  "applyPatch": false
-                }
+                "name": "@deepseek-ai/dsh-tool-fs"
               },
               {
                 "id": "tool-fs-search",
@@ -2152,7 +2523,10 @@
                 "config": [
                   {
                     "id": "tool-subagent-control",
-                    "name": "@deepseek-ai/dsh-tool-subagent-control"
+                    "name": "@deepseek-ai/dsh-tool-subagent-control",
+                    "config": {
+                      "interrupt": false
+                    }
                   },
                   {
                     "id": "tool-subagent",
@@ -2221,7 +2595,13 @@
               },
               {
                 "id": "tool-skill",
-                "name": "@deepseek-ai/dsh-tool-skill"
+                "name": "@deepseek-ai/dsh-tool-skill",
+                "config": {
+                  "excludedSkills": [
+                    "official-plugins",
+                    "personalized-pages"
+                  ]
+                }
               },
               {
                 "id": "present",
@@ -2246,74 +2626,23 @@
         }
       ]
     },
-    "@deepseek-ai/dsh-experimental-agent-team-profile": {
+    "@deepseek-ai/dsh-desktop-host": {
       "entries": [
         {
-          "id": "tool-subagent-control",
+          "id": "remote-config",
+          "name": "@deepseek-ai/dsh-remote-config",
           "disabledByProfileOs": {
             "desktop": {
-              "darwin": true,
-              "win32": true,
-              "linux": true
+              "darwin": false,
+              "win32": false,
+              "linux": false
             },
             "web": {
-              "darwin": true,
-              "win32": true,
-              "linux": true
+              "darwin": false,
+              "win32": false,
+              "linux": false
             }
           }
-        },
-        {
-          "id": "tool-subagent",
-          "disabledByProfileOs": {
-            "desktop": {
-              "darwin": true,
-              "win32": true,
-              "linux": true
-            },
-            "web": {
-              "darwin": true,
-              "win32": true,
-              "linux": true
-            }
-          }
-        },
-        {
-          "id": "tool-subagent-fork",
-          "disabledByProfileOs": {
-            "desktop": {
-              "darwin": true,
-              "win32": true,
-              "linux": true
-            },
-            "web": {
-              "darwin": true,
-              "win32": true,
-              "linux": true
-            }
-          }
-        },
-        {
-          "id": "agent-team",
-          "name": "@deepseek-ai/dsh-experimental-agent-team",
-          "config": {
-            "maxMembers": 8,
-            "maxTasks": 256,
-            "maxMessageBytes": 65536,
-            "disposalTimeoutMs": 5000
-          }
-        },
-        {
-          "id": "tool-agent-team",
-          "name": "@deepseek-ai/dsh-experimental-tool-agent-team",
-          "config": {
-            "freshProvider": "spawn",
-            "forkProvider": "fork"
-          }
-        },
-        {
-          "id": "ui-agent-team",
-          "name": "@deepseek-ai/dsh-experimental-client-ui-agent-team"
         }
       ]
     },
@@ -2322,6 +2651,62 @@
         {
           "id": "auto-review",
           "name": "@deepseek-ai/dsh-experimental-auto-review"
+        }
+      ]
+    },
+    "@deepseek-ai/dsh-experimental-plugin-market-bundle": {
+      "entries": [
+        {
+          "id": "plugin-market",
+          "name": "@deepseek-ai/dsh-plugin-market",
+          "disabledByProfileOs": {
+            "desktop": {
+              "darwin": false,
+              "win32": false,
+              "linux": false
+            },
+            "web": {
+              "darwin": false,
+              "win32": false,
+              "linux": false
+            }
+          }
+        },
+        {
+          "id": "ui-plugin-market",
+          "name": "@deepseek-ai/dsh-client-ui-plugin-market"
+        }
+      ]
+    },
+    "@deepseek-ai/dsh-experimental-forge-bundle": {
+      "entries": [
+        {
+          "id": "worktree",
+          "name": "@deepseek-ai/dsh-experimental-worktree"
+        },
+        {
+          "id": "tool-worktree",
+          "name": "@deepseek-ai/dsh-experimental-tool-worktree"
+        },
+        {
+          "id": "forge",
+          "name": "@deepseek-ai/dsh-experimental-forge"
+        },
+        {
+          "id": "forge-github",
+          "name": "@deepseek-ai/dsh-experimental-forge-github"
+        },
+        {
+          "id": "forge-gitlab",
+          "name": "@deepseek-ai/dsh-forge-gitlab"
+        },
+        {
+          "id": "forge-session",
+          "name": "@deepseek-ai/dsh-experimental-forge-session"
+        },
+        {
+          "id": "forge-panel",
+          "name": "@deepseek-ai/dsh-experimental-client-ui-forge"
         }
       ]
     },
@@ -2337,6 +2722,23 @@
           "config": {
             "provider": "codex",
             "toolName": "subagent_codex",
+            "maxDepth": "provider-managed"
+          }
+        }
+      ]
+    },
+    "@deepseek-ai/dsh-subagent-claude-code": {
+      "entries": [
+        {
+          "id": "subagent-claude-code",
+          "name": "@deepseek-ai/dsh-subagent-claude-code"
+        },
+        {
+          "id": "tool-subagent-claude-code",
+          "name": "@deepseek-ai/dsh-tool-subagent",
+          "config": {
+            "provider": "claude-code",
+            "toolName": "subagent_claude_code",
             "maxDepth": "provider-managed"
           }
         }
@@ -2599,9 +3001,9 @@
       "fields": []
     },
     "session": {
-      "package": "@deepseek-ai/dsh-session",
+      "package": "@deepseek-ai/dsh-session-store",
       "tier": "C",
-      "description": "Event-sourced session store for the DeepSeek Harness",
+      "description": "Event-sourced session store for the DeepSeek Harness: the plugin that provides ctx.sessions",
       "fields": []
     },
     "session-log-deepseek": {
@@ -2630,6 +3032,28 @@
           "secret": false,
           "tier": "C",
           "description": "Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries. A request uploads the longest pending event prefix that fits; later requests continue after its acceptance. Defaults to 8 MiB."
+        },
+        {
+          "name": "environmentQueryTimeoutMillis",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Longest a single host-fact platform query may run, in milliseconds. Defaults to 5000."
+        },
+        {
+          "name": "environmentQueryMaxOutputBytes",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest stdout a single host-fact platform query may produce, in bytes. Defaults to 16384."
         }
       ]
     },
@@ -2683,6 +3107,17 @@
           "secret": false,
           "tier": "C",
           "description": "Buffered uplink frame bytes one logical stream may hold before it fails with `gateway/uplink-overflow`."
+        },
+        {
+          "name": "streamOutboxBytes",
+          "kind": "number",
+          "default": 1048576,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Encoded downlink bytes one WebSocket connection may have queued and unwritten before every logical stream on it pauses reading its source. Items leave in the order their streams produced them."
         },
         {
           "name": "websocketCompression",
@@ -2999,7 +3434,7 @@
       "fields": []
     },
     "deepseek-account": {
-      "package": "@deepseek-ai/dsh-deepseek-account-platform",
+      "package": "@deepseek-ai/dsh-deepseek-account",
       "tier": "C",
       "description": "Deployment-specific platform and request deadlines.",
       "fields": [
@@ -3015,18 +3450,30 @@
           "description": "Platform origin serving auth-api and browser pages."
         },
         {
+          "name": "harnessOrigin",
+          "kind": "string",
+          "default": "https://harness.deepseek.com",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Harness API origin for account notifications and chat-history export."
+        },
+        {
           "name": "desktopPlatform",
           "kind": "enum",
           "default": null,
           "nullable": true,
           "enumValues": [
             "darwin",
-            "win32"
+            "win32",
+            "linux"
           ],
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Native desktop identity for Host API and embedded Platform requests; null identifies the client as web."
+          "description": "Native desktop identity for account and embedded Platform requests; null identifies the client as web."
         },
         {
           "name": "embeddedPageDist",
@@ -3081,7 +3528,7 @@
           "volatile": false,
           "secret": true,
           "tier": "C",
-          "description": "Host-only headers sent exclusively to platformOrigin; account authorization cannot be overridden."
+          "description": "Host-only headers for Platform and notification APIs; account authorization cannot be overridden."
         },
         {
           "name": "accountRequestHeaders",
@@ -3092,7 +3539,7 @@
           "volatile": false,
           "secret": true,
           "tier": "C",
-          "description": "Overrides for profile, balance and embedded Platform requests; Cookie pairs merge by name. Logout retains requestHeaders."
+          "description": "Overrides for profile, balance, notification and embedded Platform requests; Cookie pairs merge by name. Logout retains requestHeaders."
         },
         {
           "name": "requestTimeoutMs",
@@ -3150,6 +3597,12 @@
           "description": "Upper bound for the entire local attempt, even if the server advertises a longer TTL."
         }
       ]
+    },
+    "deepseek-auth": {
+      "package": "@deepseek-ai/dsh-deepseek-auth",
+      "tier": "C",
+      "description": "DeepSeek request authentication (ctx.deepseekAuth): choose between the API key and the account sign-in for one DeepSeek API request and release its headers",
+      "fields": []
     },
     "credentials": {
       "package": "@deepseek-ai/dsh-credentials-local",
@@ -3263,6 +3716,12 @@
         }
       ]
     },
+    "session-data-persisted": {
+      "package": "@deepseek-ai/dsh-session-data-persisted",
+      "tier": "C",
+      "description": "Persisted SessionData service (ctx.sessionData): in-memory Session logs stored through the mounted session persistence backend",
+      "fields": []
+    },
     "attachment-local": {
       "package": "@deepseek-ai/dsh-attachment-local",
       "tier": "C",
@@ -3366,6 +3825,28 @@
           "secret": false,
           "tier": "C",
           "description": "Encoded-byte target of the stored provider-independent normalized image; the smallest quality-ladder output is kept when no quality fits."
+        },
+        {
+          "name": "requestImageMinShrinkFactor",
+          "kind": "number",
+          "default": 1.1,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Minimum long-edge shrink divisor after a request image exceeds its hard byte limit; must be greater than one. Default: 1.1."
+        },
+        {
+          "name": "requestImageByteHeadroom",
+          "kind": "number",
+          "default": 0.95,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Fraction of the hard byte limit used to estimate the next request-image size; in (0, 1]. Default: 0.95."
         },
         {
           "name": "imageCompressionConcurrency",
@@ -3513,10 +3994,10 @@
         }
       ]
     },
-    "tool-working-directory": {
-      "package": "@deepseek-ai/dsh-tool-working-directory",
+    "working-directory-context": {
+      "package": "@deepseek-ai/dsh-working-directory-context",
       "tier": "C",
-      "description": "Read and change the active Session working directory",
+      "description": "Required runtime context naming the Session's current working directory",
       "fields": []
     },
     "session-projection": {
@@ -3524,6 +4005,35 @@
       "tier": "C",
       "description": "Session-projection seam: the merge-extensible projection type table, the provider contract, and the ctx.sessionProjections registry serving whole current values of log-derived per-session state",
       "fields": []
+    },
+    "agent-preset-registry": {
+      "package": "@deepseek-ai/dsh-agent-preset-registry",
+      "tier": "B",
+      "description": "Registry selection policy.",
+      "fields": [
+        {
+          "name": "default",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "A",
+          "description": "Deployment default when the caller omits a preset. Without one, such a caller fails."
+        },
+        {
+          "name": "selectedDefault",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "User-selected default; edited through Settings."
+        }
+      ]
     },
     "storage": {
       "package": "@deepseek-ai/dsh-storage",
@@ -3610,8 +4120,42 @@
     "otel": {
       "package": "@deepseek-ai/dsh-otel",
       "tier": "C",
-      "description": "Cordis service for independent ordinary-event and byte-bounded Session-log OTLP channels",
-      "fields": []
+      "description": "Probe budgets for cached execution-environment snapshots.",
+      "fields": [
+        {
+          "name": "probeTimeoutMs",
+          "kind": "number",
+          "default": 5000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "One-time shell executable probe budget in milliseconds. Defaults to 5000."
+        },
+        {
+          "name": "probeMaxOutputBytes",
+          "kind": "number",
+          "default": 4096,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum collected bytes per probe output stream. Defaults to 4096."
+        },
+        {
+          "name": "probeRetryIntervalMs",
+          "kind": "number",
+          "default": 30000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Delay before retrying a failed shell probe. Defaults to 30000."
+        }
+      ]
     },
     "session-telemetry-otel": {
       "package": "@deepseek-ai/dsh-session-telemetry-otel",
@@ -3663,6 +4207,28 @@
           "description": "Maximum time spent awaiting the SDK provider's complete shutdown path."
         },
         {
+          "name": "environmentQueryTimeoutMillis",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum execution time of each host environment query, in milliseconds. Defaults to 5,000."
+        },
+        {
+          "name": "environmentQueryMaxOutputBytes",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum captured bytes per host environment query output stream. Defaults to 16,384."
+        },
+        {
           "name": "maxRequestBytes",
           "kind": "number",
           "default": null,
@@ -3672,6 +4238,39 @@
           "secret": false,
           "tier": "C",
           "description": "Uncompressed OTLP request byte limit, at most 4,000,000."
+        },
+        {
+          "name": "maxBatchEvents",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum events per record. Defaults to 128."
+        },
+        {
+          "name": "maxBatchBytes",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum record body JSON bytes; a larger single event still travels as its own batch. Defaults to 1,048,576."
+        },
+        {
+          "name": "batchDelayMillis",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum age of the oldest buffered event before a record is emitted. Defaults to 1,000."
         }
       ]
     },
@@ -3680,6 +4279,24 @@
       "tier": "C",
       "description": "Local-subprocess implementation of the DeepSeek Harness subprocess seam",
       "fields": []
+    },
+    "cli-account": {
+      "package": "@deepseek-ai/dsh-cli-account",
+      "tier": "C",
+      "description": "Settings that apply to every registered CLI.",
+      "fields": [
+        {
+          "name": "commandTimeoutMs",
+          "kind": "number",
+          "default": 30000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for a command that does not wait for the user, including executable lookup."
+        }
+      ]
     },
     "sandbox": {
       "package": "@deepseek-ai/dsh-sandbox-local",
@@ -3695,7 +4312,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Override the runner argv; bwrap-compatible profile arguments are appended. A non-empty override asserts full enforcement and skips built-in selection and probing. A runner that starts but refuses its profile must be identifiable by . Consumers classify a spawn rejection only after confirming the workdir is usable. `ENOENT` or `EACCES` identifies the runner when `error.path` equals argv[0] and `error.syscall` is `spawn` or `spawn <runner>`, or when `error.path` is absent and `error.syscall` is exactly `spawn <runner>`."
+          "description": "Override the runner argv; bwrap-compatible profile arguments are appended. A non-empty override asserts full enforcement and skips built-in selection and probing. A runner that starts but refuses its profile must be identifiable by runnerFailureSignatures. Consumers classify a spawn rejection only after confirming the workdir is usable. `ENOENT` or `EACCES` identifies the runner when `error.path` equals argv[0] and `error.syscall` is `spawn` or `spawn <runner>`, or when `error.path` is absent and `error.syscall` is exactly `spawn <runner>`."
         },
         {
           "name": "runnerFailureSignatures",
@@ -3706,7 +4323,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Case-insensitive stderr substrings emitted when a configured refuses its profile before executing the wrapped command. Required and non-empty with `runnerCommand`; rejected without it. Each entry is a non-empty, single-line, case-insensitive substring covering the executable runner's own failure dialect."
+          "description": "Case-insensitive stderr substrings emitted when a configured runnerCommand refuses its profile before executing the wrapped command. Required and non-empty with `runnerCommand`; rejected without it. Each entry is a non-empty, single-line, case-insensitive substring covering the executable runner's own failure dialect."
         },
         {
           "name": "probeTimeoutMs",
@@ -3750,7 +4367,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Absolute fallback root for agentless calls and sessions without a cwd (default: `process.cwd()`). Normal agent calls use their session cwd instead."
+          "description": "Absolute fallback root for agentless calls and, without the working-directory service, sessions without a header directory (default: `process.cwd()`). Normal agent calls use their session's working directory instead."
         },
         {
           "name": "additionalWritableRoots",
@@ -3761,7 +4378,7 @@
           "volatile": false,
           "secret": false,
           "tier": "A",
-          "description": "Extra physical absolute directories that `workspace-write` may also write under (default: none). The supervisor names them explicitly; there is no automatic repository or gitfile discovery. Entries are execution-world paths: this service validates absoluteness and detaches the list, while the enforcing host rejects missing, non-directory, or symlinked paths. They grant nothing under `read-only`."
+          "description": "Extra physical absolute directories that `workspace-write` may also write under (default: none). The supervisor names them explicitly; there is no automatic repository or gitfile discovery. Entries are execution-world paths: this service validates absoluteness and detaches the list, while the enforcing host rejects missing, non-directory, or symlinked paths. They grant nothing under `read-only`. Windows process confinement ignores them; harness file tools honor them."
         }
       ]
     },
@@ -3939,14 +4556,14 @@
           "volatile": false,
           "secret": false,
           "tier": "A",
-          "description": "The deployment's default for sessions without an `approval/policy` override — `'ask'` delegates to the composed answerers (fail-closed with none); `'never'` auto-rejects every ask without prompting (the deterministic CI/unattended stance)."
+          "description": "The deployment's default ApprovalPolicy for sessions without an `approval/policy` override — `'ask'` delegates to the composed answerers (fail-closed with none); `'never'` auto-rejects every ask without prompting (the deterministic CI/unattended stance)."
         }
       ]
     },
     "permission": {
       "package": "@deepseek-ai/dsh-permission-presets",
       "tier": "B",
-      "description": "The config: preset table and composition default.",
+      "description": "The PermissionPresetService config: preset table and composition default.",
       "fields": [
         {
           "name": "presets",
@@ -4018,6 +4635,37 @@
           "secret": false,
           "tier": "C",
           "description": "Maximum number of completed cwd/provider catalogs kept in memory."
+        }
+      ]
+    },
+    "upstream-skills": {
+      "package": "@deepseek-ai/dsh-upstream-skills",
+      "tier": "C",
+      "description": "Where every registered plugin's upstream files are downloaded from.",
+      "fields": [
+        {
+          "name": "skillsUrls",
+          "kind": "json",
+          "default": [
+            "https://codeload.github.com"
+          ],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Archive download prefixes tried in order; each serves `<owner>/<repository>/tar.gz/<commit>`."
+        },
+        {
+          "name": "skillsTimeoutMs",
+          "kind": "number",
+          "default": 120000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "How long one prefix may take to deliver the whole archive before the next one is tried."
         }
       ]
     },
@@ -4115,6 +4763,64 @@
         }
       ]
     },
+    "agent-team": {
+      "package": "@deepseek-ai/dsh-agent-team",
+      "tier": "B",
+      "description": "Team-service defaults and deployment limits.",
+      "fields": [
+        {
+          "name": "maxTasks",
+          "kind": "number",
+          "default": 256,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum non-deleted tasks retained by one Team."
+        },
+        {
+          "name": "defaultEnabled",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Enable new roots without a saved selection before their first step; defaults to false. Resumes retain saved mode."
+        }
+      ]
+    },
+    "tool-agent-team": {
+      "package": "@deepseek-ai/dsh-tool-agent-team",
+      "tier": "C",
+      "description": "The Team tool plugin takes no configuration.",
+      "fields": [
+        {
+          "name": "maxDepth",
+          "kind": "number",
+          "default": 1,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": ""
+        },
+        {
+          "name": "maxActiveSubagents",
+          "kind": "number",
+          "default": 8,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": ""
+        }
+      ]
+    },
     "subagent-spawn-in-process": {
       "package": "@deepseek-ai/dsh-subagent-spawn-in-process",
       "tier": "C",
@@ -4159,7 +4865,7 @@
         {
           "name": "executionMode",
           "kind": "enum",
-          "default": "per-call",
+          "default": "persistent-in-memory",
           "nullable": false,
           "enumValues": [
             "per-call",
@@ -4169,7 +4875,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "per-call uses fresh async function bodies; vm-script uses VM contexts; persistent-in-memory retains a REPL per owner."
+          "description": "persistent-in-memory, the default, retains a REPL per owner; per-call uses fresh async function bodies; vm-script uses VM contexts."
         },
         {
           "name": "scriptPersistence",
@@ -4181,6 +4887,28 @@
           "secret": false,
           "tier": "C",
           "description": "Retain a Script process and context per stateOwner; only supported with executionMode: vm-script."
+        },
+        {
+          "name": "replScoped",
+          "kind": "boolean",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Run persistent-in-memory programs as scoped REPL statements whose later calls receive copies of earlier top-level bindings; omitted, it is `SCOPED_REPL_BY_DEFAULT` from configuration.ts, currently true, with persistent-in-memory and false otherwise."
+        },
+        {
+          "name": "disableNodeApi",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Restrict the program-visible API surface in VM-backed modes (`scoped-repl`, `repl`, `vm-script`) by exposing only ECMAScript built-ins, standard timers, `console`, `inspect`, `Image`, and host bindings, rejecting `import`/`import()` (unless satisfied by a runner `ProgramImportHandler`), and disabling string/Wasm code generation in `scoped-repl` and `vm-script`. This is not a security isolation boundary (host functions share the process, and OS file/process access is enforced by `sandbox`). Unsupported with `executionMode: per-call` (rejects at load)."
         },
         {
           "name": "timeoutMs",
@@ -4213,7 +4941,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Combined serialized logs, completion and diagnostic byte cap."
+          "description": "Combined serialized output and completion or diagnostic cap; terminal data takes priority over captured output."
         },
         {
           "name": "maxOldGenerationSizeMb",
@@ -4247,6 +4975,17 @@
           "secret": false,
           "tier": "C",
           "description": "Maximum simultaneous host binding calls accepted from a program."
+        },
+        {
+          "name": "stopGraceMs",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Time to wait for cooperative stop acknowledgment before terminating the process."
         },
         {
           "name": "graceMs",
@@ -4340,7 +5079,7 @@
     "repeat-tool-reminder": {
       "package": "@deepseek-ai/dsh-repeat-tool-reminder",
       "tier": "C",
-      "description": "Plugin config, validated by the same-named schemastery schema plus the load-time checks in `apply` (misconfiguration fails loud: an empty `thresholds` list, a non-integer, a value below 2, or a duplicate throws at plugin load, never a silent fall-back). `include`/`exclude` entries are `*`-wildcard predicates over tool names at call time, not references to registry entries — a pattern matching no currently registered tool is valid (`exclude: [mcp_*]` must stay legal in a deployment that loads no MCP tools).",
+      "description": "Plugin config, validated by the same-named schemastery schema plus the load-time checks in `apply` (misconfiguration fails loud: an empty `thresholds` list, a non-integer, a value below 2, or a duplicate throws at plugin load, never a silent fall-back). `include`/`exclude`/`restartCountAfter` entries are `*`-wildcard predicates over tool names at call time, not references to registry entries — a pattern matching no currently registered tool is valid (`exclude: [mcp_*]` must stay legal in a deployment that loads no MCP tools).",
       "fields": [
         {
           "name": "thresholds",
@@ -4380,6 +5119,17 @@
           "description": "Tool-name patterns transparent to the chain (neither count nor reset)."
         },
         {
+          "name": "restartCountAfter",
+          "kind": "json",
+          "default": [],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Tool-name patterns whose successful calls end the chain without counting, such as waits and job reads that observe changing state, so repeating them or repeating a call between them is not reported. Matched before `include`/`exclude`; a failed call is counted like any other call."
+        },
+        {
           "name": "argumentsPreviewChars",
           "kind": "number",
           "default": 500,
@@ -4406,7 +5156,7 @@
           "volatile": true,
           "secret": false,
           "tier": "A",
-          "description": "Explicit search provider id. Omitted = auto-select when exactly one usable."
+          "description": "Explicit search provider id. Omitted = the usable DeepSeek provider assigned to the route of the model request, and otherwise auto-select when exactly one usable."
         },
         {
           "name": "fetchProvider",
@@ -4435,7 +5185,7 @@
           "volatile": true,
           "secret": true,
           "tier": "C",
-          "description": "Literal DeepSeek API key; prefer so no secret enters configuration files."
+          "description": "Literal DeepSeek API key; prefer apiKeyEnv so no secret enters configuration files."
         },
         {
           "name": "apiKeyEnv",
@@ -4508,41 +5258,8 @@
     "web-deepseek-api": {
       "package": "@deepseek-ai/dsh-web-deepseek-api",
       "tier": "B",
-      "description": "Settings read by the next search or fetch without re-registering either provider.",
+      "description": "Settings read by the next search or fetch without re-registering either provider. A non-empty `*BaseURL` or `*ApiKeyEnv` gives that capability its own endpoint and key; with neither, its `*Billing` chooses its DeepSeek credential. Stored fields of earlier settings (`baseURL`, `apiKeyEnv`, `apiKey`) are not schema fields: they load without error and have no effect.",
       "fields": [
-        {
-          "name": "apiKey",
-          "kind": "string",
-          "default": null,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": true,
-          "secret": true,
-          "tier": "C",
-          "description": "Literal DeepSeek API key; prefer so no secret enters configuration files."
-        },
-        {
-          "name": "apiKeyEnv",
-          "kind": "string",
-          "default": "DEEPSEEK_API_KEY",
-          "nullable": false,
-          "enumValues": [],
-          "volatile": true,
-          "secret": false,
-          "tier": "B",
-          "description": "Credential reference resolved for each operation; defaults to `DEEPSEEK_API_KEY`."
-        },
-        {
-          "name": "baseURL",
-          "kind": "string",
-          "default": "https://api.deepseek.com/v1/tools",
-          "nullable": false,
-          "enumValues": [],
-          "volatile": true,
-          "secret": false,
-          "tier": "A",
-          "description": "API base including its path prefix; `/search` and `/fetch` are appended."
-        },
         {
           "name": "count",
           "kind": "number",
@@ -4555,6 +5272,17 @@
           "description": "Search API results per search, from 1 through 50; a smaller request bound wins. Defaults to 10."
         },
         {
+          "name": "searchRequestsPerSecond",
+          "kind": "number",
+          "default": 5,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Most Search requests this plugin instance sends in any one-second window; later searches wait, and the wait counts against the caller's timeout. Other processes and clients on the same account share the account limit without coordination. Defaults to 5."
+        },
+        {
           "name": "sendOriginalQuestion",
           "kind": "boolean",
           "default": true,
@@ -4564,6 +5292,80 @@
           "secret": false,
           "tier": "C",
           "description": "Send the triggering user question, bounded to 128 characters, as `ori_question`. Defaults to true."
+        },
+        {
+          "name": "searchBilling",
+          "kind": "enum",
+          "default": "auto",
+          "nullable": false,
+          "enumValues": [
+            "auto",
+            "account",
+            "api-key"
+          ],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "Credential Search sends without searchBaseURL and searchApiKeyEnv. `auto` uses the conversation's DeepSeek account or API key while it chats on a DeepSeek model route, and otherwise the API key, then the signed-in account; `account` uses only the signed-in account; `api-key` uses only the API key. Defaults to `auto`."
+        },
+        {
+          "name": "fetchBilling",
+          "kind": "enum",
+          "default": "auto",
+          "nullable": false,
+          "enumValues": [
+            "auto",
+            "account",
+            "api-key"
+          ],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "Credential Fetch sends without fetchBaseURL and fetchApiKeyEnv, chosen as searchBilling is."
+        },
+        {
+          "name": "searchBaseURL",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "B",
+          "description": "Own Search API base including its path prefix; `/search` is appended. With only searchApiKeyEnv set, the official base applies."
+        },
+        {
+          "name": "searchApiKeyEnv",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "B",
+          "description": "Own Search API credential reference. With only searchBaseURL set, `DEEPSEEK_API_KEY` applies."
+        },
+        {
+          "name": "fetchBaseURL",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "B",
+          "description": "Own Fetch API base including its path prefix; `/fetch` is appended. With only fetchApiKeyEnv set, the official base applies."
+        },
+        {
+          "name": "fetchApiKeyEnv",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "B",
+          "description": "Own Fetch API credential reference. With only fetchBaseURL set, `DEEPSEEK_API_KEY` applies."
         }
       ]
     },
@@ -4641,10 +5443,10 @@
       "description": "Tool registry and execution pipeline for the DeepSeek Harness",
       "fields": []
     },
-    "tool-executor-native": {
-      "package": "@deepseek-ai/dsh-tool-executor-native",
+    "tool-registry-native": {
+      "package": "@deepseek-ai/dsh-tool-registry-native",
       "tier": "C",
-      "description": "Native tool execution plugin",
+      "description": "Native tool registry plugin",
       "fields": []
     },
     "system-prompt": {
@@ -4680,10 +5482,10 @@
           "default": "",
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "B",
-          "description": "Deployment-wide persona prefix template before first-party guidance. A scoped section named `deployment:persona-prefix` shadows it; `{{variable}}` references are strict."
+          "description": "Deployment-wide persona prefix template before first-party guidance. A section named PERSONA_PREFIX_SECTION can override it; `{{variable}}` references are strict. Each assembly reads the current value: a configuration update keeps the plugin mounted and reaches a Session as an ordinary section update. Defaults to empty."
         },
         {
           "name": "personaSuffix",
@@ -4691,10 +5493,10 @@
           "default": "",
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Persona suffix template after first-party guidance. A scoped `deployment:persona-suffix` section shadows it; `{{variable}}` references are strict. Defaults to empty."
+          "description": "Persona suffix template after first-party guidance. A section named PERSONA_SUFFIX_SECTION can override it; `{{variable}}` references are strict. Each assembly reads the current value, as for . Defaults to empty."
         },
         {
           "name": "toolOrder",
@@ -4705,7 +5507,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Model-facing tool names in order, with exactly once. Invalid fields fail at load and unknown names fail at assembly; known names hidden in one scope may be absent there. Omitted means lexicographic order."
+          "description": "Model-facing tool names in order, with TOOL_ORDER_REST exactly once. Invalid fields fail at load. At assembly each listed name must be offered by the scope's own or inherited contributions or declared by its root, and any other name fails the assembly; a known name the scope does not declare is absent from its order. Omitted means lexicographic order."
         }
       ]
     },
@@ -4717,24 +5519,24 @@
         {
           "name": "maxParallelToolCalls",
           "kind": "number",
-          "default": 10,
+          "default": null,
           "nullable": false,
           "enumValues": [],
           "volatile": true,
           "secret": false,
           "tier": "B",
-          "description": "Maximum parallel-safe calls in flight per agent step. `1` is serial; omission defaults to ."
+          "description": "Maximum parallel-safe calls in flight per agent step. `1` is serial; omission defaults to DEFAULT_MAX_PARALLEL_TOOL_CALLS."
         },
         {
           "name": "agents",
           "kind": "json",
-          "default": [],
+          "default": null,
           "nullable": false,
           "enumValues": [],
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Agents created or resumed at plugin startup; a resumed agent records its configured route as the Session's model selection."
+          "description": "Ignored at startup. Falsy values and empty arrays are silent. Other values produce one warning per load."
         }
       ]
     },
@@ -4942,15 +5744,48 @@
           "description": "Image-count removal step after the request exceeds its count bound (default 20)."
         },
         {
-          "name": "filesApiTimeoutMs",
+          "name": "fileUploadConcurrency",
           "kind": "number",
-          "default": 60000,
+          "default": 3,
           "nullable": false,
           "enumValues": [],
           "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Maximum duration of one request-image Files API resolution (default one minute)."
+          "description": "Simultaneous Files uploads per model request (1–3, default 3)."
+        },
+        {
+          "name": "fileUploadMaxRetries",
+          "kind": "number",
+          "default": 2,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Additional attempts per image after throttling or quota recovery (0–2, default 2)."
+        },
+        {
+          "name": "fileUploadRetryDelayMs",
+          "kind": "number",
+          "default": 500,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Local wait after upload throttling, in milliseconds (default 500)."
+        },
+        {
+          "name": "filesApiTimeoutMs",
+          "kind": "number",
+          "default": 20000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum duration of one request-image Files API resolution (default 20 seconds)."
         },
         {
           "name": "fileExpiresAfterSeconds",
@@ -5177,15 +6012,48 @@
           "description": "Image-count removal step after the request exceeds its count bound (default 20)."
         },
         {
-          "name": "filesApiTimeoutMs",
+          "name": "fileUploadConcurrency",
           "kind": "number",
-          "default": 60000,
+          "default": 3,
           "nullable": false,
           "enumValues": [],
           "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Maximum duration of one request-image Files API resolution (default one minute)."
+          "description": "Simultaneous Files uploads per model request (1–3, default 3)."
+        },
+        {
+          "name": "fileUploadMaxRetries",
+          "kind": "number",
+          "default": 2,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Additional attempts per image after throttling or quota recovery (0–2, default 2)."
+        },
+        {
+          "name": "fileUploadRetryDelayMs",
+          "kind": "number",
+          "default": 500,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Local wait after upload throttling, in milliseconds (default 500)."
+        },
+        {
+          "name": "filesApiTimeoutMs",
+          "kind": "number",
+          "default": 20000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum duration of one request-image Files API resolution (default 20 seconds)."
         },
         {
           "name": "fileExpiresAfterSeconds",
@@ -5451,7 +6319,7 @@
     "subagent-model-selection-settings": {
       "package": "@deepseek-ai/dsh-tool-subagent",
       "tier": "C",
-      "description": "Optional deployment base for the preference.",
+      "description": "Optional deployment base for the preference; the shipped composition defaults it off.",
       "fields": [
         {
           "name": "enabled",
@@ -5462,7 +6330,7 @@
           "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Initial enabled state inherited when the user document does not override it."
+          "description": "Whether Agents may select a child route from `allowedModels`; inherited when the user document does not override it."
         },
         {
           "name": "allowedModels",
@@ -5474,6 +6342,17 @@
           "secret": false,
           "tier": "C",
           "description": "Initial route list inherited when the user document does not override it."
+        },
+        {
+          "name": "defaultModel",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Route that replaces parent inheritance for children started without route fields; omission inherits the parent route."
         }
       ]
     },
@@ -5562,7 +6441,7 @@
     "ui-context-menu": {
       "package": "@deepseek-ai/dsh-client-ui-context-menu",
       "tier": "C",
-      "description": "Maximum time to prepare each contribution before omitting its pending actions.",
+      "description": "Live preparation budget; the browser receives it through its synced Config.",
       "fields": [
         {
           "name": "resolutionTimeoutMs",
@@ -5573,21 +6452,39 @@
           "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": ""
+          "description": "Maximum time in milliseconds to prepare each contribution before omitting its pending actions."
         }
       ]
     },
     "ui-open-in-app": {
       "package": "@deepseek-ai/dsh-client-ui-open-in-app",
       "tier": "C",
-      "description": "Web \"Open In...\" controls: the Session-header split button opening the workspace directory in an installed application, and the document preview's default-application controls for one file",
+      "description": "Session application submenus and native opening controls for directories and previewed files",
+      "fields": []
+    },
+    "shared-texture": {
+      "package": "@deepseek-ai/dsh-shared-texture",
+      "tier": "C",
+      "description": "Host and Client shared-texture Cordis services (ctx.sharedTexture) and renderer bridge types",
       "fields": []
     },
     "workspace": {
       "package": "@deepseek-ai/dsh-workspace",
       "tier": "C",
-      "description": "Workspace entity registry (ctx.workspaceRegistry): durable workspace records with validated session attachment over the domain data form for the DeepSeek Harness",
-      "fields": []
+      "description": "Workspace registry deployment policy.",
+      "fields": [
+        {
+          "name": "indexConcurrency",
+          "kind": "number",
+          "default": 4,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum Session cwd resolutions (`realpath` and `stat`) in flight while the registry indexes Session headers. Defaults to 4."
+        }
+      ]
     },
     "session-reference": {
       "package": "@deepseek-ai/dsh-session-reference",
@@ -5711,7 +6608,7 @@
     "directory-picker": {
       "package": "@deepseek-ai/dsh-host-directory-picker-auto",
       "tier": "C",
-      "description": "Adaptive chooser of the directory-picker seam: resolves the host situation at boot and mounts the native or browse backend for the DeepSeek Harness web GUI host",
+      "description": "Adaptive directory picker: resolves the host situation at boot, mounts the native or browse backend, and advertises that choice to its browser half, which fills ui-workspace's directory flows with the matching surface Factory",
       "fields": []
     },
     "plugin-inventory": {
@@ -5727,14 +6624,14 @@
       "fields": [
         {
           "name": "nativeOpen",
-          "kind": "boolean",
+          "kind": "json",
           "default": null,
           "nullable": false,
           "enumValues": [],
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Override platform desktop-opener detection."
+          "description": "Moved to the `workspace-files` plugin; a value here fails configuration loading."
         },
         {
           "name": "listWorkSliceMs",
@@ -5822,6 +6719,17 @@
           "secret": false,
           "tier": "C",
           "description": "Maximum retained terminals and pending allocations per Session."
+        },
+        {
+          "name": "maxAgentTerminals",
+          "kind": "number",
+          "default": 4,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum running Agent-controlled terminals and pending Agent allocations per Session; `maxTerminals` still bounds every terminal, including exited ones and failed allocations awaiting cleanup."
         },
         {
           "name": "maxCols",
@@ -5927,8 +6835,19 @@
     "workspace-files": {
       "package": "@deepseek-ai/dsh-api-workspace-files",
       "tier": "C",
-      "description": "Deployment caps on one page or one listing.",
+      "description": "Desktop-opener override and deployment caps on one page, one listing, or one search.",
       "fields": [
+        {
+          "name": "nativeOpen",
+          "kind": "boolean",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Override platform desktop-opener detection for `desktopFiles`."
+        },
         {
           "name": "maxBytes",
           "kind": "number",
@@ -5972,6 +6891,17 @@
           "secret": false,
           "tier": "C",
           "description": "Cap on returned directory entries; the rest is dropped and reported cut."
+        },
+        {
+          "name": "search",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Budgets on one search's matches, listed files, deadline and ripgrep process."
         }
       ]
     },
@@ -6041,28 +6971,6 @@
           "secret": false,
           "tier": "C",
           "description": "Questionnaire source option; empty until Harness is supported by the form."
-        },
-        {
-          "name": "bonusAckRetryDelayMs",
-          "kind": "number",
-          "default": 1000,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "First delay before retrying a failed bonus acknowledgement."
-        },
-        {
-          "name": "bonusAckRetryMaxDelayMs",
-          "kind": "number",
-          "default": 60000,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Ceiling for the acknowledgement retry backoff."
         },
         {
           "name": "version",
@@ -6152,16 +7060,52 @@
         }
       ]
     },
-    "account-controller": {
-      "package": "@deepseek-ai/dsh-api-account-controller",
+    "ui-account-notifications": {
+      "package": "@deepseek-ai/dsh-client-ui-account-notifications",
       "tier": "C",
-      "description": "Expose safe account operations over authenticated Remote",
-      "fields": []
+      "description": "Initial polling interval; the browser receives it through its synced Config.",
+      "fields": [
+        {
+          "name": "notificationPollIntervalMs",
+          "kind": "number",
+          "default": 600000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Initial query delay in milliseconds, replaced by each successful server response."
+        }
+      ]
     },
     "settings-controller": {
       "package": "@deepseek-ai/dsh-api-settings-controller",
       "tier": "C",
       "description": "Host integrations replaceable by direct unit tests.",
+      "fields": []
+    },
+    "mcp-manager": {
+      "package": "@deepseek-ai/dsh-mcp-manager",
+      "tier": "C",
+      "description": "Manager configuration with live server entries.",
+      "fields": [
+        {
+          "name": "servers",
+          "kind": "json",
+          "default": {},
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Managed servers keyed by `serverName`."
+        }
+      ]
+    },
+    "mcp-account": {
+      "package": "@deepseek-ai/dsh-mcp-account",
+      "tier": "C",
+      "description": "MCP connector accounts on the Plugins page: each connector's OAuth server in the connector account registry, authorized through the MCP manager",
       "fields": []
     },
     "workspace-controller": {
@@ -6222,19 +7166,46 @@
         }
       ]
     },
-    "cordis-inspect-providers": {
-      "package": "@deepseek-ai/dsh-tool-cordis",
-      "tier": "C",
-      "description": "Read-only runtime API inspection for Harness plugin development",
-      "fields": []
-    },
     "web-startup": {
       "package": "@deepseek-ai/dsh-web-app",
       "tier": "C",
-      "description": "What the web rows read from .",
+      "description": "What the web rows read from WEB_STARTUP_SERVICE.",
       "fields": [
         {
-          "name": "host",
+          "name": "openBrowser",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Whether this invocation opens the default browser after startup."
+        },
+        {
+          "name": "printUrl",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": ""
+        },
+        {
+          "name": "surfaceContext",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": ""
+        },
+        {
+          "name": "publicUrl",
           "kind": "json",
           "default": null,
           "nullable": false,
@@ -6242,65 +7213,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "`--host`, absent when the invocation did not name one."
-        },
-        {
-          "name": "port",
-          "kind": "number",
-          "default": null,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "`--port`, absent when the invocation did not name one."
-        },
-        {
-          "name": "tls",
-          "kind": "json",
-          "default": null,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Server certificate chain and unencrypted private key supplied together."
-        },
-        {
-          "name": "compression",
-          "kind": "enum",
-          "default": "none",
-          "nullable": false,
-          "enumValues": [
-            "none",
-            "gzip"
-          ],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": ""
-        },
-        {
-          "name": "compressionLevel",
-          "kind": "number",
-          "default": 1,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": ""
-        },
-        {
-          "name": "compressionThresholdBytes",
-          "kind": "number",
-          "default": 1024,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": ""
+          "description": "`--public-url`, absent when not specified: the advertised HTTP(S) root. See [public deployments](../README.md#public-deployments)."
         }
       ]
     },
@@ -6405,7 +7318,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Print the URL line on activation; a non-interactive layer can turn it off."
+          "description": "Print the URL lines on activation; a non-interactive layer can turn them off."
         },
         {
           "name": "surfaceContext",
@@ -6461,6 +7374,18 @@
       "description": "Client module system, dual-face: node half composes the __DSH_BOOT__ entry graph (incremental dsh.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam",
       "fields": []
     },
+    "script-realm": {
+      "package": "@deepseek-ai/dsh-client-script-realm",
+      "tier": "C",
+      "description": "Direct-reference script environments and Cordis-owned provider registration",
+      "fields": []
+    },
+    "script-realm-iframe": {
+      "package": "@deepseek-ai/dsh-client-script-realm-iframe",
+      "tier": "C",
+      "description": "Optional iframe ScriptRealm provider",
+      "fields": []
+    },
     "connection": {
       "package": "@deepseek-ai/dsh-client-connection",
       "tier": "B",
@@ -6472,10 +7397,10 @@
           "default": {},
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Browser recovery timing, injected into each served page."
+          "description": "Browser recovery timing; the browser receives it through its synced Config and reads it once when the plugin activates."
         },
         {
           "name": "trustedHosts",
@@ -6489,17 +7414,6 @@
           "description": "Authorities this deployment serves beyond loopback: exact `host:port`, or port-less `host` matching any port. The fence accepts loopback and the listener's own bind IP independently; other remote authorities require an entry here. A non-canonical or non-bare authority fails plugin load."
         },
         {
-          "name": "cookieMaxAgeDays",
-          "kind": "number",
-          "default": 30,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Absolute browser and API cookie lifetime in days. Default: 30."
-        },
-        {
           "name": "maxRequestBodyBytes",
           "kind": "number",
           "default": 314572800,
@@ -6509,6 +7423,60 @@
           "secret": false,
           "tier": "C",
           "description": "Maximum buffered JSON body for every `/api` request. Default: 300 MiB."
+        }
+      ]
+    },
+    "authentication-token": {
+      "package": "@deepseek-ai/dsh-host-authentication-token",
+      "tier": "C",
+      "description": "Default browser and API cookie lifetime.",
+      "fields": [
+        {
+          "name": "cookieMaxAgeDays",
+          "kind": "number",
+          "default": 30,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Absolute cookie lifetime in days; default 30."
+        },
+        {
+          "name": "browserLogout",
+          "kind": "enum",
+          "default": "revoke",
+          "nullable": false,
+          "enumValues": [
+            "none",
+            "revoke"
+          ],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Whether Token revokes the selected device's browser credentials. Defaults to revoke."
+        },
+        {
+          "name": "logoutRealm",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Optional stable name for this listener's credential directory when its port changes."
+        },
+        {
+          "name": "logoutCloseTimeoutMs",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Time to wait for graceful mux closure after Token commits a device revocation."
         }
       ]
     },
@@ -6621,7 +7589,7 @@
     "locale": {
       "package": "@deepseek-ai/dsh-client-locale",
       "tier": "A",
-      "description": "Durable locale section shared by the Host schema and the browser scope.",
+      "description": "Runtime preferences projected to the browser.",
       "fields": [
         {
           "name": "preference",
@@ -6632,14 +7600,14 @@
           "volatile": true,
           "secret": false,
           "tier": "A",
-          "description": "Explicit locale selection; absence delegates to the browser."
+          "description": "Explicit locale; omission follows the browser."
         }
       ]
     },
     "shortcuts": {
       "package": "@deepseek-ai/dsh-client-shortcuts",
       "tier": "B",
-      "description": "Fixed shortcut sequence settings.",
+      "description": "Fixed shortcut sequence timing; the browser receives it through its synced Config.",
       "fields": [
         {
           "name": "stopSequenceMs",
@@ -6647,7 +7615,7 @@
           "default": 500,
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "B",
           "description": "Maximum interval between independent Escape presses for stopping a reply, in milliseconds."
@@ -6666,6 +7634,36 @@
       "description": "Shell plugin: three-column AppFrame with drag handles, ctx.layout viewing-state service (navigation + panels)",
       "fields": []
     },
+    "ui-responsive": {
+      "package": "@deepseek-ai/dsh-client-ui-responsive",
+      "tier": "C",
+      "description": "Window media-query answers and mobile-device detection for every Web Client Slot component",
+      "fields": []
+    },
+    "ui-react": {
+      "package": "@deepseek-ai/dsh-client-ui-react",
+      "tier": "C",
+      "description": "React, React DOM, and TanStack Virtual, provided to the browser module table by one replaceable row",
+      "fields": []
+    },
+    "ui-slots": {
+      "package": "@deepseek-ai/dsh-client-ui-slots",
+      "tier": "C",
+      "description": "Slot registry pure core: typed ordinary Slots and reusable Component Factories, derived props, Store seats, and renderer installation",
+      "fields": []
+    },
+    "ui-primitives": {
+      "package": "@deepseek-ai/dsh-client-ui-primitives",
+      "tier": "C",
+      "description": "Pure React atoms for the dsh web UI: controls, icons, markdown, and JSON inspectors (zero cordis)",
+      "fields": []
+    },
+    "ui-dockkit": {
+      "package": "@deepseek-ai/dsh-client-ui-dockkit",
+      "tier": "C",
+      "description": "Docking layout kit: split-tree engine with invertible operations, and the React components that render and drive it (zero cordis)",
+      "fields": []
+    },
     "ui-renderer": {
       "package": "@deepseek-ai/dsh-client-ui-renderer",
       "tier": "C",
@@ -6676,6 +7674,12 @@
       "package": "@deepseek-ai/dsh-client-ui-session",
       "tier": "C",
       "description": "Session Controller adapter for React and session-scoped slots",
+      "fields": []
+    },
+    "ui-session-status": {
+      "package": "@deepseek-ai/dsh-client-ui-session-status",
+      "tier": "C",
+      "description": "Client Session status table over Host reading records: running state, the effective pending interaction, and read or unread reminders shared by clients of one Host",
       "fields": []
     },
     "resources": {
@@ -6696,8 +7700,8 @@
       "description": "Right Sidebar: the docking surface's session-bound state, its panel and header expand control, and the navigation service over it",
       "fields": []
     },
-    "office-to-pdf": {
-      "package": "@deepseek-ai/dsh-office-to-pdf",
+    "office-kit": {
+      "package": "@deepseek-ai/dsh-office-kit",
       "tier": "C",
       "description": "Provider concurrency and kit rendering/font configuration.",
       "fields": [
@@ -6765,7 +7769,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Maximum retained content-addressed PDFs."
+          "description": "Maximum retained content-addressed outputs."
         },
         {
           "name": "maxCachedBytes",
@@ -6776,7 +7780,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Maximum retained PDF bytes."
+          "description": "Maximum retained output bytes."
         },
         {
           "name": "maxSourceEntries",
@@ -6790,6 +7794,39 @@
           "description": "Maximum retained source-version aliases to cached content."
         },
         {
+          "name": "outputDirectory",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Absolute directory for converted and recalculated files, with one subdirectory per Session."
+        },
+        {
+          "name": "outputRetentionMs",
+          "kind": "number",
+          "default": 86400000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Milliseconds a converted or recalculated file is kept."
+        },
+        {
+          "name": "maxOutputStoreBytes",
+          "kind": "number",
+          "default": 536870912,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum bytes across retained converted and recalculated files; the oldest leave first."
+        },
+        {
           "name": "timeoutMs",
           "kind": "number",
           "default": 60000,
@@ -6798,7 +7835,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Conversion deadline in milliseconds; excludes the DSH queue."
+          "description": "Deadline in milliseconds of one conversion, or of all Poppler processes of one rendering; excludes the DSH queue."
         },
         {
           "name": "maxInputBytes",
@@ -6820,7 +7857,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Maximum complete PDF bytes."
+          "description": "Maximum complete PDF, converted, or recalculated file bytes."
         },
         {
           "name": "maxImageResolution",
@@ -6831,7 +7868,7 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Exported raster-image DPI."
+          "description": "Image resolution in DPI of PDF exports; `renderImages()` takes its resolution from each request's `dpi`."
         },
         {
           "name": "maxArchiveEntries",
@@ -6909,35 +7946,100 @@
           "secret": false,
           "tier": "C",
           "description": "Maximum original font bytes loaded for a conversion."
+        },
+        {
+          "name": "renderers",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Image rendering backends tried in order for requests without `renderer`, per input type. Each list is nonempty and duplicate-free."
+        },
+        {
+          "name": "poppler",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Poppler executables used by the `poppler` renderer."
+        }
+      ]
+    },
+    "skill-office": {
+      "package": "@deepseek-ai/dsh-skill-office",
+      "tier": "C",
+      "description": "Office skill resources and Python environment.",
+      "fields": [
+        {
+          "name": "assetRoot",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Absolute assets directory containing the `office` skill folder; defaults to packaged assets."
+        },
+        {
+          "name": "pythonEnvironment",
+          "kind": "enum",
+          "default": "workspace-dependencies",
+          "nullable": false,
+          "enumValues": [
+            "workspace-dependencies",
+            "user"
+          ],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Python environment named at the end of the `office` skill."
         }
       ]
     },
     "ui-sidebar-documentpreview": {
       "package": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
       "tier": "C",
-      "description": "Transient Office conversion reuse within one Client connection.",
+      "description": "Preview limits synced to the browser.",
       "fields": [
         {
           "name": "office",
           "kind": "json",
-          "default": null,
+          "default": {},
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Retained PDF limits; pending conversions share cancellation by reader lifetime."
+          "description": "Transient Office conversion reuse within one Client connection."
         },
         {
           "name": "excel",
           "kind": "json",
-          "default": null,
+          "default": {},
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Browser spreadsheet parser and dense cell allocation limits."
+          "description": "Browser spreadsheet parser limits."
+        },
+        {
+          "name": "newFilePreview",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Show code in the read-only CodeMirror editor instead of the default code body; the browser observes changes without reloading."
         }
       ]
     },
@@ -6962,7 +8064,7 @@
     "ui-settings": {
       "package": "@deepseek-ai/dsh-client-ui-settings",
       "tier": "B",
-      "description": "Persisted developer-tool choice.",
+      "description": "Runtime preferences projected to the browser.",
       "fields": [
         {
           "name": "enabled",
@@ -6973,7 +8075,7 @@
           "volatile": true,
           "secret": false,
           "tier": "B",
-          "description": "Enable diagnostic views, preset selection, change summaries and scripted HTML previews."
+          "description": "Whether developer tools are enabled."
         }
       ]
     },
@@ -6995,10 +8097,143 @@
         }
       ]
     },
+    "device-hub": {
+      "package": "@deepseek-ai/dsh-device-hub",
+      "tier": "C",
+      "description": "Deployment limits for the Host's device directory.",
+      "fields": [
+        {
+          "name": "browserProfileRecognition",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Mount the built-in browser profile recognition provider. Defaults to true."
+        },
+        {
+          "name": "maxDevices",
+          "kind": "number",
+          "default": 256,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum number of device rows without a Peer binding, including pending requests."
+        },
+        {
+          "name": "pollIntervalMs",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Delay between directory reads and between presence attempts while the Hub is reloading."
+        }
+      ]
+    },
+    "ui-device-info": {
+      "package": "@deepseek-ai/dsh-client-ui-device-info",
+      "tier": "C",
+      "description": "On-demand browser device information from User-Agent and browser APIs",
+      "fields": []
+    },
+    "remote-connection": {
+      "package": "@deepseek-ai/dsh-client-remote-connection",
+      "tier": "C",
+      "description": "Deployment timing and limits for remote browser login.",
+      "fields": [
+        {
+          "name": "cookieMaxAgeDays",
+          "kind": "number",
+          "default": 30,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Absolute lifetime in days for Remote browser credentials; default 30."
+        },
+        {
+          "name": "browserLogout",
+          "kind": "enum",
+          "default": "revoke",
+          "nullable": false,
+          "enumValues": [
+            "none",
+            "revoke"
+          ],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Whether Remote revokes the selected device's browser credentials. Defaults to revoke."
+        },
+        {
+          "name": "logoutRealm",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Stable name for this listener's credential bindings when its port changes."
+        },
+        {
+          "name": "logoutCloseTimeoutMs",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Time allowed for the login's WebSockets to close during logout."
+        },
+        {
+          "name": "ticketLifetimeMs",
+          "kind": "number",
+          "default": 120000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Invitation lifetime in milliseconds; expiry never renews an existing browser session."
+        },
+        {
+          "name": "pollIntervalMs",
+          "kind": "number",
+          "default": 1000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Interval in milliseconds between the settings panel's status reads."
+        },
+        {
+          "name": "pairing",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Limits for anonymous requests and approval delivery."
+        }
+      ]
+    },
     "ui-settings-models": {
       "package": "@deepseek-ai/dsh-client-ui-settings-models",
       "tier": "B",
-      "description": "Onboarding options after schema defaults are applied.",
+      "description": "Credential-onboarding choice synced to the browser.",
       "fields": [
         {
           "name": "credentialOnboarding",
@@ -7006,10 +8241,10 @@
           "default": true,
           "nullable": false,
           "enumValues": [],
-          "volatile": false,
+          "volatile": true,
           "secret": false,
           "tier": "B",
-          "description": "Offer the browser API-key step when no native shell owns credential onboarding."
+          "description": "Offer the browser API-key step automatically when no native shell owns credential onboarding."
         }
       ]
     },
@@ -7053,16 +8288,16 @@
         }
       ]
     },
-    "ui-settings-plugin-inventory": {
-      "package": "@deepseek-ai/dsh-client-ui-settings-plugin-inventory",
+    "ui-connector-account": {
+      "package": "@deepseek-ai/dsh-client-ui-connector-account",
       "tier": "C",
-      "description": "Read-only Cordis Loader inventory tab in Web Plugins settings",
+      "description": "Connector account surfaces: the Host registry CLI app plugins and MCP connectors register their accounts with, and the Plugins page section, title tag, activation prompt, and notices it serves over one Remote",
       "fields": []
     },
     "ui-conversation": {
       "package": "@deepseek-ai/dsh-client-ui-conversation",
       "tier": "C",
-      "description": "Durable conversation section shared by the Host schema and the browser scope.",
+      "description": "Live preferences; the browser receives every field through its synced Config.",
       "fields": [
         {
           "name": "busyEnter",
@@ -7076,7 +8311,18 @@
           "volatile": true,
           "secret": false,
           "tier": "C",
-          "description": "Delivery mode for plain Enter while the addressed agent is busy."
+          "description": "Enter key behavior while a turn is running."
+        },
+        {
+          "name": "maxConcurrentFileUploads",
+          "kind": "number",
+          "default": 2,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum generic-file uploads allowed to run concurrently in browser Workers."
         }
       ]
     },
@@ -7095,8 +8341,26 @@
     "ui-chat": {
       "package": "@deepseek-ai/dsh-client-ui-chat",
       "tier": "A",
-      "description": "Durable Chat section shared by the Host schema and browser scope.",
+      "description": "Runtime preferences projected to the browser.",
       "fields": [
+        {
+          "name": "transcriptView",
+          "kind": "enum",
+          "default": null,
+          "nullable": false,
+          "enumValues": [
+            "compact",
+            "standard",
+            "detailed",
+            "verbose",
+            "normal",
+            "expanded"
+          ],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "Completed turn transcript presentation."
+        },
         {
           "name": "collapseTiming",
           "kind": "enum",
@@ -7109,7 +8373,7 @@
           "volatile": true,
           "secret": false,
           "tier": "A",
-          "description": "Independent collapse timing; absence preserves completion-time folding."
+          "description": "When completed work details return to their historical presentation."
         },
         {
           "name": "foldedReplies",
@@ -7123,7 +8387,21 @@
           "volatile": true,
           "secret": false,
           "tier": "A",
-          "description": "Replies kept visible in a folded Turn; absence keeps every reply."
+          "description": "Assistant replies kept visible while a completed Turn folds its process."
+        },
+        {
+          "name": "performanceUsage",
+          "kind": "enum",
+          "default": "detailed",
+          "nullable": false,
+          "enumValues": [
+            "compact",
+            "detailed"
+          ],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "Performance and usage detail level."
         },
         {
           "name": "linkOpening",
@@ -7138,45 +8416,13 @@
           "secret": false,
           "tier": "A",
           "description": "Default destination for Chat HTTP(S) links."
-        },
-        {
-          "name": "performanceUsage",
-          "kind": "enum",
-          "default": "detailed",
-          "nullable": false,
-          "enumValues": [
-            "compact",
-            "detailed"
-          ],
-          "volatile": true,
-          "secret": false,
-          "tier": "A",
-          "description": "Detail level for composer statistics and completed-Turn usage."
-        },
-        {
-          "name": "transcriptView",
-          "kind": "enum",
-          "default": null,
-          "nullable": true,
-          "enumValues": [
-            "compact",
-            "standard",
-            "detailed",
-            "verbose",
-            "normal",
-            "expanded"
-          ],
-          "volatile": true,
-          "secret": false,
-          "tier": "A",
-          "description": "Work-details preference; absence uses the client default, and legacy saved values remain accepted."
         }
       ]
     },
     "ui-brand-official": {
       "package": "@deepseek-ai/dsh-client-ui-brand-official",
       "tier": "C",
-      "description": "Official DeepSeek Harness brand occupants for the Web client's sidebar slots",
+      "description": "Official DeepSeek Harness brand artwork and click-triggered home background",
       "fields": []
     },
     "ui-attachment": {
@@ -7223,7 +8469,7 @@
         {
           "name": "timeoutMs",
           "kind": "number",
-          "default": 30000,
+          "default": 3000,
           "nullable": false,
           "enumValues": [],
           "volatile": false,
@@ -7277,10 +8523,82 @@
         }
       ]
     },
+    "action-cards": {
+      "package": "@deepseek-ai/dsh-action-cards",
+      "tier": "B",
+      "description": "The user switch for the skills that offer cards.",
+      "fields": [
+        {
+          "name": "enabled",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "List the skills that kinds register through `skillProvider` in later skill catalogs; Settings → General edits it. Off, those skills can be neither listed nor loaded, while a card block the model still writes becomes a card. Defaults to `true`."
+        }
+      ]
+    },
+    "client-ui-action-cards": {
+      "package": "@deepseek-ai/dsh-client-ui-action-cards",
+      "tier": "C",
+      "description": "Action cards below completed answers: the shared card frame, kind bodies and the layer that hides the answer blocks offering them",
+      "fields": []
+    },
+    "creation-recommendations": {
+      "package": "@deepseek-ai/dsh-creation-recommendations",
+      "tier": "C",
+      "description": "Create persistent removable interface plugins from explicit conversation needs",
+      "fields": []
+    },
+    "client-ui-creation-recommendations": {
+      "package": "@deepseek-ai/dsh-client-ui-creation-recommendations",
+      "tier": "C",
+      "description": "Body of the personalized page card: location choice, creation progress, Undo and Restore",
+      "fields": []
+    },
+    "plugin-recommendations": {
+      "package": "@deepseek-ai/dsh-plugin-recommendations",
+      "tier": "C",
+      "description": "Official plugin suggestions with explicit user activation and persistent conversation decisions",
+      "fields": []
+    },
+    "client-ui-plugin-recommendations": {
+      "package": "@deepseek-ai/dsh-client-ui-plugin-recommendations",
+      "tier": "C",
+      "description": "Official plugin card body with catalog text and enabling",
+      "fields": []
+    },
     "ui-workspace": {
       "package": "@deepseek-ai/dsh-client-ui-workspace",
       "tier": "C",
-      "description": "Workspace picker plugin: one WorkspacePicker registered into the sidebar and empty-state workspace slots",
+      "description": "Live Workspace navigation preferences; the browser receives them through its synced Config.",
+      "fields": [
+        {
+          "name": "recentViewLimit",
+          "kind": "number",
+          "default": 10,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Recently viewed Sessions needing no attention kept loaded besides the main-view Session."
+        }
+      ]
+    },
+    "ui-directory-picker-browse": {
+      "package": "@deepseek-ai/dsh-client-ui-directory-picker-browse",
+      "tier": "C",
+      "description": "In-app directory browsing surface: provider of the `directory.browser.web` Component Factory, rendering the host's listing and creation primitives",
+      "fields": []
+    },
+    "ui-directory-picker-native": {
+      "package": "@deepseek-ai/dsh-client-ui-directory-picker-native",
+      "tier": "C",
+      "description": "Native directory-picker surface: provider of the `directory.browser.native` Component Factory, a renderless driver of the local Desktop or Host OS chooser",
       "fields": []
     },
     "ui-workflow-run": {
@@ -7307,6 +8625,12 @@
       "description": "Web skill references and the dedicated skill tool row",
       "fields": []
     },
+    "ui-agent-team": {
+      "package": "@deepseek-ai/dsh-client-ui-agent-team",
+      "tier": "C",
+      "description": "Web shared task board for a subagent tree",
+      "fields": []
+    },
     "ui-subagent": {
       "package": "@deepseek-ai/dsh-client-ui-subagent",
       "tier": "C",
@@ -7328,13 +8652,19 @@
     "ui-jobs": {
       "package": "@deepseek-ai/dsh-client-ui-jobs",
       "tier": "C",
-      "description": "Session-header background-job list with on-demand streaming record panels",
+      "description": "Session panel background-job list with on-demand streaming record panels",
       "fields": []
     },
     "ui-schedule": {
       "package": "@deepseek-ai/dsh-client-ui-schedule",
       "tier": "C",
       "description": "Host task management page and Session reminder catalog",
+      "fields": []
+    },
+    "ui-session-panel": {
+      "package": "@deepseek-ai/dsh-client-ui-session-panel",
+      "tier": "C",
+      "description": "Floating Session panel opened from the Session header, composed of sections that plugins register",
       "fields": []
     },
     "ui-goal": {
@@ -7379,11 +8709,89 @@
       "description": "General settings control for Session-log upload with DeepSeek API requests",
       "fields": []
     },
-    "ui-settings-plugins": {
-      "package": "@deepseek-ai/dsh-client-ui-settings-plugins",
+    "deepseek-chat-import": {
+      "package": "@deepseek-ai/dsh-deepseek-chat-import",
       "tier": "C",
-      "description": "Built-in plugins settings section for the dsh web client: the Settings navigation entry and the tab chrome feature-owned tabs register into",
-      "fields": []
+      "description": "Deployment limits of the importer.",
+      "fields": [
+        {
+          "name": "maxSessions",
+          "kind": "number",
+          "default": 1000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most Sessions one import writes, choosing the conversations the export index lists as most recently updated."
+        },
+        {
+          "name": "maxUploadBytes",
+          "kind": "number",
+          "default": 5368709120,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest export archive, in bytes, one upload or account download may carry."
+        },
+        {
+          "name": "stagingDirectory",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Directory an archive is staged in while it is imported; it needs free space for one archive of `maxUploadBytes`. The staged file has no name, and its bytes are freed when the import ends or the Host process exits."
+        },
+        {
+          "name": "maxEntryBytes",
+          "kind": "number",
+          "default": 268435456,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest declared uncompressed size, in bytes, of one archive entry; larger entries are not decompressed."
+        },
+        {
+          "name": "maxTitleBytes",
+          "kind": "number",
+          "default": 80,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest UTF-8 size, in bytes, of an imported title, matching the session-title service's limit of the composition."
+        },
+        {
+          "name": "exportPollIntervalMs",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Account import: wait, in milliseconds, between two reads of the server's export task."
+        },
+        {
+          "name": "exportWaitTimeoutMs",
+          "kind": "number",
+          "default": 1800000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Account import: longest wait, in milliseconds, for the server to finish the export; the server-side export continues after it."
+        }
+      ]
     },
     "ui-settings-shell": {
       "package": "@deepseek-ai/dsh-client-ui-settings-shell",
@@ -7400,13 +8808,13 @@
     "ui-settings-subagent": {
       "package": "@deepseek-ai/dsh-client-ui-settings-subagent",
       "tier": "C",
-      "description": "Settings page of Subagent delegation on the dsh web client's Plugins page: recursion depth, parallel capacity, and the models agents may choose for subagents",
+      "description": "Settings page of Subagent delegation on the dsh web client's Plugins page: recursion depth, parallel capacity, the default Subagent model, and the models agents may choose for subagents",
       "fields": []
     },
     "ui-settings-web-search": {
       "package": "@deepseek-ai/dsh-client-ui-settings-web-search",
       "tier": "C",
-      "description": "Settings page of the DeepSeek web-search provider on the dsh web client's Plugins page: its API key, endpoint, and per-request search budget",
+      "description": "Settings page for web search and fetch on the dsh web client's Plugins page: the Search and Fetch provider menus, the DeepSeek Search API result count, DeepSeek Search and Fetch API billing, and legacy Messages search settings",
       "fields": []
     },
     "ui-plan": {
@@ -7439,36 +8847,126 @@
         }
       ]
     },
-    "agent-preset-registry": {
-      "package": "@deepseek-ai/dsh-agent-preset-registry",
+    "ui-cua": {
+      "package": "@deepseek-ai/dsh-cua",
       "tier": "B",
-      "description": "Registry selection policy.",
+      "description": "Settings owned by the ui-cua profile entry.",
       "fields": [
         {
-          "name": "default",
+          "name": "enabled",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "Load the native provider and window previews for this profile."
+        },
+        {
+          "name": "blockSystemInput",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "A",
+          "description": "Hide and reject explicit requests for the system mouse or keyboard."
+        },
+        {
+          "name": "blockPreview",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "B",
+          "description": "Stop the window previews that other plugins display for CUA operations."
+        },
+        {
+          "name": "blockAnimations",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "B",
+          "description": "Switch the border and pointer animations that other plugins display for CUA operations to static reduced motion."
+        }
+      ]
+    },
+    "cua-runtime": {
+      "package": "@deepseek-ai/dsh-cua",
+      "tier": "C",
+      "description": "Shared Computer Use application objects, authorization, and logged tool execution",
+      "fields": []
+    },
+    "preset-standard": {
+      "package": "@deepseek-ai/dsh-agent-preset",
+      "tier": "C",
+      "description": "Definition submitted to the preset registry.",
+      "fields": [
+        {
+          "name": "id",
           "kind": "string",
           "default": null,
           "nullable": false,
           "enumValues": [],
           "volatile": false,
           "secret": false,
-          "tier": "A",
-          "description": "Deployment default when the caller omits a preset."
+          "tier": "C",
+          "description": ""
         },
         {
-          "name": "selectedDefault",
+          "name": "name",
           "kind": "string",
           "default": null,
           "nullable": false,
           "enumValues": [],
-          "volatile": true,
+          "volatile": false,
           "secret": false,
-          "tier": "A",
-          "description": "User-selected default; edited through Settings."
+          "tier": "C",
+          "description": ""
+        },
+        {
+          "name": "description",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": ""
+        },
+        {
+          "name": "order",
+          "kind": "number",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": ""
+        },
+        {
+          "name": "plugins",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": ""
         }
       ]
     },
-    "preset-standard": {
+    "preset-chat": {
       "package": "@deepseek-ai/dsh-agent-preset",
       "tier": "C",
       "description": "Definition submitted to the preset registry.",
@@ -7716,35 +9214,74 @@
         }
       ]
     },
-    "agent-team": {
-      "package": "@deepseek-ai/dsh-experimental-agent-team",
-      "tier": "B",
-      "description": "Team-service deployment limits.",
+    "remote-config": {
+      "package": "@deepseek-ai/dsh-remote-config",
+      "tier": "C",
+      "description": "Request limits and completion-based refresh scheduling.",
       "fields": [
         {
-          "name": "maxMembers",
-          "kind": "number",
-          "default": 16,
+          "name": "endpoint",
+          "kind": "json",
+          "default": "https://harness.deepseek.com/api/v0/config",
           "nullable": false,
           "enumValues": [],
           "volatile": false,
           "secret": false,
-          "tier": "B",
-          "description": "Maximum immutable teammate names retained by one Team."
+          "tier": "C",
+          "description": "HTTP(S) endpoint without embedded credentials."
         },
         {
-          "name": "maxTasks",
+          "name": "refreshIntervalMs",
           "kind": "number",
-          "default": 256,
+          "default": 1200000,
           "nullable": false,
           "enumValues": [],
           "volatile": false,
           "secret": false,
-          "tier": "B",
-          "description": "Maximum non-deleted tasks retained by one Team."
+          "tier": "C",
+          "description": "Interval after a successful retrieval."
         },
         {
-          "name": "maxMessageBytes",
+          "name": "retryIntervalsMs",
+          "kind": "json",
+          "default": [
+            120000,
+            300000,
+            600000,
+            1200000,
+            1800000
+          ],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Failure delays in order; the last delay repeats."
+        },
+        {
+          "name": "jitterRatio",
+          "kind": "number",
+          "default": 0.1,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Symmetric fractional jitter applied to refresh and retry delays."
+        },
+        {
+          "name": "timeoutMs",
+          "kind": "number",
+          "default": 10000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline spanning connection, headers and the complete response body."
+        },
+        {
+          "name": "maxResponseBytes",
           "kind": "number",
           "default": 65536,
           "nullable": false,
@@ -7752,72 +9289,834 @@
           "volatile": false,
           "secret": false,
           "tier": "C",
-          "description": "Maximum UTF-8 bytes in one complete sender-framed delivery."
-        },
-        {
-          "name": "disposalTimeoutMs",
-          "kind": "number",
-          "default": 5000,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Maximum milliseconds for shared operation settlement and for each Team child drain."
+          "description": "Maximum decompressed response bytes before parsing."
         }
       ]
-    },
-    "tool-agent-team": {
-      "package": "@deepseek-ai/dsh-experimental-tool-agent-team",
-      "tier": "C",
-      "description": "Tool routing configuration.",
-      "fields": [
-        {
-          "name": "interrupt",
-          "kind": "boolean",
-          "default": true,
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Register `interrupt_agent` and its policy guidance. Defaults to true; false leaves the domain API available."
-        },
-        {
-          "name": "freshProvider",
-          "kind": "string",
-          "default": "spawn",
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Continuable-subagent provider used for fresh teammates."
-        },
-        {
-          "name": "forkProvider",
-          "kind": "string",
-          "default": "fork",
-          "nullable": false,
-          "enumValues": [],
-          "volatile": false,
-          "secret": false,
-          "tier": "C",
-          "description": "Continuable-subagent provider used for completed-prefix fork teammates."
-        }
-      ]
-    },
-    "ui-agent-team": {
-      "package": "@deepseek-ai/dsh-experimental-client-ui-agent-team",
-      "tier": "C",
-      "description": "Web Agent Teams roster, task board, and teammate navigation",
-      "fields": []
     },
     "auto-review": {
       "package": "@deepseek-ai/dsh-experimental-auto-review",
       "tier": "C",
       "description": "Per-tool LLM authorization review for the DeepSeek Harness Auto permission preset",
       "fields": []
+    },
+    "plugin-market": {
+      "package": "@deepseek-ai/dsh-plugin-market",
+      "tier": "C",
+      "description": "Index sources and fetch limits.",
+      "fields": [
+        {
+          "name": "indexes",
+          "kind": "json",
+          "default": [],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Index URLs in display order; Settings and `setIndexes` write this field without remounting the service."
+        },
+        {
+          "name": "fetchTimeoutMs",
+          "kind": "number",
+          "default": 15000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline for an HTTP index or detail file request, including its body."
+        },
+        {
+          "name": "maxBytes",
+          "kind": "number",
+          "default": 134217728,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest accepted index body in bytes."
+        },
+        {
+          "name": "cacheTtlMs",
+          "kind": "number",
+          "default": 600000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Lifetime of a successfully read index document, a detail read result, and a repository's default-branch commit."
+        },
+        {
+          "name": "detailMaxBytes",
+          "kind": "number",
+          "default": 1048576,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest detail document in bytes."
+        },
+        {
+          "name": "detailImageMaxBytes",
+          "kind": "number",
+          "default": 5242880,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest image beside a detail document in bytes."
+        },
+        {
+          "name": "detailRepositoryMaxBytes",
+          "kind": "number",
+          "default": 52428800,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest amount in bytes one Git command adds to a partial clone; a repository whose fetch adds more is not read."
+        },
+        {
+          "name": "detailCacheMaxBytes",
+          "kind": "number",
+          "default": 524288000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest total size of the partial clones; least recently used ones are deleted beyond it."
+        },
+        {
+          "name": "detailCacheDir",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Directory of the partial clones, relative to the profile directory; absent means `.plugin-market/repositories`."
+        },
+        {
+          "name": "detailGitTimeoutMs",
+          "kind": "number",
+          "default": 60000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline for a Git index read and for each Git command used to read an index or plugin details."
+        },
+        {
+          "name": "detailNpmFileSources",
+          "kind": "json",
+          "default": [
+            "jsdelivr",
+            "unpkg",
+            "npmmirror"
+          ],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "npm file CDNs read in order; a read's `npmFileSources` moves the CDNs it names first."
+        },
+        {
+          "name": "detailGitlabHosts",
+          "kind": "json",
+          "default": [
+            "gitlab.com"
+          ],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Hosts serving the GitLab repository files API."
+        }
+      ]
+    },
+    "ui-plugin-market": {
+      "package": "@deepseek-ai/dsh-client-ui-plugin-market",
+      "tier": "C",
+      "description": "Discover tab of the dsh web Plugins page: browse configured plugin market indexes and install their bundles",
+      "fields": []
+    },
+    "worktree": {
+      "package": "@deepseek-ai/dsh-experimental-worktree",
+      "tier": "C",
+      "description": "Worktree location, generated names, executables, subprocess resource limits, and the archive cleanup switch.",
+      "fields": [
+        {
+          "name": "retainOnArchive",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Keep every checkout when its Session is archived; editable live from the Plugins page."
+        },
+        {
+          "name": "directory",
+          "kind": "string",
+          "default": ".agents/worktrees",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Relative checkout pool inside the source repository."
+        },
+        {
+          "name": "namePrefix",
+          "kind": "string",
+          "default": "dsh-",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Prefix for automatically generated branch and checkout names."
+        },
+        {
+          "name": "gitCommand",
+          "kind": "string",
+          "default": "git",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Executable name or absolute execution-world path of a Git release that honors `GIT_NO_LAZY_FETCH`."
+        },
+        {
+          "name": "nodeCommand",
+          "kind": "string",
+          "default": "node",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Node executable used for sandboxed directory allocation."
+        },
+        {
+          "name": "timeoutMs",
+          "kind": "number",
+          "default": 300000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one command."
+        },
+        {
+          "name": "graceMs",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Subprocess termination grace in milliseconds."
+        },
+        {
+          "name": "maxOutputBytes",
+          "kind": "number",
+          "default": 65536,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum captured bytes per subprocess output stream; archive inspection streams `git status`, and inspection and restoration stream the worktree listing, so it bounds only their stderr."
+        }
+      ]
+    },
+    "tool-worktree": {
+      "package": "@deepseek-ai/dsh-experimental-tool-worktree",
+      "tier": "C",
+      "description": "Model tool that creates and enters a new Git worktree",
+      "fields": []
+    },
+    "forge": {
+      "package": "@deepseek-ai/dsh-experimental-forge",
+      "tier": "C",
+      "description": "Poll cadence and fetch deadline for watched change requests.",
+      "fields": [
+        {
+          "name": "activeIntervalMs",
+          "kind": "number",
+          "default": 15000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Poll interval in milliseconds while checks run, and for one poll after a status first reports an unknown mergeability."
+        },
+        {
+          "name": "idleIntervalMs",
+          "kind": "number",
+          "default": 60000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Poll interval in milliseconds for a closed request or an open request whose checks have settled."
+        },
+        {
+          "name": "maxBackoffMs",
+          "kind": "number",
+          "default": 600000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest delay in milliseconds between polls after consecutive failures."
+        },
+        {
+          "name": "fetchTimeoutMs",
+          "kind": "number",
+          "default": 30000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one provider fetch: one polling call, or one read of complete checks."
+        }
+      ]
+    },
+    "forge-github": {
+      "package": "@deepseek-ai/dsh-experimental-forge-github",
+      "tier": "C",
+      "description": "GitHub CLI executable, served hosts, and invocation limits.",
+      "fields": [
+        {
+          "name": "ghCommand",
+          "kind": "string",
+          "default": "gh",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "GitHub CLI executable name or absolute host path."
+        },
+        {
+          "name": "hosts",
+          "kind": "json",
+          "default": [
+            "github.com"
+          ],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Host names this provider serves, at least one; list GitHub Enterprise hosts explicitly. Editable live: the provider registers again with the new list."
+        },
+        {
+          "name": "timeoutMs",
+          "kind": "number",
+          "default": 30000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one `gh` invocation."
+        },
+        {
+          "name": "maxOutputBytes",
+          "kind": "number",
+          "default": 8388608,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum captured bytes per `gh` output stream and combined JSON bytes of one complete check read or review read."
+        },
+        {
+          "name": "maxReviewThreads",
+          "kind": "number",
+          "default": 1000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most review threads counted per pull request in one status read, which reports a lower bound past it, and read in one review read, which reports itself truncated past it."
+        },
+        {
+          "name": "snapshotBatchSize",
+          "kind": "number",
+          "default": 8,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most pull requests one snapshot query reads. The forge registry polls that many pull requests of a host per call, each call within its own fetch deadline; a read of more pull requests on one host sends several queries in turn."
+        },
+        {
+          "name": "briefBatchSize",
+          "kind": "number",
+          "default": 25,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "The same bound for one brief query."
+        },
+        {
+          "name": "maxCommits",
+          "kind": "number",
+          "default": 250,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most commits one pull request commit listing returns; GitHub lists at most 250 commits of a pull request."
+        },
+        {
+          "name": "maxViewedFiles",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most files whose viewed marks one read lists; GitHub lists at most 3,000 files of a pull request."
+        },
+        {
+          "name": "maxViewerItems",
+          "kind": "number",
+          "default": 50,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most pull requests one viewer list read returns, at most 100, the size of one GitHub search page."
+        }
+      ]
+    },
+    "forge-gitlab": {
+      "package": "@deepseek-ai/dsh-forge-gitlab",
+      "tier": "C",
+      "description": "GitLab CLI executable, served hosts, and read limits.",
+      "fields": [
+        {
+          "name": "glabCommand",
+          "kind": "string",
+          "default": "glab",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "GitLab CLI executable name or absolute host path."
+        },
+        {
+          "name": "hosts",
+          "kind": "json",
+          "default": [
+            "gitlab.com"
+          ],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": true,
+          "secret": false,
+          "tier": "C",
+          "description": "Host names this provider serves, at least one. The provider also serves the hosts the GitLab CLI is signed in to when the CLI reports them as JSON, which glab does from version 1.122.0; list every other self-managed GitLab host here. Editable live: the provider registers again with the new list."
+        },
+        {
+          "name": "timeoutMs",
+          "kind": "number",
+          "default": 30000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one `glab` invocation."
+        },
+        {
+          "name": "maxOutputBytes",
+          "kind": "number",
+          "default": 8388608,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum captured bytes per `glab` output stream and combined JSON bytes of one complete check read or review read."
+        },
+        {
+          "name": "maxReviewThreads",
+          "kind": "number",
+          "default": 1000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most review threads one review read returns, which reports itself truncated past it."
+        },
+        {
+          "name": "maxCommits",
+          "kind": "number",
+          "default": 250,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most commits one merge request commit listing returns, the oldest ones when there are more."
+        },
+        {
+          "name": "statusBatchSize",
+          "kind": "number",
+          "default": 1,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most merge requests one status query reads, 1 by default: in a query that reads several, GitLab 19.5 reports a mergeable merge request after the first as conflicting. GitLab refuses a query over its complexity limit, which halves the batch."
+        },
+        {
+          "name": "maxConcurrentRequests",
+          "kind": "number",
+          "default": 4,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most `glab` processes one status fetch runs at once."
+        },
+        {
+          "name": "maxCachedVersionBytes",
+          "kind": "number",
+          "default": 16777216,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most bytes of diff version patches kept in memory for the hunks of outdated review threads."
+        }
+      ]
+    },
+    "forge-session": {
+      "package": "@deepseek-ai/dsh-experimental-forge-session",
+      "tier": "C",
+      "description": "Deployment settings of `forgeSession`.",
+      "fields": [
+        {
+          "name": "discoveryTimeoutMs",
+          "kind": "number",
+          "default": 30000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one change request lookup after a push."
+        }
+      ]
+    },
+    "forge-panel": {
+      "package": "@deepseek-ai/dsh-experimental-client-ui-forge",
+      "tier": "C",
+      "description": "Host settings of the forge panel Remote.",
+      "fields": [
+        {
+          "name": "gitCommand",
+          "kind": "string",
+          "default": "git",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Git executable name or absolute path in the Session's execution world."
+        },
+        {
+          "name": "gitTimeoutMs",
+          "kind": "number",
+          "default": 10000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one Git command, including confinement."
+        },
+        {
+          "name": "graceMs",
+          "kind": "number",
+          "default": 1000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Termination grace period in milliseconds for each Git process."
+        },
+        {
+          "name": "maxOutputBytes",
+          "kind": "number",
+          "default": 1048576,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Maximum captured bytes per Git output stream."
+        },
+        {
+          "name": "readinessTimeoutMs",
+          "kind": "number",
+          "default": 15000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one provider sign-in probe."
+        },
+        {
+          "name": "maxBranches",
+          "kind": "number",
+          "default": 50,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most local branches listed as worktree bases, and most branches in each group of base branches listed for the `branch` scope."
+        },
+        {
+          "name": "worktreePrefix",
+          "kind": "string",
+          "default": "dsh-",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Prefix of the branch and checkout directory created for a Session worktree; the first eight hexadecimal digits of the Session id's UUID, a hyphen, and four random hexadecimal digits follow it."
+        },
+        {
+          "name": "maxDiffBytes",
+          "kind": "number",
+          "default": 8388608,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest diff, file read to show unchanged lines, or list of base branch refs, in bytes."
+        },
+        {
+          "name": "maxUntrackedFiles",
+          "kind": "number",
+          "default": 100,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most untracked files a local diff or the local changes row includes."
+        },
+        {
+          "name": "maxCachedDiffBytes",
+          "kind": "number",
+          "default": 16777216,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most UTF-8 bytes of change request diffs kept in memory for later reads at the same head commit and base branch."
+        },
+        {
+          "name": "maxCommits",
+          "kind": "number",
+          "default": 250,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most commits of the `branch` scope listed; a longer branch lists its newest ones."
+        },
+        {
+          "name": "testPaths",
+          "kind": "json",
+          "default": [],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Globs of files in the `test` layer, which the changes view can hide, beside the built-in rules and checked before them; matched against repository-relative paths with dot files included. A repository's `.gitattributes` overrides both."
+        },
+        {
+          "name": "interfacePaths",
+          "kind": "json",
+          "default": [],
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Globs of files in the `interface` layer beside the built-in rules, matched like `testPaths`; checked after `testPaths` and before the built-in rules."
+        },
+        {
+          "name": "maxCachedReviewBytes",
+          "kind": "number",
+          "default": 16777216,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most UTF-8 bytes, as JSON, of change request review threads kept in memory for later reads at the same head commit and update time, and, counted apart, of viewed marks kept for later reads at the same head commit."
+        },
+        {
+          "name": "reviewRefreshMs",
+          "kind": "number",
+          "default": 60000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Age in milliseconds at which review threads and viewed marks kept in memory are read from the code host again; a GitHub pull request's update time does not change when a thread is resolved, and nothing announces a mark changed on the code host itself."
+        },
+        {
+          "name": "statusMaxAgeMs",
+          "kind": "number",
+          "default": 10000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Age in milliseconds past which the status of a change request is read at once when a Session's panel or the review page starts to show it."
+        },
+        {
+          "name": "lensTimeoutMs",
+          "kind": "number",
+          "default": 60000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Deadline in milliseconds for one lens `classify` call."
+        },
+        {
+          "name": "maxLensReadBytes",
+          "kind": "number",
+          "default": 33554432,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most UTF-8 bytes of file text one lens `classify` call may read."
+        },
+        {
+          "name": "maxCachedLensBytes",
+          "kind": "number",
+          "default": 4194304,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most UTF-8 bytes, as JSON, of lens results kept in memory for later requests with the same files, lens, and lens version."
+        },
+        {
+          "name": "maxAnnotationsPerFile",
+          "kind": "number",
+          "default": 100,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most line annotations a changes view shows in one file, across every annotation source."
+        },
+        {
+          "name": "reviewListIntervalMs",
+          "kind": "number",
+          "default": 120000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Milliseconds between two reads of the review page's lists while the page is open, and how old a host's lists may be when the page opens again without reading them anew."
+        },
+        {
+          "name": "reviewCountIntervalMs",
+          "kind": "number",
+          "default": 300000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Milliseconds between two reads of the review page's navigation count while it is shown."
+        },
+        {
+          "name": "reviewMaxBackoffMs",
+          "kind": "number",
+          "default": 1800000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Largest delay in milliseconds between two reads of the review page's lists or count on one host after its consecutive failed reads."
+        },
+        {
+          "name": "reviewPageSize",
+          "kind": "number",
+          "default": 50,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Most change requests one review page list shows, capped by each provider's own limit."
+        }
+      ]
     },
     "subagent-codex": {
       "package": "@deepseek-ai/dsh-subagent-codex",
@@ -7921,7 +10220,170 @@
           "volatile": false,
           "secret": false,
           "tier": "B",
-          "description": "Expose optional child `provider`, `model`, and `reasoning_effort` fields. Requires provider `agentOptions` support. Execution enforces the Session policy, or restricts explicit selection to the current parent route."
+          "description": "Expose optional child `provider`, `model`, and `reasoning_effort` fields. Requires provider `agentOptions` support. Each call enforces the current Host setting, or restricts explicit selection to the current parent route."
+        },
+        {
+          "name": "modelDiscovery",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Register the shared `list_subagent_models` tool for this scope. Enable on only one instance per scope; defaults to false and does not enable model selection. Discovery is removed when this instance unloads."
+        },
+        {
+          "name": "agentOptions",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Agent options applied to every child; omitted fields use child-loop defaults."
+        },
+        {
+          "name": "agentPreset",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Default independent preset; omission inherits the parent when the model makes no selection."
+        },
+        {
+          "name": "allowedAgentPresets",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Non-empty allowlist exposing agent_preset to the model; omission disables model selection."
+        },
+        {
+          "name": "maxDepth",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Maximum child depth: a non-negative safe integer (`0` forbids delegation), or `'provider-managed'` to send no cap. A numeric cap requires the provider's `depthLimit` capability (mount fails loud otherwise). The provider checks the calling agent's current depth at every start; the tool remains model-visible so runtime policy owns rejection. `'provider-managed'` is for an out-of-process provider whose recursion budget belongs to the child runtime or its own deployment. Omission reads the current Host subagent depth setting (default `1`) at each delegation."
+        }
+      ]
+    },
+    "subagent-claude-code": {
+      "package": "@deepseek-ai/dsh-subagent-claude-code",
+      "tier": "B",
+      "description": "Deployment-owned model, permission, environment, and process-release settings.",
+      "fields": [
+        {
+          "name": "providerName",
+          "kind": "string",
+          "default": "claude-code",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Provider name on `ctx.subagents` (default `claude-code`)."
+        },
+        {
+          "name": "model",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Native Claude model fixed for this instance; omitted to inherit Claude settings."
+        },
+        {
+          "name": "env",
+          "kind": "json",
+          "default": {},
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Explicit environment entries layered over the subprocess seam's credential-scrubbed parent environment."
+        },
+        {
+          "name": "permissionMode",
+          "kind": "enum",
+          "default": "dontAsk",
+          "nullable": false,
+          "enumValues": [
+            "dontAsk",
+            "acceptEdits",
+            "auto",
+            "plan",
+            "bypassPermissions"
+          ],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Native non-interactive mode fixed for this Provider instance. Defaults to `dontAsk`; `acceptEdits` accepts edits, `auto` uses the native classifier, `plan` returns a plan without approving execution, and `bypassPermissions` explicitly skips permission checks."
+        },
+        {
+          "name": "disposeGraceMs",
+          "kind": "number",
+          "default": 3000,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Grace in milliseconds between Claude Code managed-range termination tiers."
+        }
+      ]
+    },
+    "tool-subagent-claude-code": {
+      "package": "@deepseek-ai/dsh-tool-subagent",
+      "tier": "B",
+      "description": "Config: which registered provider this tool delegates to, plus child defaults.",
+      "fields": [
+        {
+          "name": "provider",
+          "kind": "string",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "The `ctx.subagents` provider name to start runs on (e.g. `spawn`, `acp`)."
+        },
+        {
+          "name": "toolName",
+          "kind": "string",
+          "default": "subagent",
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Model-facing tool name (default `subagent`). Each loaded instance must use a distinct name."
+        },
+        {
+          "name": "modelSelection",
+          "kind": "boolean",
+          "default": false,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "B",
+          "description": "Expose optional child `provider`, `model`, and `reasoning_effort` fields. Requires provider `agentOptions` support. Each call enforces the current Host setting, or restricts explicit selection to the current parent route."
         },
         {
           "name": "modelDiscovery",

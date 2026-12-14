@@ -2224,8 +2224,8 @@ fn dsh_config_snapshot(
     warnings: Vec<droidgear_core::dsh_config::DshMigrationWarning>,
 ) -> droidgear_core::dsh_config::DshConfigSnapshot {
     droidgear_core::dsh_config::DshConfigSnapshot {
-        schema_version: "0.2.1-rc.2".to_string(),
-        installed_version: Some("0.2.1".to_string()),
+        schema_version: "0.3.0-rc.2".to_string(),
+        installed_version: Some("0.3.0-rc.2".to_string()),
         profile: Some("desktop".to_string()),
         profile_patch_path: "/tmp/home/.dsh/profiles/desktop/cordis.patch.yml".to_string(),
         home_patch_path: "/tmp/home/.dsh/cordis.patch.yml".to_string(),
@@ -2374,8 +2374,8 @@ fn dsh_config_renders_header_tiered_entries_and_warnings() {
     for visible in [
         "Dsh Config",
         "Profile: desktop",
-        "Schema: 0.2.1-rc.2",
-        "Installed: 0.2.1",
+        "Schema: 0.3.0-rc.2",
+        "Installed: 0.3.0-rc.2",
         "Profile patch: /tmp/home/.dsh/profiles/desktop/cordis.patch.yml",
         "Patch hash: 0123456789abcdef",
         "Warnings (3)",

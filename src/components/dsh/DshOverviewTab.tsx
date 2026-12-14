@@ -41,6 +41,22 @@ export function DshOverviewTab() {
         return t('dsh.warning.DSH_CONFIG_AZURE_ROUTE_KEY.title')
       case 'DSH_CONFIG_IMAGE_DETAIL':
         return t('dsh.warning.DSH_CONFIG_IMAGE_DETAIL.title')
+      case 'DSH_CONFIG_IMAGE_MAX_BYTES':
+        return t('dsh.warning.DSH_CONFIG_IMAGE_MAX_BYTES.title')
+      case 'DSH_CONFIG_WEB_DEEPSEEK_LEGACY_FIELDS':
+        return t('dsh.warning.DSH_CONFIG_WEB_DEEPSEEK_LEGACY_FIELDS.title')
+      case 'DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD':
+        return t('dsh.warning.DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD.title')
+      case 'DSH_CONFIG_AGENT_LOOP_AGENTS':
+        return t('dsh.warning.DSH_CONFIG_AGENT_LOOP_AGENTS.title')
+      case 'DSH_CONFIG_RENAMED_ENTRY':
+        return t('dsh.warning.DSH_CONFIG_RENAMED_ENTRY.title')
+      case 'DSH_CONFIG_REMOVED_ENTRY':
+        return t('dsh.warning.DSH_CONFIG_REMOVED_ENTRY.title')
+      case 'DSH_CONFIG_RETIRED_BUNDLE':
+        return t('dsh.warning.DSH_CONFIG_RETIRED_BUNDLE.title')
+      case 'DSH_CONFIG_UNKNOWN_BUNDLE':
+        return t('dsh.warning.DSH_CONFIG_UNKNOWN_BUNDLE.title')
       case 'DSH_CONFIG_VERSION_MISMATCH':
         return t('dsh.warning.DSH_CONFIG_VERSION_MISMATCH.title')
       case 'DSH_CONFIG_HOME_SHADOW':
@@ -66,6 +82,22 @@ export function DshOverviewTab() {
         return t('dsh.warning.DSH_CONFIG_AZURE_ROUTE_KEY.hint')
       case 'DSH_CONFIG_IMAGE_DETAIL':
         return t('dsh.warning.DSH_CONFIG_IMAGE_DETAIL.hint')
+      case 'DSH_CONFIG_IMAGE_MAX_BYTES':
+        return t('dsh.warning.DSH_CONFIG_IMAGE_MAX_BYTES.hint')
+      case 'DSH_CONFIG_WEB_DEEPSEEK_LEGACY_FIELDS':
+        return t('dsh.warning.DSH_CONFIG_WEB_DEEPSEEK_LEGACY_FIELDS.hint')
+      case 'DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD':
+        return t('dsh.warning.DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD.hint')
+      case 'DSH_CONFIG_AGENT_LOOP_AGENTS':
+        return t('dsh.warning.DSH_CONFIG_AGENT_LOOP_AGENTS.hint')
+      case 'DSH_CONFIG_RENAMED_ENTRY':
+        return t('dsh.warning.DSH_CONFIG_RENAMED_ENTRY.hint')
+      case 'DSH_CONFIG_REMOVED_ENTRY':
+        return t('dsh.warning.DSH_CONFIG_REMOVED_ENTRY.hint')
+      case 'DSH_CONFIG_RETIRED_BUNDLE':
+        return t('dsh.warning.DSH_CONFIG_RETIRED_BUNDLE.hint')
+      case 'DSH_CONFIG_UNKNOWN_BUNDLE':
+        return t('dsh.warning.DSH_CONFIG_UNKNOWN_BUNDLE.hint')
       case 'DSH_CONFIG_VERSION_MISMATCH':
         return t('dsh.warning.DSH_CONFIG_VERSION_MISMATCH.hint', {
           schemaVersion: snapshot.schemaVersion,
@@ -111,7 +143,7 @@ export function DshOverviewTab() {
           </p>
         ) : (
           <ul className="space-y-3">
-            {snapshot.warnings.map(warning => {
+            {snapshot.warnings.map((warning, index) => {
               const severity = severityOf(warning.severity)
               const Icon =
                 severity === 'error'
@@ -134,7 +166,7 @@ export function DshOverviewTab() {
 
               return (
                 <li
-                  key={`${warning.code}:${warning.entryId ?? 'profile'}`}
+                  key={`${warning.code}:${warning.entryId ?? index}`}
                   data-warning-code={warning.code}
                   className="space-y-1 rounded-md border p-3"
                 >

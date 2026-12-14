@@ -73,7 +73,9 @@ describe('DshConfigPage', () => {
     await user.click(screen.getByRole('tab', { name: 'General' }))
     expect(screen.getByText('general content')).toBeInTheDocument()
     expect(
-      screen.getByText('Language, theme, chat display, and developer tools')
+      screen.getByText(
+        'Language, theme, chat display, Computer use, recommendations, and developer tools'
+      )
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: 'Advanced' }))
