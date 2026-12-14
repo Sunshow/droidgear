@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.5.0
+
+**New Features / 新功能**
+
+- Google Antigravity support (GUI + TUI): manage CLI settings in `~/.gemini/antigravity-cli/settings.json` (lossless `0600` writes that omit defaults and preserve unknown keys — default model & Orchestrator planner/executor, `agentMode`, `toolPermission`, `artifactReviewPolicy`, terminal sandbox, non-workspace access, fine-grained `permissions`, `trustedWorkspaces`, and display/usage indicators); edit Desktop-shared `userSettings` in `~/.gemini/config/config.json` with a read-only plugins list; manage shared MCP servers in `~/.gemini/config/mcp_config.json` (Stdio & Streamable HTTP); browse merged read-only CLI + Desktop session history with source filtering, workspace grouping, thinking/tool rendering, token/cache stats, live watching, and `agy --resume <id>`; detect `agy` / Desktop, fetch models and quota (`agy models` / `agy usage --json`), preview display settings, and launch from the built-in/external terminal or TUI (`droidgear-tui run antigravity`) / Google Antigravity 支持（GUI + TUI）：无损读写 `~/.gemini/antigravity-cli/settings.json`（`0600`，省略默认值并保留未知键——默认模型与 Orchestrator planner/executor、`agentMode`、`toolPermission`、`artifactReviewPolicy`、终端沙箱、非工作区访问、细粒度 `permissions`、`trustedWorkspaces` 以及外观/用量指示器）；编辑 Desktop 共享的 `~/.gemini/config/config.json` 中 `userSettings` 并只读展示 plugins；管理共用 MCP（`~/.gemini/config/mcp_config.json`，Stdio 与 Streamable HTTP）；合并浏览 CLI + Desktop 只读会话历史（来源筛选、按工作区分组、思考/工具展示、Token/缓存统计、实时监听、`agy --resume <id>`）；检测 `agy` / Desktop、拉取模型与配额、预览显示设置，并从内置/外部终端或 TUI 启动
+
+**Improvements / 改进**
+
+- Faster cross-tool session lists: shared file-fingerprint + bounded LRU cache (`(path, len, mtime)`) avoids re-parsing unchanged session files/DBs, and a coalesced session watcher reduces redundant reloads across Droid, Codex, Dsh, Pi, OMP, Hermes, MiniMax, and Antigravity / 跨工具会话列表提速：共享文件指纹与有界 LRU 缓存（`(path, len, mtime)`）避免重复解析未变更的会话文件/数据库，合并式会话监听减少 Droid、Codex、Dsh、Pi、OMP、Hermes、MiniMax 与 Antigravity 的冗余重载
+
 ## v1.4.5
 
 **New Features / 新功能**
