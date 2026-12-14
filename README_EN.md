@@ -135,6 +135,7 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 - **Registry-Driven Models** - Enrich Pi provider models from the built-in model registry, with provider-neutral thinking level mapping. Models whose Anthropic profile is `anthropic-adaptive` (such as `claude-opus-5-5`) get `compat.forceAdaptiveThinking`; an explicit opt-out already stored on the model is kept
 - **Upstream Field Alignment** - Model `type`, `baseUrl`, `inputLimits`, `promptCache`, `samplingParams` (including per thinking level), provider `name`, and every `compat` flag are editable; applying a profile merges over the live file, so unknown keys and `$schema` survive
 - **Startup Model** - A default-model card (GUI) and the TUI `D` / `M` / `T` / `x` keys read and write `defaultProvider` / `defaultModel` / `defaultThinkingLevel` in `~/.pi/agent/settings.json`; an apply that strands the startup model re-points it at the first available model and says why
+- **Subscriptions & Google AI Ultra** - Manage the full Pi subscriptions catalog in `~/.pi/agent/auth.json` (10 plans / 18 provider IDs): OAuth account sign-in (Google AI Ultra with PKCE + DPoP, OpenAI Codex, OpenAI, GitHub Copilot, Kimi, Meta, xAI) and plan API keys (OpenCode Go, Z.ai, Qwen/Xiaomi token plans, and more). Login / check / logout / model listing delegate to the installed `pi` CLI; connection tests copy only the target auth entry and redact secrets. GUI embeds this in the Providers page; TUI opens it from the Pi screen with `S`/`u`
 
 ### Dsh (DeepSeek Harness) Support
 
@@ -243,7 +244,7 @@ The TUI version supports the following configuration management features:
 - **OpenCode Profiles**: Provider/Auth configuration management
 - **OpenClaw Profiles**: Configuration management and apply (with Subagents/Helpers nav entries)
 - **Hermes Profiles**: Configuration management and apply, including a read-only session browser (`state.db`)
-- **Pi Profiles**: Provider/Model configuration management and apply, with `D` / `M` / `T` / `x` for the startup model
+- **Pi Profiles**: Provider/Model configuration management and apply, with `D` / `M` / `T` / `x` for the startup model and `S`/`u` for subscriptions / Google AI Ultra
 - **Dsh**: Visual profile configuration (`c`), plus `llm-pi-ai.providers` and credential management (channel import, model fetching, the official DeepSeek API key, default reasoning, and the default model)
 - **Copilot Profiles**: BYOK profile configuration and apply (with channel import and temporary run)
 - **OMP**: Custom provider CRUD, channel import and model JSON editing (`models.yml`), plus the 15 `config.yml` roles, default thinking level and model presets

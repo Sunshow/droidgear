@@ -135,6 +135,7 @@ GUI 的 MCP「快速添加」卡片或 TUI MCP 列表的 `b` 键会打开百智�
 - **模型注册表驱动** - 从内置模型注册表丰富 Pi Provider 模型，支持与 Provider 无关的思考级别映射。Anthropic 编码为 `anthropic-adaptive` 的模型（如 `claude-opus-5-5`）会写入 `compat.forceAdaptiveThinking`，已显式关闭的配置会保留
 - **上游字段对齐** - 模型 `type`、`baseUrl`、`inputLimits`、`promptCache`、`samplingParams`（含按思考级别）、Provider `name` 与全部 `compat` 开关均可读写；应用 Profile 为合并写入，未知键与 `$schema` 保留
 - **启动模型** - 默认模型卡片（GUI）与 TUI 的 `D` / `M` / `T` / `x` 按键读写 `~/.pi/agent/settings.json` 的 `defaultProvider` / `defaultModel` / `defaultThinkingLevel`；应用 Profile 后若默认模型失效，会自动改指到第一个可用模型并说明原因
+- **订阅与 Google AI Ultra** - 在 `~/.pi/agent/auth.json` 管理完整 Pi 订阅目录（10 个计划 / 18 个 Provider ID）：OAuth 账号登录（含 Google AI Ultra 的 PKCE + DPoP、OpenAI Codex、OpenAI、GitHub Copilot、Kimi、Meta、xAI）与计划 API Key（OpenCode Go、Z.ai、Qwen/小米 Token 计划等）。登录/检查/登出/模型列表委托已安装的 `pi` CLI；连通检测只复制目标认证条目并脱敏。GUI 嵌入 Providers 页；TUI 在 Pi 屏按 `S`/`u` 进入
 
 ### Dsh（DeepSeek Harness）支持
 
@@ -242,7 +243,7 @@ TUI 版本支持以下配置管理功能：
 - **OpenCode Profile**：Provider/Auth 配置管理
 - **OpenClaw Profile**：配置管理与应用（含 Subagents/Helpers 导航入口）
 - **Hermes Profile**：配置管理与应用，含会话浏览（只读 `state.db`）
-- **Pi Profile**：Provider/Model 配置管理与应用，`D` / `M` / `T` / `x` 编辑启动模型
+- **Pi Profile**：Provider/Model 配置管理与应用，`D` / `M` / `T` / `x` 编辑启动模型，`S`/`u` 管理订阅与 Google AI Ultra
 - **Dsh**：Profile 可视化配置（按 `c`）、`llm-pi-ai.providers` 与凭据管理（含渠道导入、模型拉取、官方 DeepSeek API Key、默认思考强度与默认模型）
 - **Copilot Profile**：BYOK Profile 配置管理与应用（含渠道导入、临时运行）
 - **OMP**：自定义 Provider（`models.yml`）增删改与渠道导入、模型字段 JSON 编辑，以及 `config.yml` 的 15 个模型角色、默认思考级别与模型预设
