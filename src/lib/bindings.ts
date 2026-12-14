@@ -1888,6 +1888,105 @@ async testPiProviderConnection(providerId: string, config: PiProviderConfig) : P
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Read status for all Pi subscription providers (`~/.pi/agent/auth.json` + Pi CLI probe).
+ */
+async getPiSubscriptionsStatus() : Promise<Result<PiSubscriptionsStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_pi_subscriptions_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Verify and refresh credentials for one subscription provider via `pi auth check`.
+ */
+async checkPiSubscriptionAuth(providerId: string) : Promise<Result<PiSubscriptionCheckResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_pi_subscription_auth", { providerId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Save a plan API key directly into `~/.pi/agent/auth.json`.
+ */
+async savePiSubscriptionApiKey(providerId: string, apiKey: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_pi_subscription_api_key", { providerId, apiKey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Sign out / remove stored credentials for one subscription provider.
+ */
+async logoutPiSubscription(providerId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("logout_pi_subscription", { providerId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Build the command + environment to run `pi auth login <provider>` inside the in-app terminal.
+ */
+async getPiSubscriptionLoginPlan(providerId: string, useApiKey: boolean, noBrowser: boolean) : Promise<Result<PiSubscriptionLoginPlan, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_pi_subscription_login_plan", { providerId, useApiKey, noBrowser }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Launch `pi auth login <provider>` in the user's preferred external terminal.
+ */
+async launchPiSubscriptionLogin(providerId: string, useApiKey: boolean, noBrowser: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("launch_pi_subscription_login", { providerId, useApiKey, noBrowser }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * List available models for a subscription provider (via `pi --offline --list-models` with cache fallback).
+ */
+async listPiSubscriptionModels(providerId: string) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_pi_subscription_models", { providerId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Test a Pi subscription provider using an isolated temporary config and its single auth.json entry.
+ */
+async testPiSubscriptionConnection(providerId: string, modelId: string | null) : Promise<Result<PiProviderTestResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("test_pi_subscription_connection", { providerId, modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Build a safe `models.json` overlay preset for a subscription provider.
+ */
+async getPiSubscriptionOverlayPreset(providerId: string) : Promise<Result<PiProviderConfig, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_pi_subscription_overlay_preset", { providerId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async listPiSessions() : Promise<Result<PiSessionSummary[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_pi_sessions") };
@@ -4852,6 +4951,7 @@ export type OutputStructure = "flat" |
  * selection that came out of the reconcile pass.
  */
 export type PiApplyResult = { id: string; appliedProviders: string[]; startup: PiSettings; startupAdjusted: boolean; startupReasons: string[] }
+export type PiCliStatus = { installed: boolean; program?: string | null; version?: string | null; supportsGoogleAiUltra: boolean; error?: string | null }
 /**
  * Pi compatibility configuration. Unknown fields are retained for newer pi versions.
  */
@@ -4865,7 +4965,7 @@ forceAdaptiveThinking?: boolean | null; openRouterRouting?: JsonValue | null; ve
 /**
  * Pi config status
  */
-export type PiConfigStatus = { configExists: boolean; configPath: string }
+export type PiConfigStatus = { configExists: boolean; configPath: string; authExists: boolean; authPath: string }
 /**
  * Current Pi configuration (from `~/.pi/agent/models.json`)
  * 
@@ -4921,6 +5021,18 @@ export type PiSettings = { defaultProvider?: string | null; defaultModel?: strin
  * TUI render one shape.
  */
 export type PiSettingsStatus = { defaultProvider?: string | null; defaultModel?: string | null; defaultThinkingLevel?: string | null; settingsExists: boolean; settingsPath: string }
+export type PiSubscriptionAuthKind = "oauth" | "apiKey" | "oauthOrApiKey"
+export type PiSubscriptionAuthState = "notConfigured" | "connectedOauth" | "oauthAccessExpired" | "connectedApiKey" | "connectedEnv" | "malformed"
+export type PiSubscriptionCatalogItem = { providerId: string; familyId: string; name: string; variantLabel?: string | null; authKind: PiSubscriptionAuthKind; loginFlow: PiSubscriptionLoginFlow; supportsNoBrowser: boolean; envVars: string[]; defaultModel: string; builtinModels: string[]; minPiVersion?: string | null; keyPrefixHint?: string | null; guideUrl?: string | null; termsUrl?: string | null; expiryHintKey?: string | null }
+export type PiSubscriptionCheckResult = { providerId: string; 
+/**
+ * `"ready"` | `"not_ready"` | `"invalid"`
+ */
+status: string; authType?: string | null; reason?: string | null; message: string }
+export type PiSubscriptionLoginFlow = "browser" | "browserOrDeviceCode" | "deviceCode" | "apiKey"
+export type PiSubscriptionLoginPlan = { providerId: string; program: string; args: string[]; command: string; env: Partial<{ [key in string]: string }> }
+export type PiSubscriptionStatusItem = { providerId: string; state: PiSubscriptionAuthState; storedType?: string | null; activeEnvVar?: string | null; accessExpiresAt?: number | null; hasRefreshToken: boolean; hasDpopKey: boolean; accountModelsCount?: number | null; availableModels: string[]; liveOverlayConfigured: boolean; cliSupported: boolean; error?: string | null }
+export type PiSubscriptionsStatus = { authPath: string; authExists: boolean; authParseError?: string | null; cli: PiCliStatus; catalog: PiSubscriptionCatalogItem[]; items: PiSubscriptionStatusItem[] }
 export type PiTokenUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheCreationTokens: number; reasoningTokens: number; totalTokens: number; cost: number }
 export type PortableUpdateInfo = { version: string; body: string | null; pubDate: string | null; url: string; signature: string; sha256: string; releaseUrl: string }
 /**

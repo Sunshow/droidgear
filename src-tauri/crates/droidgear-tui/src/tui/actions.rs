@@ -98,8 +98,12 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
             provider_id,
             config,
         } => {
-            let result = droidgear_core::pi::test_pi_provider_connection(&provider_id, *config)
-                .map_err(anyhow::Error::msg)?;
+            let result = droidgear_core::pi::test_pi_provider_connection_for_home(
+                &app.home_dir,
+                &provider_id,
+                *config,
+            )
+            .map_err(anyhow::Error::msg)?;
             if result.success {
                 app.set_toast(
                     format!(
@@ -113,6 +117,58 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
                     result
                         .error
                         .unwrap_or_else(|| "Pi provider test failed".to_string()),
+                    true,
+                );
+            }
+            Ok(())
+        }
+        Action::PiLoginSubscription {
+            provider_id,
+            use_api_key,
+            no_browser,
+        } => {
+            droidgear_core::pi_subscriptions::run_pi_subscription_login_interactive_for_home(
+                &app.home_dir,
+                &provider_id,
+                use_api_key,
+                no_browser,
+            )
+            .map_err(anyhow::Error::msg)?;
+            app.set_toast(format!("Signed in to {provider_id}"), false);
+            Ok(())
+        }
+        Action::PiCheckSubscriptionAuth { provider_id } => {
+            let check = droidgear_core::pi_subscriptions::check_pi_subscription_auth_for_home(
+                &app.home_dir,
+                &provider_id,
+            )
+            .map_err(anyhow::Error::msg)?;
+            app.set_toast(check.message, check.status != "ready");
+            Ok(())
+        }
+        Action::TestPiSubscription {
+            provider_id,
+            model_id,
+        } => {
+            let result = droidgear_core::pi::test_pi_subscription_connection_for_home(
+                &app.home_dir,
+                &provider_id,
+                model_id.as_deref(),
+            )
+            .map_err(anyhow::Error::msg)?;
+            if result.success {
+                app.set_toast(
+                    format!(
+                        "Pi subscription connected: {} / {} ({}ms)",
+                        result.provider_id, result.model_id, result.latency_ms
+                    ),
+                    false,
+                );
+            } else {
+                app.set_toast(
+                    result
+                        .error
+                        .unwrap_or_else(|| "Pi subscription test failed".to_string()),
                     true,
                 );
             }

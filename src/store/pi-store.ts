@@ -9,6 +9,9 @@ import {
   type PiCurrentConfig,
   type PiSettings,
   type PiSettingsStatus,
+  type PiSubscriptionCheckResult,
+  type PiSubscriptionsStatus,
+  type StartupOptions,
 } from '@/lib/bindings'
 
 interface PiState {
@@ -22,11 +25,25 @@ interface PiState {
   settings: PiSettingsStatus | null
   /** Providers as they exist in the live models.json — the default-model options. */
   liveProviders: Record<string, PiProviderConfig>
+  /** Merged startup provider/model options (models.json + models-store.json + authenticated subscriptions). */
+  startupOptions: StartupOptions | null
+  /** Subscription providers status (~/.pi/agent/auth.json + Pi CLI probe). */
+  subscriptionsStatus: PiSubscriptionsStatus | null
+  isLoadingSubscriptions: boolean
   loadProfiles: () => Promise<void>
   loadActiveProfileId: () => Promise<void>
   loadConfigStatus: () => Promise<void>
   loadSettings: () => Promise<void>
   saveSettings: (settings: PiSettings) => Promise<void>
+  loadSubscriptionsStatus: () => Promise<void>
+  checkSubscriptionAuth: (
+    providerId: string
+  ) => Promise<PiSubscriptionCheckResult | null>
+  saveSubscriptionApiKey: (
+    providerId: string,
+    apiKey: string
+  ) => Promise<boolean>
+  logoutSubscription: (providerId: string) => Promise<boolean>
   selectProfile: (id: string) => void
   createProfile: (name: string) => Promise<void>
   saveProfile: () => Promise<void>
@@ -51,6 +68,9 @@ export const usePiStore = create<PiState>()(
       configStatus: null,
       settings: null,
       liveProviders: {},
+      startupOptions: null,
+      subscriptionsStatus: null,
+      isLoadingSubscriptions: false,
 
       loadProfiles: async () => {
         set(
@@ -129,12 +149,15 @@ export const usePiStore = create<PiState>()(
       },
 
       // The startup model selection lives in settings.json, outside profiles,
-      // so it is read/written directly. models.json is read alongside it to
-      // offer the live providers/models as the dropdown options.
+      // so it is read/written directly. models.json and startup options are
+      // read alongside it to offer live + catalog + subscription dropdown choices.
       loadSettings: async () => {
-        const [settingsResult, liveResult] = await Promise.all([
+        const [settingsResult, liveResult, startupResult] = await Promise.all([
           commands.readPiSettings(),
           commands.readPiCurrentConfig(),
+          commands.listPiStartupOptions
+            ? commands.listPiStartupOptions().catch(() => null)
+            : Promise.resolve(null),
         ])
         if (settingsResult.status !== 'ok') {
           set(
@@ -156,6 +179,10 @@ export const usePiStore = create<PiState>()(
                     )
                   )
                 : {},
+            startupOptions:
+              startupResult && startupResult.status === 'ok'
+                ? startupResult.data
+                : null,
           },
           undefined,
           'pi/loadSettings/success'
@@ -169,6 +196,93 @@ export const usePiStore = create<PiState>()(
           return
         }
         await get().loadSettings()
+      },
+
+      loadSubscriptionsStatus: async () => {
+        if (!commands.getPiSubscriptionsStatus) return
+        set(
+          { isLoadingSubscriptions: true },
+          undefined,
+          'pi/loadSubscriptionsStatus/start'
+        )
+        try {
+          const result = await commands.getPiSubscriptionsStatus()
+          if (result.status === 'ok') {
+            set(
+              {
+                subscriptionsStatus: result.data,
+                isLoadingSubscriptions: false,
+              },
+              undefined,
+              'pi/loadSubscriptionsStatus/success'
+            )
+          } else {
+            set(
+              { error: result.error, isLoadingSubscriptions: false },
+              undefined,
+              'pi/loadSubscriptionsStatus/error'
+            )
+          }
+        } catch (e) {
+          set(
+            { error: String(e), isLoadingSubscriptions: false },
+            undefined,
+            'pi/loadSubscriptionsStatus/exception'
+          )
+        }
+      },
+
+      checkSubscriptionAuth: async providerId => {
+        const result = await commands.checkPiSubscriptionAuth(providerId)
+        if (result.status !== 'ok') {
+          set(
+            { error: result.error },
+            undefined,
+            'pi/checkSubscriptionAuth/error'
+          )
+          return null
+        }
+        await Promise.all([
+          get().loadSubscriptionsStatus(),
+          get().loadConfigStatus(),
+          get().loadSettings(),
+        ])
+        return result.data
+      },
+
+      saveSubscriptionApiKey: async (providerId, apiKey) => {
+        const result = await commands.savePiSubscriptionApiKey(
+          providerId,
+          apiKey
+        )
+        if (result.status !== 'ok') {
+          set(
+            { error: result.error },
+            undefined,
+            'pi/saveSubscriptionApiKey/error'
+          )
+          return false
+        }
+        await Promise.all([
+          get().loadSubscriptionsStatus(),
+          get().loadConfigStatus(),
+          get().loadSettings(),
+        ])
+        return true
+      },
+
+      logoutSubscription: async providerId => {
+        const result = await commands.logoutPiSubscription(providerId)
+        if (result.status !== 'ok') {
+          set({ error: result.error }, undefined, 'pi/logoutSubscription/error')
+          return false
+        }
+        await Promise.all([
+          get().loadSubscriptionsStatus(),
+          get().loadConfigStatus(),
+          get().loadSettings(),
+        ])
+        return true
       },
 
       selectProfile: id => {

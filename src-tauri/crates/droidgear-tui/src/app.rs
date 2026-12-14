@@ -28,6 +28,8 @@ use droidgear_core::{
     paths::{EffectivePath, EffectivePaths},
     pi::PiProfile,
     pi_sessions::PiSessionSummary,
+    pi_settings::PiSettingsStatus,
+    pi_subscriptions::PiSubscriptionsStatus,
     sessions::SessionSummary,
     specs::SpecFile,
     trusted_folders::TrustedFolder,
@@ -85,6 +87,7 @@ pub enum Screen {
     OpenClawSubagents,
     OpenClawSubagentDetail,
     Pi,
+    PiSubscriptions,
     PiProfile,
     PiProvider,
     PiModel,
@@ -262,6 +265,9 @@ pub enum ConfirmAction {
         id: String,
     },
     PiClearDefaults,
+    PiLogoutSubscription {
+        provider_id: String,
+    },
     PiDelete {
         id: String,
     },
@@ -648,6 +654,9 @@ pub enum InputAction {
     PiSetDefaultProvider,
     PiSetDefaultModel,
     PiSetDefaultThinkingLevel,
+    PiSaveSubscriptionApiKey {
+        provider_id: String,
+    },
     OmpCreateProfile,
     OmpDuplicate {
         id: String,
@@ -917,6 +926,9 @@ pub enum SelectAction {
         profile_id: String,
         provider_id: String,
     },
+    PiPickSubscriptionModelDefault {
+        provider_id: String,
+    },
     PiImportFromChannel {
         profile_id: String,
         provider_id: String,
@@ -1143,6 +1155,9 @@ pub struct App {
     pub pi_profiles: Vec<PiProfile>,
     pub pi_active_id: Option<String>,
     pub pi_index: usize,
+    pub pi_settings: Option<PiSettingsStatus>,
+    pub pi_subscriptions: Option<PiSubscriptionsStatus>,
+    pub pi_subscription_index: usize,
     pub pi_detail_id: Option<String>,
     pub pi_detail: Option<PiProfile>,
     pub pi_detail_field_index: usize,
@@ -1406,6 +1421,9 @@ impl App {
             pi_profiles: Vec::new(),
             pi_active_id: None,
             pi_index: 0,
+            pi_settings: None,
+            pi_subscriptions: None,
+            pi_subscription_index: 0,
             pi_detail_id: None,
             pi_detail: None,
             pi_detail_field_index: 0,
@@ -1749,6 +1767,7 @@ impl App {
             Screen::OpenClawProvider => Screen::OpenClawProfile,
             Screen::OpenClawModel => Screen::OpenClawProvider,
             Screen::OpenClawSubagentDetail => Screen::OpenClawSubagents,
+            Screen::PiSubscriptions => Screen::Pi,
             Screen::PiProfile => Screen::Pi,
             Screen::PiProvider => Screen::PiProfile,
             Screen::PiModel => Screen::PiProvider,
@@ -2049,6 +2068,14 @@ impl App {
         }
         if self.pi_index >= self.pi_profiles.len() {
             self.pi_index = self.pi_profiles.len().saturating_sub(1);
+        }
+        let pi_subscription_count = self
+            .pi_subscriptions
+            .as_ref()
+            .map(|s| s.catalog.len())
+            .unwrap_or(0);
+        if self.pi_subscription_index >= pi_subscription_count {
+            self.pi_subscription_index = pi_subscription_count.saturating_sub(1);
         }
         // PiProfile screen: 2 fields (Name, Description) + provider list
         let pi_detail_fields_count = 2;

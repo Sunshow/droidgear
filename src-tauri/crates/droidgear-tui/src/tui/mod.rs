@@ -108,7 +108,10 @@ use keys_opencode::{
     handle_opencode_provider_key,
 };
 use keys_paths::handle_paths_key;
-use keys_pi::{handle_pi_key, handle_pi_model_key, handle_pi_profile_key, handle_pi_provider_key};
+use keys_pi::{
+    handle_pi_key, handle_pi_model_key, handle_pi_profile_key, handle_pi_provider_key,
+    handle_pi_subscriptions_key,
+};
 use keys_pi_sessions::handle_pi_sessions_key;
 use keys_sessions::handle_sessions_key;
 use keys_specs::handle_specs_key;
@@ -193,6 +196,18 @@ enum Action {
     TestPiProvider {
         provider_id: String,
         config: Box<droidgear_core::pi::PiProviderConfig>,
+    },
+    PiLoginSubscription {
+        provider_id: String,
+        use_api_key: bool,
+        no_browser: bool,
+    },
+    PiCheckSubscriptionAuth {
+        provider_id: String,
+    },
+    TestPiSubscription {
+        provider_id: String,
+        model_id: Option<String>,
     },
     FetchDshModels {
         provider_id: String,
@@ -365,6 +380,7 @@ fn refresh_screen_data(app: &mut app::App) {
             refresh_openclaw_subagents(app);
         }
         app::Screen::Pi => refresh_pi(app),
+        app::Screen::PiSubscriptions => refresh_pi_subscriptions(app),
         app::Screen::PiProfile | app::Screen::PiProvider | app::Screen::PiModel => {
             refresh_pi(app);
             refresh_pi_detail(app);

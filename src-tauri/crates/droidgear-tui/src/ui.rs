@@ -420,6 +420,7 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
         app::Screen::OpenClawSubagents => draw_openclaw_subagents(frame, app, area),
         app::Screen::OpenClawSubagentDetail => draw_openclaw_subagent_detail(frame, app, area),
         app::Screen::Pi => draw_pi_profiles(frame, app, area),
+        app::Screen::PiSubscriptions => draw_pi_subscriptions(frame, app, area),
         app::Screen::PiProfile => draw_pi_profile(frame, app, area),
         app::Screen::PiProvider => draw_pi_provider(frame, app, area),
         app::Screen::PiModel => draw_pi_model(frame, app, area),
@@ -3431,19 +3432,230 @@ fn draw_missions(frame: &mut Frame, app: &app::App, area: Rect) {
 }
 
 fn draw_pi_profiles(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(4), Constraint::Min(0)].as_ref())
+        .split(area);
+
+    let default_model = match app.pi_settings.as_ref() {
+        Some(s) if s.default_provider.is_some() || s.default_model.is_some() => {
+            let p = s.default_provider.as_deref().unwrap_or("(auto)");
+            let m = s.default_model.as_deref().unwrap_or("(auto)");
+            let level = s
+                .default_thinking_level
+                .as_deref()
+                .map(|l| format!(" [{l}]"))
+                .unwrap_or_default();
+            format!("{p} / {m}{level}")
+        }
+        _ => "(automatic)".to_string(),
+    };
+
+    let subs_summary = match app.pi_subscriptions.as_ref() {
+        Some(status) => {
+            let connected: Vec<&str> = status
+                .items
+                .iter()
+                .filter(|item| {
+                    !matches!(
+                        item.state,
+                        droidgear_core::pi_subscriptions::PiSubscriptionAuthState::NotConfigured
+                    )
+                })
+                .map(|item| item.provider_id.as_str())
+                .collect();
+            if connected.is_empty() {
+                "none configured (press S/u to sign in)".to_string()
+            } else {
+                connected.join(", ")
+            }
+        }
+        None => "(loading...)".to_string(),
+    };
+
+    let summary = Paragraph::new(vec![
+        Line::from(vec![
+            Span::styled("Default Model : ", t.dim_style()),
+            Span::raw(default_model),
+        ]),
+        Line::from(vec![
+            Span::styled("Subscriptions : ", t.dim_style()),
+            Span::styled(subs_summary, t.key_style()),
+        ]),
+    ])
+    .block(block("Pi Global (settings.json / auth.json)"));
+    frame.render_widget(summary, chunks[0]);
+
     let active = app.pi_active_id.as_deref();
     let selected_index = app.pi_index;
     draw_profile_list(
         frame,
-        area,
+        chunks[1],
         "Pi Profiles",
         app.pi_profiles
             .iter()
             .map(|p| (p.name.as_str(), p.id.as_str())),
         active,
         selected_index,
-        "Up/Down: select  Enter/e: open  a: apply  n: new  c: copy  d: delete  r: refresh  q/Esc: back",
+        "Up/Down: select  Enter/e: open  S/u: subscriptions  a: apply  n: new  c: copy  d: del  D/M/T/x: defaults  r: refresh  q/Esc: back",
     );
+}
+
+fn draw_pi_subscriptions(frame: &mut Frame, app: &app::App, area: Rect) {
+    use droidgear_core::pi_subscriptions::{PiSubscriptionAuthKind, PiSubscriptionAuthState};
+
+    let t = theme();
+    let Some(status) = app.pi_subscriptions.as_ref() else {
+        let p = Paragraph::new(vec![Line::from(Span::styled(
+            "Loading Pi subscriptions...",
+            t.placeholder_style(),
+        ))])
+        .block(block("Pi Subscriptions (auth.json)"));
+        frame.render_widget(p, area);
+        return;
+    };
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Length(4),
+                Constraint::Min(0),
+                Constraint::Length(5),
+                Constraint::Length(2),
+            ]
+            .as_ref(),
+        )
+        .split(area);
+
+    let cli_line = if status.cli.installed {
+        format!(
+            "pi {}",
+            status.cli.version.as_deref().unwrap_or("(version unknown)")
+        )
+    } else {
+        "pi CLI not found in PATH".to_string()
+    };
+    let default_line = match app.pi_settings.as_ref() {
+        Some(s) if s.default_provider.is_some() || s.default_model.is_some() => format!(
+            "{} / {}",
+            s.default_provider.as_deref().unwrap_or("(auto)"),
+            s.default_model.as_deref().unwrap_or("(auto)")
+        ),
+        _ => "(automatic)".to_string(),
+    };
+    let header = Paragraph::new(vec![
+        Line::from(vec![
+            Span::styled("CLI / Auth: ", t.dim_style()),
+            Span::styled(
+                cli_line,
+                if status.cli.installed {
+                    t.success_fg_style()
+                } else {
+                    t.error_style()
+                },
+            ),
+            Span::styled(format!("  |  {}", status.auth_path), t.dim_style()),
+        ]),
+        Line::from(vec![
+            Span::styled("Default   : ", t.dim_style()),
+            Span::raw(default_line),
+        ]),
+    ])
+    .block(block("Pi Subscriptions (auth.json)"));
+    frame.render_widget(header, chunks[0]);
+
+    let mut rows: Vec<ListItem> = Vec::new();
+    for catalog in &status.catalog {
+        let item = status
+            .items
+            .iter()
+            .find(|entry| entry.provider_id == catalog.provider_id);
+        let (state_text, state_style) = match item.map(|e| e.state) {
+            Some(PiSubscriptionAuthState::ConnectedOauth) => ("OAuth OK", t.success_fg_style()),
+            Some(PiSubscriptionAuthState::OauthAccessExpired) => {
+                ("Refresh needed", t.warning_style())
+            }
+            Some(PiSubscriptionAuthState::ConnectedApiKey) => ("API Key", t.success_fg_style()),
+            Some(PiSubscriptionAuthState::ConnectedEnv) => ("Env", t.key_style()),
+            Some(PiSubscriptionAuthState::Malformed) => ("Invalid", t.error_style()),
+            _ => ("Not set", t.dim_style()),
+        };
+        let label = match catalog.variant_label.as_deref() {
+            Some(v) => format!("{} — {v}", catalog.name),
+            None => catalog.name.clone(),
+        };
+        let kind_tag = match catalog.auth_kind {
+            PiSubscriptionAuthKind::Oauth => "OAuth",
+            PiSubscriptionAuthKind::ApiKey => "Key",
+            PiSubscriptionAuthKind::OauthOrApiKey => "OAuth/Key",
+        };
+        rows.push(ListItem::new(Line::from(vec![
+            Span::raw(format!("{:<32}", label)),
+            Span::styled(format!(" {:<28}", catalog.provider_id), t.dim_style()),
+            Span::styled(format!(" [{kind_tag:<9}] "), t.dim_style()),
+            Span::styled(state_text, state_style),
+        ])));
+    }
+
+    let selected = (!status.catalog.is_empty()).then_some(app.pi_subscription_index);
+    let list = List::new(rows)
+        .block(block("Subscription Plans"))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[1], selected);
+
+    // Detail panel for selected plan
+    let mut detail_lines: Vec<Line> = Vec::new();
+    if let Some(catalog) = status.catalog.get(app.pi_subscription_index) {
+        let item = status
+            .items
+            .iter()
+            .find(|entry| entry.provider_id == catalog.provider_id);
+        let models_preview = item
+            .map(|e| e.available_models.join(", "))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| catalog.default_model.clone());
+        detail_lines.push(Line::from(vec![
+            Span::styled("Models: ", t.dim_style()),
+            Span::raw(models_preview),
+        ]));
+        if catalog.expiry_hint_key.as_deref() == Some("sevenDays") {
+            detail_lines.push(Line::from(Span::styled(
+                "Note: Google ends sign-in after 7 days. Unpaid Services terms: https://ai.google.dev/gemini-api/terms#unpaid-services",
+                t.dim_style(),
+            )));
+        } else if catalog.expiry_hint_key.as_deref() == Some("noAutoRefresh") {
+            detail_lines.push(Line::from(Span::styled(
+                "Note: Meta sign-in cannot auto-refresh; sign in again when it expires.",
+                t.dim_style(),
+            )));
+        } else if let Some(prefix) = catalog.key_prefix_hint.as_deref() {
+            detail_lines.push(Line::from(Span::styled(
+                format!("Note: Plan key prefix is typically {prefix} (not pay-per-use key)."),
+                t.dim_style(),
+            )));
+        }
+        if let Some(err) = item.and_then(|e| e.error.as_deref()) {
+            detail_lines.push(Line::from(Span::styled(err, t.error_style())));
+        } else if item.is_some_and(|e| !e.cli_supported) {
+            if let Some(min_ver) = catalog.min_pi_version.as_deref() {
+                detail_lines.push(Line::from(Span::styled(
+                    format!("Requires Pi CLI >= {min_ver} (run `pi update`)."),
+                    t.warning_style(),
+                )));
+            }
+        }
+    }
+    let detail = Paragraph::new(detail_lines)
+        .block(block("Details"))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(detail, chunks[2]);
+
+    let help = help_paragraph(
+        "Up/Down: select  l: login  b: no-browser  k: set key  v: verify  t: test  Enter/m: set default  o: overlay  d/x: logout  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[3]);
 }
 
 fn draw_pi_profile(frame: &mut Frame, app: &app::App, area: Rect) {
@@ -3590,6 +3802,8 @@ fn draw_pi_provider(frame: &mut Frame, app: &app::App, area: Rect) {
         .api_key
         .as_deref()
         .is_some_and(|k| !k.trim().is_empty());
+    let is_oauth_sub =
+        droidgear_core::pi_subscriptions::is_pi_oauth_subscription_provider(&provider_id);
 
     let provider_fields: Vec<(&str, String)> = vec![
         (
@@ -3601,6 +3815,8 @@ fn draw_pi_provider(frame: &mut Frame, app: &app::App, area: Rect) {
             "API Key",
             if api_key_set {
                 "********".to_string()
+            } else if is_oauth_sub {
+                "(OAuth via auth.json)".to_string()
             } else {
                 "(not set)".to_string()
             },
@@ -3618,7 +3834,9 @@ fn draw_pi_provider(frame: &mut Frame, app: &app::App, area: Rect) {
             Line::from(format!("{label:>14}: {value}"))
         } else {
             let custom_style = match label {
-                "API Key" if value == "********" => Some(t.success_fg_style()),
+                "API Key" if value == "********" || value == "(OAuth via auth.json)" => {
+                    Some(t.success_fg_style())
+                }
                 _ => None,
             };
             field_line_custom(label, &value, 14, custom_style)

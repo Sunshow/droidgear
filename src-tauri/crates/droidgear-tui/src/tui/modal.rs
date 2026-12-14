@@ -1190,6 +1190,43 @@ pub(super) fn run_select_action(
             app.set_toast("Saved", false);
             Ok(())
         }
+        app::SelectAction::PiPickSubscriptionModelDefault { provider_id } => {
+            let Some(selected) = selected else {
+                return Ok(());
+            };
+            let mut settings = pi_settings_draft(app)?;
+            settings.default_provider = Some(provider_id.clone());
+            settings.default_model = Some(selected.clone());
+            if provider_id == droidgear_core::pi_subscriptions::GOOGLE_AI_ULTRA_PROVIDER_ID {
+                let valid = settings
+                    .default_thinking_level
+                    .as_deref()
+                    .is_some_and(|lvl| {
+                        matches!(
+                            (selected.as_str(), lvl),
+                            (
+                                "gemini-3.5-flash-lite",
+                                "minimal" | "low" | "medium" | "high"
+                            ) | ("gemini-4-carbon", "low" | "medium" | "high")
+                                | (
+                                    "gemini-4-hydrogen" | "gemini-4-neon",
+                                    "low" | "medium" | "high" | "xhigh"
+                                )
+                        )
+                    });
+                if !valid {
+                    settings.default_thinking_level = None;
+                }
+            }
+            droidgear_core::pi::save_pi_settings_for_home(&app.home_dir, &settings)
+                .map_err(anyhow::Error::msg)?;
+            refresh_pi_subscriptions(app);
+            app.set_toast(
+                format!("Default model set to {provider_id} / {selected}"),
+                false,
+            );
+            Ok(())
+        }
         app::SelectAction::DshSetProviderApi { provider_id } => {
             let Some(selected) = selected else {
                 return Ok(());
@@ -2649,6 +2686,16 @@ pub(super) fn run_confirm_action(
             droidgear_core::pi::clear_pi_settings_for_home(&app.home_dir)
                 .map_err(anyhow::Error::msg)?;
             app.set_toast("Startup model selection cleared", false);
+            Ok(())
+        }
+        app::ConfirmAction::PiLogoutSubscription { provider_id } => {
+            droidgear_core::pi_subscriptions::logout_pi_subscription_for_home(
+                &app.home_dir,
+                &provider_id,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_pi_subscriptions(app);
+            app.set_toast(format!("Signed out of {provider_id}"), false);
             Ok(())
         }
         app::ConfirmAction::PiDelete { id } => {
@@ -5199,6 +5246,17 @@ pub(super) fn run_input_action(
             droidgear_core::pi::save_pi_settings_for_home(&app.home_dir, &settings)
                 .map_err(anyhow::Error::msg)?;
             app.set_toast("Default thinking level saved", false);
+            Ok(())
+        }
+        app::InputAction::PiSaveSubscriptionApiKey { provider_id } => {
+            droidgear_core::pi_subscriptions::save_pi_subscription_api_key_for_home(
+                &app.home_dir,
+                &provider_id,
+                trimmed,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_pi_subscriptions(app);
+            app.set_toast(format!("Saved plan API key for {provider_id}"), false);
             Ok(())
         }
         app::InputAction::PiSetModelContextWindow {
