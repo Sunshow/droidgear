@@ -35,6 +35,7 @@ pub(super) fn handle_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
         app::Screen::OpenClawSubagents => handle_openclaw_subagents_key(app, code),
         app::Screen::OpenClawSubagentDetail => handle_openclaw_subagent_detail_key(app, code),
         app::Screen::Pi => handle_pi_key(app, code),
+        app::Screen::PiSubscriptions => handle_pi_subscriptions_key(app, code),
         app::Screen::PiProfile => handle_pi_profile_key(app, code),
         app::Screen::PiProvider => handle_pi_provider_key(app, code),
         app::Screen::PiModel => handle_pi_model_key(app, code),

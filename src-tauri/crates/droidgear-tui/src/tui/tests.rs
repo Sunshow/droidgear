@@ -3563,3 +3563,153 @@ fn antigravity_config_renders_display_preview_on_wide_and_hides_on_narrow() {
         .collect();
     assert!(!narrow_text.contains("Display Preview"));
 }
+
+#[test]
+fn pi_subscriptions_screen_navigation_actions_and_rendering() {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let temp = TempDir::new().unwrap();
+    let mut app = app::App::new(temp.path().to_path_buf());
+    app.screen = app::Screen::Pi;
+    refresh_pi(&mut app);
+
+    // Open embedded subscriptions screen via `S`
+    handle_key(&mut app, KeyCode::Char('S'));
+    assert_eq!(app.screen, app::Screen::PiSubscriptions);
+    let status = app
+        .pi_subscriptions
+        .as_ref()
+        .expect("subscriptions status loaded");
+    assert_eq!(status.catalog[0].provider_id, "google-ai-ultra");
+
+    // Render screen cleanly with TestBackend
+    let backend = TestBackend::new(120, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| crate::ui::draw(f, &app)).unwrap();
+    let rendered: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(rendered.contains("Pi Subscriptions (auth.json)"));
+    assert!(rendered.contains("Google AI Ultra plan"));
+    assert!(rendered.contains("google-ai-ultra"));
+
+    // `l` dispatches interactive OAuth login for google-ai-ultra
+    let login_action = handle_key(&mut app, KeyCode::Char('l'));
+    assert!(matches!(
+        login_action,
+        Some(Action::PiLoginSubscription {
+            ref provider_id,
+            use_api_key: false,
+            no_browser: false,
+        }) if provider_id == "google-ai-ultra"
+    ));
+
+    // `b` dispatches --no-browser login
+    let no_browser_action = handle_key(&mut app, KeyCode::Char('b'));
+    assert!(matches!(
+        no_browser_action,
+        Some(Action::PiLoginSubscription {
+            ref provider_id,
+            use_api_key: false,
+            no_browser: true,
+        }) if provider_id == "google-ai-ultra"
+    ));
+
+    // `k` rejects API key on OAuth-only google-ai-ultra
+    handle_key(&mut app, KeyCode::Char('k'));
+    assert!(app.modal.is_none());
+    assert!(app.toast_message().contains("OAuth"));
+
+    // `v` dispatches auth check, `t` dispatches connection test
+    assert!(matches!(
+        handle_key(&mut app, KeyCode::Char('v')),
+        Some(Action::PiCheckSubscriptionAuth { ref provider_id }) if provider_id == "google-ai-ultra"
+    ));
+    assert!(matches!(
+        handle_key(&mut app, KeyCode::Char('t')),
+        Some(Action::TestPiSubscription { ref provider_id, model_id: None }) if provider_id == "google-ai-ultra"
+    ));
+
+    // Enter opens default-model picker and saves settings.json
+    handle_key(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        app.modal,
+        Some(app::Modal::Select {
+            action: app::SelectAction::PiPickSubscriptionModelDefault { ref provider_id },
+            ..
+        }) if provider_id == "google-ai-ultra"
+    ));
+    handle_key(&mut app, KeyCode::Enter);
+    let settings = droidgear_core::pi::read_pi_settings_for_home(temp.path()).unwrap();
+    assert_eq!(
+        settings.default_provider.as_deref(),
+        Some("google-ai-ultra")
+    );
+    assert_eq!(settings.default_model.as_deref(), Some("gemini-4-hydrogen"));
+
+    // `o` creates a safe google-ai-ultra overlay in current profile and opens PiProvider
+    handle_key(&mut app, KeyCode::Char('o'));
+    assert_eq!(app.screen, app::Screen::PiProvider);
+    assert_eq!(
+        app.pi_current_provider_id().as_deref(),
+        Some("google-ai-ultra")
+    );
+    let detail = app.pi_detail.as_ref().unwrap();
+    let overlay = &detail.providers["google-ai-ultra"];
+    assert_eq!(overlay.api.as_deref(), Some("google-interactions"));
+    assert!(overlay.auth_header.is_none());
+    assert!(overlay.api_key.is_none());
+
+    // API selector on PiProvider includes google-interactions
+    app.pi_provider_field_index = 1;
+    handle_key(&mut app, KeyCode::Enter);
+    match &app.modal {
+        Some(app::Modal::Select { options, .. }) => {
+            assert!(options.contains(&"google-interactions".to_string()));
+        }
+        other => panic!("expected Select modal, got {other:?}"),
+    }
+    handle_key(&mut app, KeyCode::Esc);
+
+    // Save API key for a plan API-key subscription (`zai`) and confirm logout modal
+    app.screen = app::Screen::PiSubscriptions;
+    refresh_pi_subscriptions(&mut app);
+    let zai_idx = app
+        .pi_subscriptions
+        .as_ref()
+        .unwrap()
+        .catalog
+        .iter()
+        .position(|c| c.provider_id == "zai")
+        .unwrap();
+    app.pi_subscription_index = zai_idx;
+    handle_key(&mut app, KeyCode::Char('k'));
+    assert!(matches!(
+        app.modal,
+        Some(app::Modal::Input {
+            is_secret: true,
+            action: app::InputAction::PiSaveSubscriptionApiKey { ref provider_id },
+            ..
+        }) if provider_id == "zai"
+    ));
+    if let Some(app::Modal::Input { value, .. }) = &mut app.modal {
+        *value = "zai-plan-key".to_string();
+    }
+    handle_key(&mut app, KeyCode::Enter);
+    let auth_path = droidgear_core::pi_subscriptions::pi_auth_path_for_home(temp.path()).unwrap();
+    let auth_text = std::fs::read_to_string(auth_path).unwrap();
+    assert!(auth_text.contains("zai-plan-key"));
+
+    handle_key(&mut app, KeyCode::Char('d'));
+    assert!(matches!(
+        app.modal,
+        Some(app::Modal::Confirm {
+            action: app::ConfirmAction::PiLogoutSubscription { ref provider_id },
+            ..
+        }) if provider_id == "zai"
+    ));
+}

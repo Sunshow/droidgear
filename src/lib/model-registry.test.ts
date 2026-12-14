@@ -54,6 +54,14 @@ describe('model-registry capability coverage', () => {
       reasoning: false,
       input: ['text', 'image'],
     })
+    expect(findModelByIdOrAlias('gemini-3.5-flash-lite')).toMatchObject({
+      name: 'Gemini 3.5 Flash-Lite',
+      reasoning: true,
+      input: ['text', 'image'],
+      contextWindow: 1048576,
+      maxOutputTokens: 65536,
+      thinkingLevelMap: { off: null },
+    })
     expect(findModelByIdOrAlias('o3-mini')).toMatchObject({
       reasoning: true,
       input: ['text'],

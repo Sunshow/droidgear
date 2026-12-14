@@ -98,9 +98,205 @@ pub(super) fn handle_pi_key(app: &mut app::App, code: KeyCode) -> Option<Action>
                 action: app::ConfirmAction::PiClearDefaults,
             });
         }
+        KeyCode::Char('S') | KeyCode::Char('u') => {
+            app.pi_subscription_index = 0;
+            app.screen = app::Screen::PiSubscriptions;
+            refresh_pi_subscriptions(app);
+        }
         _ => {}
     }
     None
+}
+
+pub(super) fn handle_pi_subscriptions_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
+    match code {
+        KeyCode::Esc | KeyCode::Char('q') => app.go_back(),
+        KeyCode::Down => app.pi_subscription_index = app.pi_subscription_index.saturating_add(1),
+        KeyCode::Up => app.pi_subscription_index = app.pi_subscription_index.saturating_sub(1),
+        KeyCode::Char('r') => refresh_pi_subscriptions(app),
+        KeyCode::Char('l') => {
+            let Some((catalog, _)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            let use_api_key = matches!(
+                catalog.auth_kind,
+                droidgear_core::pi_subscriptions::PiSubscriptionAuthKind::ApiKey
+            );
+            return Some(Action::PiLoginSubscription {
+                provider_id: catalog.provider_id,
+                use_api_key,
+                no_browser: false,
+            });
+        }
+        KeyCode::Char('b') => {
+            let Some((catalog, _)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            if !catalog.supports_no_browser {
+                app.set_toast("Selected plan uses API key login; press k or l", true);
+                return None;
+            }
+            return Some(Action::PiLoginSubscription {
+                provider_id: catalog.provider_id,
+                use_api_key: false,
+                no_browser: true,
+            });
+        }
+        KeyCode::Char('k') => {
+            let Some((catalog, _)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            if matches!(
+                catalog.auth_kind,
+                droidgear_core::pi_subscriptions::PiSubscriptionAuthKind::Oauth
+            ) {
+                app.set_toast(
+                    format!("{} uses OAuth sign-in; press l to sign in", catalog.name),
+                    true,
+                );
+                return None;
+            }
+            let title = match catalog.key_prefix_hint.as_deref() {
+                Some(prefix) => format!("{} API key (prefix: {prefix})", catalog.provider_id),
+                None => format!("{} plan API key", catalog.provider_id),
+            };
+            app.modal = Some(app::Modal::Input {
+                title,
+                value: String::new(),
+                cursor: usize::MAX,
+                is_secret: true,
+                action: app::InputAction::PiSaveSubscriptionApiKey {
+                    provider_id: catalog.provider_id,
+                },
+            });
+        }
+        KeyCode::Char('v') => {
+            let Some((catalog, _)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            return Some(Action::PiCheckSubscriptionAuth {
+                provider_id: catalog.provider_id,
+            });
+        }
+        KeyCode::Char('t') => {
+            let Some((catalog, _)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            return Some(Action::TestPiSubscription {
+                provider_id: catalog.provider_id,
+                model_id: None,
+            });
+        }
+        KeyCode::Enter | KeyCode::Char('m') => {
+            let Some((catalog, item)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            let mut options = item.available_models;
+            if options.is_empty() {
+                options.push(catalog.default_model.clone());
+            }
+            let index = options
+                .iter()
+                .position(|id| id == &catalog.default_model)
+                .unwrap_or(0);
+            app.modal = Some(app::Modal::Select {
+                title: format!("Set default model for {}", catalog.provider_id),
+                options,
+                index,
+                action: app::SelectAction::PiPickSubscriptionModelDefault {
+                    provider_id: catalog.provider_id,
+                },
+            });
+        }
+        KeyCode::Char('o') => {
+            let Some((catalog, _)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            let target_profile_id = app
+                .pi_active_id
+                .clone()
+                .or_else(|| app.pi_profiles.first().map(|p| p.id.clone()));
+            let Some(profile_id) = target_profile_id else {
+                app.set_toast("No Pi profile available", true);
+                return None;
+            };
+            match droidgear_core::pi::get_pi_profile_for_home(&app.home_dir, &profile_id) {
+                Ok(mut profile) => {
+                    if !profile.providers.contains_key(&catalog.provider_id) {
+                        match droidgear_core::pi_subscriptions::pi_subscription_overlay_preset(
+                            &catalog.provider_id,
+                        ) {
+                            Ok(preset) => {
+                                profile
+                                    .providers
+                                    .insert(catalog.provider_id.clone(), preset);
+                                if let Err(e) = droidgear_core::pi::save_pi_profile_for_home(
+                                    &app.home_dir,
+                                    profile,
+                                ) {
+                                    app.set_toast(e, true);
+                                    return None;
+                                }
+                            }
+                            Err(e) => {
+                                app.set_toast(e, true);
+                                return None;
+                            }
+                        }
+                    }
+                    app.pi_detail_id = Some(profile_id);
+                    refresh_pi_detail(app);
+                    if let Some(detail) = app.pi_detail.as_ref() {
+                        let mut keys: Vec<String> = detail.providers.keys().cloned().collect();
+                        keys.sort_by_key(|a| a.to_lowercase());
+                        if let Some(idx) = keys.iter().position(|k| k == &catalog.provider_id) {
+                            app.pi_provider_index = idx;
+                            app.pi_provider_field_index = 0;
+                            app.pi_model_index = 0;
+                            app.screen = app::Screen::PiProvider;
+                        }
+                    }
+                }
+                Err(e) => app.set_toast(e, true),
+            }
+        }
+        KeyCode::Char('d') | KeyCode::Char('x') => {
+            let Some((catalog, item)) = selected_pi_subscription(app) else {
+                return None;
+            };
+            if item.stored_type.is_none() {
+                app.set_toast("No stored credentials in auth.json for this plan", true);
+                return None;
+            }
+            app.modal = Some(app::Modal::Confirm {
+                message: format!(
+                    "Sign out / remove stored credentials for '{}'?",
+                    catalog.provider_id
+                ),
+                action: app::ConfirmAction::PiLogoutSubscription {
+                    provider_id: catalog.provider_id,
+                },
+            });
+        }
+        _ => {}
+    }
+    None
+}
+
+fn selected_pi_subscription(
+    app: &app::App,
+) -> Option<(
+    droidgear_core::pi_subscriptions::PiSubscriptionCatalogItem,
+    droidgear_core::pi_subscriptions::PiSubscriptionStatusItem,
+)> {
+    let status = app.pi_subscriptions.as_ref()?;
+    let catalog = status.catalog.get(app.pi_subscription_index)?.clone();
+    let item = status
+        .items
+        .iter()
+        .find(|entry| entry.provider_id == catalog.provider_id)?
+        .clone();
+    Some((catalog, item))
 }
 
 pub(super) fn handle_pi_profile_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
@@ -297,8 +493,10 @@ pub(super) fn handle_pi_provider_key(app: &mut app::App, code: KeyCode) -> Optio
                 let options = vec![
                     "openai-completions".to_string(),
                     "openai-responses".to_string(),
+                    "openai-codex-responses".to_string(),
                     "anthropic-messages".to_string(),
                     "google-generative-ai".to_string(),
+                    "google-interactions".to_string(),
                 ];
                 let index = config
                     .api

@@ -309,6 +309,18 @@ pub(super) fn refresh_pi(app: &mut app::App) {
         Ok(id) => app.pi_active_id = id,
         Err(e) => app.set_toast(e, true),
     }
+
+    app.pi_settings = droidgear_core::pi::read_pi_settings_for_home(&app.home_dir).ok();
+    app.pi_subscriptions =
+        droidgear_core::pi_subscriptions::read_pi_subscriptions_status_for_home(&app.home_dir).ok();
+}
+
+pub(super) fn refresh_pi_subscriptions(app: &mut app::App) {
+    app.pi_settings = droidgear_core::pi::read_pi_settings_for_home(&app.home_dir).ok();
+    match droidgear_core::pi_subscriptions::read_pi_subscriptions_status_for_home(&app.home_dir) {
+        Ok(status) => app.pi_subscriptions = Some(status),
+        Err(e) => app.set_toast(e, true),
+    }
 }
 
 pub(super) fn refresh_pi_detail(app: &mut app::App) {

@@ -142,4 +142,58 @@ describe('Pi ProviderCard', () => {
       screen.getByRole('button', { name: 'Test Connection' })
     ).toBeEnabled()
   })
+
+  it('shows OAuth subscription status and enables testing for google-ai-ultra without custom models', async () => {
+    const user = userEvent.setup()
+    commandMocks.testPiProviderConnection.mockResolvedValue({
+      status: 'ok',
+      data: {
+        success: true,
+        providerId: 'google-ai-ultra',
+        modelId: 'gemini-4-hydrogen',
+        latencyMs: 210,
+        responseText: 'OK',
+      },
+    })
+
+    const ultraOverlay = {
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      api: 'google-interactions',
+      models: [],
+    }
+
+    render(
+      <ProviderCard
+        providerId="google-ai-ultra"
+        config={ultraOverlay}
+        subscriptionStatus={{
+          providerId: 'google-ai-ultra',
+          state: 'connectedOauth',
+          storedType: 'oauth',
+          activeEnvVar: null,
+          accessExpiresAt: Date.now() + 3_600_000,
+          hasRefreshToken: true,
+          hasDpopKey: true,
+          accountModelsCount: null,
+          availableModels: ['gemini-4-hydrogen'],
+          liveOverlayConfigured: true,
+          cliSupported: true,
+          error: null,
+        }}
+        onEdit={() => undefined}
+        onDelete={() => undefined}
+      />
+    )
+
+    expect(
+      screen.getByText(/OAuth Subscription Connected|OAuth 订阅已连接/i)
+    ).toBeInTheDocument()
+    const testButton = screen.getByRole('button', { name: 'Test Connection' })
+    expect(testButton).toBeEnabled()
+    await user.click(testButton)
+    expect(commandMocks.testPiProviderConnection).toHaveBeenCalledWith(
+      'google-ai-ultra',
+      ultraOverlay
+    )
+  })
 })

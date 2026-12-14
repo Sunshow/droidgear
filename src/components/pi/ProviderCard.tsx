@@ -5,6 +5,7 @@ import {
   KeyRound,
   LoaderCircle,
   Pencil,
+  ShieldCheck,
   Trash2,
   Wifi,
   WifiOff,
@@ -20,11 +21,15 @@ import {
   commands,
   type PiProviderConfig,
   type PiProviderTestResult,
+  type PiSubscriptionStatusItem,
 } from '@/lib/bindings'
+
+const OAUTH_SUBSCRIPTION_IDS = new Set(['google-ai-ultra', 'openai-codex'])
 
 interface ProviderCardProps {
   providerId: string
   config: PiProviderConfig | undefined
+  subscriptionStatus?: PiSubscriptionStatusItem
   onEdit: () => void
   onDelete: () => void
 }
@@ -32,6 +37,7 @@ interface ProviderCardProps {
 export function ProviderCard({
   providerId,
   config,
+  subscriptionStatus,
   onEdit,
   onDelete,
 }: ProviderCardProps) {
@@ -42,9 +48,18 @@ export function ProviderCard({
   )
   const [testError, setTestError] = useState<string | null>(null)
 
-  const hasApiKey = config?.apiKey && config.apiKey.length > 0
+  const hasApiKey = Boolean(config?.apiKey && config.apiKey.length > 0)
+  const isOAuthSubscription =
+    OAUTH_SUBSCRIPTION_IDS.has(providerId) ||
+    subscriptionStatus?.storedType === 'oauth' ||
+    Boolean(config?.oauth && config.oauth.length > 0)
   const models = config?.models ?? []
-  const canTest = Boolean(models.some(model => model.id.trim().length > 0))
+  const canTest = Boolean(
+    models.some(model => model.id.trim().length > 0) ||
+    OAUTH_SUBSCRIPTION_IDS.has(providerId) ||
+    (subscriptionStatus !== undefined &&
+      subscriptionStatus.state !== 'notConfigured')
+  )
 
   const handleTestConnection = async () => {
     if (!config || !canTest || isTesting) return
@@ -113,6 +128,24 @@ export function ProviderCard({
             <Badge variant="secondary" className="text-xs">
               <Key className="h-3 w-3 mr-1" />
               {t('pi.provider.apiKeyConfigured')}
+            </Badge>
+          ) : isOAuthSubscription ? (
+            <Badge
+              variant={
+                subscriptionStatus?.state === 'connectedOauth'
+                  ? 'secondary'
+                  : 'outline'
+              }
+              className="text-xs"
+            >
+              <ShieldCheck className="h-3 w-3 mr-1" />
+              {subscriptionStatus?.state === 'connectedOauth'
+                ? t('pi.provider.oauthConfigured')
+                : subscriptionStatus?.state === 'oauthAccessExpired'
+                  ? t('pi.subscriptions.state.oauthAccessExpired')
+                  : subscriptionStatus?.state === 'malformed'
+                    ? t('pi.subscriptions.state.malformed')
+                    : t('pi.provider.oauthNotConfigured')}
             </Badge>
           ) : (
             <Badge variant="outline" className="text-xs text-muted-foreground">

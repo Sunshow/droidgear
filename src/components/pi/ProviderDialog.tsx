@@ -41,9 +41,14 @@ import { PiModelRegistryDialog } from './PiModelRegistryDialog'
 const API_TYPES = [
   { value: 'openai-completions', label: 'OpenAI Completions' },
   { value: 'openai-responses', label: 'OpenAI Responses' },
+  { value: 'openai-codex-responses', label: 'OpenAI Codex Responses' },
   { value: 'anthropic-messages', label: 'Anthropic Messages' },
   { value: 'google-generative-ai', label: 'Google Generative AI' },
+  { value: 'google-interactions', label: 'Google Interactions (AI Ultra)' },
 ]
+
+const INHERIT_API_VALUE = '__inherit__'
+const GOOGLE_AI_ULTRA_ID = 'google-ai-ultra'
 
 interface ProviderDialogProps {
   open: boolean
@@ -129,11 +134,16 @@ function ProviderForm({
   const [providerId, setProviderId] = useState(editingProviderId ?? '')
   const [baseUrl, setBaseUrl] = useState(existingConfig?.baseUrl ?? '')
   const [apiKey, setApiKey] = useState(existingConfig?.apiKey ?? '')
-  const [api, setApi] = useState(existingConfig?.api ?? 'openai-completions')
+  const [api, setApi] = useState(
+    existingConfig
+      ? (existingConfig.api ?? INHERIT_API_VALUE)
+      : 'openai-completions'
+  )
   const [authHeader, setAuthHeader] = useState(
     existingConfig?.authHeader ?? false
   )
   const [models, setModels] = useState<PiModel[]>(existingConfig?.models ?? [])
+  const isGoogleAiUltra = providerId.trim() === GOOGLE_AI_ULTRA_ID
 
   // JSON fields
   const [headersStr, setHeadersStr] = useState(
@@ -384,14 +394,17 @@ function ProviderForm({
 
     // Filter out models with empty IDs
     const validModels = models.filter(m => m.id.trim())
+    const normalizedApi = api === INHERIT_API_VALUE ? null : api || null
+    const normalizedAuthHeader = isGoogleAiUltra ? null : authHeader || null
 
     const config: PiProviderConfig = {
       ...existingConfig,
       baseUrl: trimToNull(baseUrl),
-      api: api || null,
+      api: normalizedApi,
       apiKey: trimToNull(apiKey),
+      oauth: isGoogleAiUltra ? null : (existingConfig?.oauth ?? null),
       headers: headers as PiProviderConfig['headers'],
-      authHeader: authHeader || null,
+      authHeader: normalizedAuthHeader,
       models: validModels,
       modelOverrides: modelOverrides as PiProviderConfig['modelOverrides'],
       compat,
@@ -421,6 +434,11 @@ function ProviderForm({
             placeholder="custom-provider"
             disabled={isEditing}
           />
+          {isGoogleAiUltra && (
+            <p className="text-xs text-muted-foreground rounded-md border bg-muted/40 p-2">
+              {t('pi.provider.googleAiUltraHint')}
+            </p>
+          )}
         </div>
 
         {/* Base URL */}
@@ -429,7 +447,11 @@ function ProviderForm({
           <Input
             value={baseUrl}
             onChange={e => setBaseUrl(e.target.value)}
-            placeholder="https://api.example.com/v1"
+            placeholder={
+              isGoogleAiUltra
+                ? 'https://generativelanguage.googleapis.com/v1beta'
+                : 'https://api.example.com/v1'
+            }
           />
         </div>
 
@@ -441,11 +463,18 @@ function ProviderForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={INHERIT_API_VALUE}>
+                {t('pi.provider.apiInherit')}
+              </SelectItem>
               {API_TYPES.map(type => (
                 <SelectItem key={type.value} value={type.value}>
                   {type.label}
                 </SelectItem>
               ))}
+              {api !== INHERIT_API_VALUE &&
+                !API_TYPES.some(type => type.value === api) && (
+                  <SelectItem value={api}>{api}</SelectItem>
+                )}
             </SelectContent>
           </Select>
         </div>
@@ -456,10 +485,12 @@ function ProviderForm({
           <SecretInput
             value={apiKey}
             onChange={e => setApiKey(e.target.value)}
-            placeholder="${API_KEY}"
+            placeholder={isGoogleAiUltra ? '' : '${API_KEY}'}
           />
           <p className="text-xs text-muted-foreground">
-            {t('pi.provider.apiKeyHint')}
+            {isGoogleAiUltra
+              ? t('pi.provider.googleAiUltraApiKeyWarning')
+              : t('pi.provider.apiKeyHint')}
           </p>
         </div>
 
@@ -479,11 +510,19 @@ function ProviderForm({
         <div className="flex items-center gap-2">
           <Checkbox
             id="authHeader"
-            checked={authHeader}
+            checked={isGoogleAiUltra ? false : authHeader}
+            disabled={isGoogleAiUltra}
             onCheckedChange={checked => setAuthHeader(!!checked)}
           />
-          <Label htmlFor="authHeader" className="cursor-pointer">
-            {t('pi.provider.authHeader')}
+          <Label
+            htmlFor="authHeader"
+            className={
+              isGoogleAiUltra ? 'text-muted-foreground' : 'cursor-pointer'
+            }
+          >
+            {isGoogleAiUltra
+              ? t('pi.provider.authHeaderDisabledGoogleAiUltra')
+              : t('pi.provider.authHeader')}
           </Label>
         </div>
 

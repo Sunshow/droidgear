@@ -38,6 +38,29 @@ export function ConfigStatus({ status }: ConfigStatusProps) {
             </>
           )}
         </div>
+        {status.authPath && (
+          <div className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+            <code className="flex-1 truncate text-xs bg-muted px-1 py-0.5 rounded select-all cursor-text">
+              {status.authPath}
+            </code>
+            {status.authExists ? (
+              <>
+                <CheckCircle className="h-4 w-4 text-green-500 shrink-0" />
+                <span className="text-xs text-green-600 shrink-0">
+                  {t('common.exists')}
+                </span>
+              </>
+            ) : (
+              <>
+                <XCircle className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-xs text-muted-foreground shrink-0">
+                  {t('common.missing')}
+                </span>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

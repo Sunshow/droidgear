@@ -20,6 +20,8 @@ const { commandMocks, toastMock } = vi.hoisted(() => {
       getPiConfigStatus: vi.fn(),
       readPiSettings: vi.fn(),
       readPiCurrentConfig: vi.fn(),
+      listPiStartupOptions: vi.fn(),
+      getPiSubscriptionsStatus: vi.fn(),
       savePiSettings: vi.fn(),
       savePiProfile: vi.fn(),
       applyPiProfile: vi.fn(),
@@ -76,6 +78,29 @@ describe('PiConfigPage default model', () => {
       data: {
         configExists: true,
         configPath: '/home/test/.pi/agent/models.json',
+        authExists: false,
+        authPath: '/home/test/.pi/agent/auth.json',
+      },
+    })
+    commandMocks.listPiStartupOptions.mockResolvedValue({
+      status: 'ok',
+      data: { providers: [], models: {} },
+    })
+    commandMocks.getPiSubscriptionsStatus.mockResolvedValue({
+      status: 'ok',
+      data: {
+        authPath: '/home/test/.pi/agent/auth.json',
+        authExists: false,
+        authParseError: null,
+        cli: {
+          installed: true,
+          program: '/usr/local/bin/pi',
+          version: '1.10.0',
+          supportsGoogleAiUltra: true,
+          error: null,
+        },
+        catalog: [],
+        items: [],
       },
     })
     commandMocks.readPiSettings.mockResolvedValue({
@@ -235,5 +260,49 @@ describe('PiConfigPage default model', () => {
         expect.stringContaining('corp-proxy / corp-large')
       )
     })
+  })
+
+  it('includes authenticated google-ai-ultra subscription in default model pickers', async () => {
+    commandMocks.listPiStartupOptions.mockResolvedValue({
+      status: 'ok',
+      data: {
+        providers: ['google-ai-ultra'],
+        models: {
+          'google-ai-ultra': [
+            'gemini-3.5-flash-lite',
+            'gemini-4-carbon',
+            'gemini-4-hydrogen',
+            'gemini-4-neon',
+          ],
+        },
+      },
+    })
+    const user = userEvent.setup({ delay: null })
+    render(<PiConfigPage />)
+
+    const providerInput = await screen.findByPlaceholderText(/wududu/)
+    await user.click(
+      screen.getByRole('button', {
+        name: /从列表选择 Provider|choose a provider from the list/i,
+      })
+    )
+    await user.click(
+      await screen.findByRole('option', { name: 'google-ai-ultra' })
+    )
+    await waitFor(() => expect(providerInput).toHaveValue('google-ai-ultra'))
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /从列表选择模型 id|choose a model id from the list/i,
+      })
+    )
+    await user.click(
+      await screen.findByRole('option', { name: 'gemini-4-hydrogen' })
+    )
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/deepseek-v4\.1-flash/)).toHaveValue(
+        'gemini-4-hydrogen'
+      )
+    )
   })
 })

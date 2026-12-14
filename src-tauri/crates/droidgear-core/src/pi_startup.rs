@@ -81,6 +81,45 @@ fn catalog_thinking_levels(
     Some(entry.thinking_level_map.clone())
 }
 
+/// Built-in Pi subscription providers so profile reconciliation never clobbers
+/// a startup model pointing at a built-in subscription (even offline before
+/// `models-store.json` is populated).
+fn builtin_subscription_catalog() -> StartupCatalog {
+    let mut catalog: StartupCatalog = HashMap::new();
+    for spec in crate::pi_subscriptions::all_subscription_specs() {
+        let mut models: HashMap<String, StartupCatalogModel> = HashMap::new();
+        for model_id in spec.builtin_models {
+            let thinking_level_map =
+                if spec.provider_id == crate::pi_subscriptions::GOOGLE_AI_ULTRA_PROVIDER_ID {
+                    crate::pi_subscriptions::google_ai_ultra_thinking_level_map(model_id)
+                        .unwrap_or_default()
+                } else {
+                    HashMap::new()
+                };
+            models.insert(
+                (*model_id).to_string(),
+                StartupCatalogModel { thinking_level_map },
+            );
+        }
+        catalog.insert(spec.provider_id.to_string(), models);
+    }
+    catalog
+}
+
+/// Merge `models-store.json` over built-in subscription providers so remote
+/// catalog updates override/extend static fallbacks.
+fn read_reconcile_catalog_for_home(home_dir: &Path) -> StartupCatalog {
+    let mut catalog = builtin_subscription_catalog();
+    let stored = read_startup_catalog_for_home(home_dir);
+    for (provider_id, models) in stored {
+        let entry = catalog.entry(provider_id).or_default();
+        for (model_id, model) in models {
+            entry.insert(model_id, model);
+        }
+    }
+    catalog
+}
+
 /// Parse `models-store.json` (pi's cached catalog). A missing or malformed file
 /// yields an empty catalog: the repair pass then only trusts models.json, which
 /// keeps the historical behaviour for fresh installs.
@@ -220,7 +259,7 @@ pub fn reconcile_startup_model_for_home(
 ) -> Result<PiApplyResult, String> {
     let status = read_pi_settings_for_home(home_dir)?;
     let mut next = status.settings();
-    let catalog = read_startup_catalog_for_home(home_dir);
+    let catalog = read_reconcile_catalog_for_home(home_dir);
     let mut reasons: Vec<String> = Vec::new();
 
     let mut provider = optional_value(next.default_provider.as_ref());
@@ -333,19 +372,45 @@ pub fn reconcile_startup_model_for_home(
     Ok(result)
 }
 
-/// Merge the providers models.json supplies with the cached catalog
-/// (models.json wins; its provider order is alphabetical, like pi's
-/// first-provider fallback).
+/// Merge the providers models.json supplies with the cached catalog and any
+/// authenticated built-in subscription providers (models.json wins; provider
+/// order is alphabetical, like pi's first-provider fallback).
 pub fn list_startup_options_for_home(home_dir: &Path) -> Result<StartupOptions, String> {
     let config: PiCurrentConfig = crate::pi::read_pi_current_config_for_home(home_dir)?;
     let catalog = read_startup_catalog_for_home(home_dir);
+    let builtin_subs = builtin_subscription_catalog();
+    let stored_sub_ids =
+        crate::pi_subscriptions::stored_subscription_provider_ids_for_home(home_dir);
+    let current_default_provider = read_pi_settings_for_home(home_dir)
+        .ok()
+        .and_then(|s| s.default_provider);
+
     let mut options = StartupOptions::default();
     for (provider_id, entry) in &config.providers {
         options.providers.push(provider_id.clone());
-        options.models.insert(provider_id.clone(), model_ids(entry));
+        let mut ids = model_ids(entry);
+        // Built-in subscription overlays in models.json often leave `models: []`
+        // so Pi keeps its built-in models; surface those models too.
+        if let Some(sub_models) = builtin_subs.get(provider_id) {
+            let mut extra: Vec<String> = sub_models.keys().cloned().collect();
+            extra.sort();
+            for id in extra {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        options.models.insert(provider_id.clone(), ids);
     }
     for (provider_id, models) in &catalog {
-        if options.models.contains_key(provider_id) {
+        if let Some(existing) = options.models.get_mut(provider_id) {
+            let mut extra: Vec<String> = models.keys().cloned().collect();
+            extra.sort();
+            for id in extra {
+                if !existing.contains(&id) {
+                    existing.push(id);
+                }
+            }
             continue;
         }
         options.providers.push(provider_id.clone());
@@ -353,6 +418,31 @@ pub fn list_startup_options_for_home(home_dir: &Path) -> Result<StartupOptions, 
         ids.sort();
         options.models.insert(provider_id.clone(), ids);
     }
+
+    // Include authenticated (or currently-selected) built-in subscriptions even
+    // offline before models-store.json has cached them.
+    for (provider_id, models) in &builtin_subs {
+        let is_active_sub = stored_sub_ids.iter().any(|id| id == provider_id)
+            || current_default_provider.as_deref() == Some(provider_id.as_str());
+        if !is_active_sub {
+            continue;
+        }
+        if let Some(existing) = options.models.get_mut(provider_id) {
+            let mut extra: Vec<String> = models.keys().cloned().collect();
+            extra.sort();
+            for id in extra {
+                if !existing.contains(&id) {
+                    existing.push(id);
+                }
+            }
+            continue;
+        }
+        options.providers.push(provider_id.clone());
+        let mut ids: Vec<String> = models.keys().cloned().collect();
+        ids.sort();
+        options.models.insert(provider_id.clone(), ids);
+    }
+
     options.providers.sort();
     Ok(options)
 }
@@ -491,5 +581,65 @@ mod tests {
         assert_eq!(options.providers, vec!["acme", "catalog"]);
         assert_eq!(options.models["acme"], vec!["m2", "m1"]);
         assert_eq!(options.models["catalog"], vec!["a", "z"]);
+    }
+
+    #[test]
+    fn reconcile_keeps_builtin_google_ai_ultra_without_models_store() {
+        let home = temp_home("google-ai-ultra");
+        seed_settings(&home, "google-ai-ultra", "gemini-4-hydrogen");
+
+        let before = HashMap::from([(
+            "google-ai-ultra".to_string(),
+            provider("google-ai-ultra", &[]),
+        )]);
+        let after = HashMap::from([("other".to_string(), provider("other", &["m1"]))]);
+
+        let result = reconcile_startup_model_for_home(&home, &before, &after).expect("reconcile");
+        assert!(!result.startup_adjusted);
+        assert_eq!(
+            result.startup.default_provider.as_deref(),
+            Some("google-ai-ultra")
+        );
+        assert_eq!(
+            result.startup.default_model.as_deref(),
+            Some("gemini-4-hydrogen")
+        );
+    }
+
+    #[test]
+    fn reconcile_validates_google_ai_ultra_thinking_levels() {
+        let home = temp_home("google-ai-ultra-thinking");
+        let path = pi_settings_path_for_home(&home).expect("path");
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(
+            &path,
+            r#"{"defaultProvider":"google-ai-ultra","defaultModel":"gemini-4-carbon","defaultThinkingLevel":"xhigh"}"#,
+        )
+        .expect("seed");
+
+        let result = reconcile_startup_model_for_home(&home, &HashMap::new(), &HashMap::new())
+            .expect("reconcile");
+        assert!(result.startup_adjusted);
+        assert!(result.startup.default_thinking_level.is_none());
+    }
+
+    #[test]
+    fn startup_options_include_authenticated_google_ai_ultra_models() {
+        let home = temp_home("google-ai-ultra-options");
+        let dir = pi_config_dir_for_home(&home).expect("dir");
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(
+            dir.join("auth.json"),
+            r#"{"google-ai-ultra":{"type":"oauth","access":"a","refresh":"r","expires":9999999999999}}"#,
+        )
+        .expect("auth.json");
+
+        let options = list_startup_options_for_home(&home).expect("options");
+        assert!(options.providers.contains(&"google-ai-ultra".to_string()));
+        let ultra_models = &options.models["google-ai-ultra"];
+        assert!(ultra_models.contains(&"gemini-4-hydrogen".to_string()));
+        assert!(ultra_models.contains(&"gemini-4-neon".to_string()));
+        assert!(ultra_models.contains(&"gemini-4-carbon".to_string()));
+        assert!(ultra_models.contains(&"gemini-3.5-flash-lite".to_string()));
     }
 }

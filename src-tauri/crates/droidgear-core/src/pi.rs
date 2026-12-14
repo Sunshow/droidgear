@@ -314,6 +314,8 @@ pub struct PiProfile {
 pub struct PiConfigStatus {
     pub config_exists: bool,
     pub config_path: String,
+    pub auth_exists: bool,
+    pub auth_path: String,
 }
 
 /// Result of validating a provider through Pi's own CLI runtime.
@@ -347,14 +349,18 @@ const PI_TEST_TIMEOUT: Duration = Duration::from_secs(60);
 const PI_TEST_OUTPUT_LIMIT: usize = 2000;
 const PI_TEST_PROMPT: &str = "Reply only with OK.";
 
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 fn pi_test_args(provider_id: &str, model_id: &str) -> Vec<String> {
+    let thinking = crate::pi_subscriptions::pi_test_thinking_level(provider_id, model_id);
     vec![
         "--provider".to_string(),
         provider_id.to_string(),
         "--model".to_string(),
         model_id.to_string(),
         "--thinking".to_string(),
-        "off".to_string(),
+        thinking.to_string(),
         "--system-prompt".to_string(),
         PI_TEST_PROMPT.to_string(),
         "--no-session".to_string(),
@@ -371,13 +377,26 @@ fn pi_test_args(provider_id: &str, model_id: &str) -> Vec<String> {
     ]
 }
 
-fn first_non_empty_model_id(config: &PiProviderConfig) -> Result<&str, String> {
-    config
+fn resolve_test_model_id(
+    provider_id: &str,
+    config: &PiProviderConfig,
+    explicit_model_id: Option<&str>,
+) -> Result<String, String> {
+    if let Some(explicit) = explicit_model_id.map(str::trim).filter(|id| !id.is_empty()) {
+        return Ok(explicit.to_string());
+    }
+    if let Some(found) = config
         .models
         .iter()
         .map(|model| model.id.trim())
         .find(|id| !id.is_empty())
-        .ok_or_else(|| "Pi provider must define at least one model before testing".to_string())
+    {
+        return Ok(found.to_string());
+    }
+    if let Some(default_model) = crate::pi_subscriptions::subscription_default_model(provider_id) {
+        return Ok(default_model.to_string());
+    }
+    Err("Pi provider must define at least one model before testing".to_string())
 }
 
 fn write_pi_test_files(
@@ -385,9 +404,18 @@ fn write_pi_test_files(
     provider_id: &str,
     config: &PiProviderConfig,
 ) -> Result<(), String> {
+    // Built-in subscription providers must not be written as an empty `{}` entry
+    // in models.json (upstream applyModelsJson rejects empty provider objects).
+    let providers = if crate::pi_subscriptions::is_pi_subscription_provider(provider_id)
+        && !crate::pi_subscriptions::has_models_json_overlay_fields(config)
+    {
+        HashMap::new()
+    } else {
+        HashMap::from([(provider_id.to_string(), config.clone())])
+    };
     let current = PiCurrentConfig {
         schema: None,
-        providers: HashMap::from([(provider_id.to_string(), config.clone())]),
+        providers,
     };
     let models_json = serde_json::to_vec_pretty(&current)
         .map_err(|e| format!("Failed to serialize temporary Pi config: {e}"))?;
@@ -429,7 +457,7 @@ fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), String> {
     .map_err(|e| format!("Failed to write {}: {e}", path.display()))
 }
 
-fn resolve_pi_executable() -> Result<PathBuf, String> {
+pub(crate) fn resolve_pi_executable() -> Result<PathBuf, String> {
     if let Some(path) = executable_on_path("pi") {
         return Ok(path);
     }
@@ -480,12 +508,17 @@ fn truncate_output(value: &str) -> String {
     value.chars().take(PI_TEST_OUTPUT_LIMIT).collect()
 }
 
-fn redact_provider_secrets(value: &str, config: &PiProviderConfig) -> String {
+fn redact_provider_secrets(
+    value: &str,
+    config: &PiProviderConfig,
+    extra_secrets: &[String],
+) -> String {
     let mut redacted = value.to_string();
     let secrets = config
         .api_key
         .iter()
-        .chain(config.headers.iter().flat_map(|headers| headers.values()));
+        .chain(config.headers.iter().flat_map(|headers| headers.values()))
+        .chain(extra_secrets.iter());
 
     for secret in secrets {
         let trimmed = secret.trim();
@@ -514,25 +547,52 @@ fn read_child_output(mut child: std::process::Child) -> Result<(bool, String, St
     Ok((status.success(), stdout, stderr))
 }
 
-fn run_pi_provider_test(
+fn run_pi_provider_test_inner(
     program: &Path,
+    home_dir: Option<&Path>,
     provider_id: &str,
     config: &PiProviderConfig,
+    explicit_model_id: Option<&str>,
+    auto_refresh_auth: bool,
     timeout: Duration,
 ) -> Result<PiProviderTestResult, String> {
     let provider_id = provider_id.trim();
     if provider_id.is_empty() {
         return Err("Pi provider ID cannot be empty".to_string());
     }
-    let model_id = first_non_empty_model_id(config)?.to_string();
+    crate::pi_subscriptions::validate_pi_provider_for_models_json(provider_id, config)?;
+    let model_id = resolve_test_model_id(provider_id, config, explicit_model_id)?;
     let temp_dir = tempfile::Builder::new()
         .prefix("droidgear-pi-test-")
         .tempdir()
         .map_err(|e| format!("Failed to create temporary Pi config directory: {e}"))?;
     write_pi_test_files(temp_dir.path(), provider_id, config)?;
 
+    let has_inline_api_key = config
+        .api_key
+        .as_deref()
+        .is_some_and(|key| !key.trim().is_empty());
+    let extra_secrets = if !has_inline_api_key
+        && crate::pi_subscriptions::is_pi_subscription_provider(provider_id)
+    {
+        if let Some(home) = home_dir {
+            crate::pi_subscriptions::prepare_isolated_auth_for_provider(
+                home,
+                program,
+                provider_id,
+                temp_dir.path(),
+                auto_refresh_auth,
+            )?
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
+
     let started_at = Instant::now();
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(pi_test_args(provider_id, &model_id))
         .current_dir(temp_dir.path())
         .env("PI_CODING_AGENT_DIR", temp_dir.path())
@@ -544,7 +604,15 @@ fn run_pi_provider_test(
         .env("PI_TELEMETRY", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = command
         .spawn()
         .map_err(|e| format!("Failed to start Pi CLI: {e}"))?;
 
@@ -577,7 +645,7 @@ fn run_pi_provider_test(
 
     let latency_ms = started_at.elapsed().as_millis() as u64;
     if success {
-        let response = redact_provider_secrets(&stdout, config);
+        let response = redact_provider_secrets(&stdout, config, &extra_secrets);
         Ok(PiProviderTestResult {
             success: true,
             provider_id: provider_id.to_string(),
@@ -592,7 +660,7 @@ fn run_pi_provider_test(
         } else {
             stderr.as_str()
         };
-        let error = redact_provider_secrets(raw_error, config);
+        let error = redact_provider_secrets(raw_error, config, &extra_secrets);
         Ok(PiProviderTestResult {
             success: false,
             provider_id: provider_id.to_string(),
@@ -608,13 +676,78 @@ fn run_pi_provider_test(
     }
 }
 
+#[cfg(test)]
+fn run_pi_provider_test(
+    program: &Path,
+    provider_id: &str,
+    config: &PiProviderConfig,
+    timeout: Duration,
+) -> Result<PiProviderTestResult, String> {
+    run_pi_provider_test_inner(program, None, provider_id, config, None, false, timeout)
+}
+
+/// Validate one provider by launching Pi against an isolated temporary config.
+pub fn test_pi_provider_connection_for_home(
+    home_dir: &Path,
+    provider_id: &str,
+    config: PiProviderConfig,
+) -> Result<PiProviderTestResult, String> {
+    let program = resolve_pi_executable()?;
+    run_pi_provider_test_inner(
+        &program,
+        Some(home_dir),
+        provider_id,
+        &config,
+        None,
+        true,
+        PI_TEST_TIMEOUT,
+    )
+}
+
 /// Validate one provider by launching Pi against an isolated temporary config.
 pub fn test_pi_provider_connection(
     provider_id: &str,
     config: PiProviderConfig,
 ) -> Result<PiProviderTestResult, String> {
+    let home = system_home_dir()?;
+    test_pi_provider_connection_for_home(&home, provider_id, config)
+}
+
+/// Validate one built-in subscription provider (combining any live overlay from
+/// `models.json` with its isolated credential from `auth.json`).
+pub fn test_pi_subscription_connection_for_home(
+    home_dir: &Path,
+    provider_id: &str,
+    model_id: Option<&str>,
+) -> Result<PiProviderTestResult, String> {
+    if !crate::pi_subscriptions::is_pi_subscription_provider(provider_id) {
+        return Err(format!(
+            "Unknown Pi subscription provider \"{provider_id}\""
+        ));
+    }
     let program = resolve_pi_executable()?;
-    run_pi_provider_test(&program, provider_id, &config, PI_TEST_TIMEOUT)
+    let live_overlay = read_pi_current_config_for_home(home_dir)
+        .ok()
+        .and_then(|cfg| cfg.providers.get(provider_id).cloned())
+        .unwrap_or_default();
+    run_pi_provider_test_inner(
+        &program,
+        Some(home_dir),
+        provider_id,
+        &live_overlay,
+        model_id,
+        true,
+        PI_TEST_TIMEOUT,
+    )
+}
+
+/// Validate one built-in subscription provider using the system home directory.
+pub fn test_pi_subscription_connection(
+    provider_id: &str,
+    model_id: Option<String>,
+) -> Result<PiProviderTestResult, String> {
+    let home = system_home_dir()?;
+    test_pi_subscription_connection_for_home(&home, provider_id, model_id.as_deref())
 }
 
 // ============================================================================
@@ -849,6 +982,10 @@ pub fn get_pi_profile_for_home(home_dir: &Path, id: &str) -> Result<PiProfile, S
 }
 
 pub fn save_pi_profile_for_home(home_dir: &Path, mut profile: PiProfile) -> Result<(), String> {
+    for (provider_id, config) in &profile.providers {
+        crate::pi_subscriptions::validate_pi_provider_for_models_json(provider_id, config)?;
+    }
+
     if profile.id.trim().is_empty() {
         profile.id = Uuid::new_v4().to_string();
         profile.created_at = now_rfc3339();
@@ -974,12 +1111,15 @@ pub fn apply_pi_profile_for_home(
     Ok(result)
 }
 
-/// Get the status of `~/.pi/agent/models.json`.
+/// Get the status of `~/.pi/agent/models.json` and `~/.pi/agent/auth.json`.
 pub fn get_pi_config_status_for_home(home_dir: &Path) -> Result<PiConfigStatus, String> {
     let config_path = pi_config_path_for_home(home_dir)?;
+    let auth_path = crate::pi_subscriptions::pi_auth_path_for_home(home_dir)?;
     Ok(PiConfigStatus {
         config_exists: config_path.exists(),
         config_path: config_path.to_string_lossy().to_string(),
+        auth_exists: auth_path.exists(),
+        auth_path: auth_path.to_string_lossy().to_string(),
     })
 }
 
@@ -2082,5 +2222,75 @@ printf 'OK\n'
 
         let config = read_pi_current_config_for_home(home).unwrap();
         assert!(config.providers.is_empty());
+    }
+
+    #[test]
+    fn test_google_ai_ultra_test_args_use_supported_thinking_level() {
+        let args = pi_test_args("google-ai-ultra", "gemini-4-hydrogen");
+        assert!(args.windows(2).any(|pair| pair == ["--thinking", "low"]));
+
+        let lite_args = pi_test_args("google-ai-ultra", "gemini-3.5-flash-lite");
+        assert!(lite_args
+            .windows(2)
+            .any(|pair| pair == ["--thinking", "minimal"]));
+    }
+
+    #[test]
+    fn test_write_pi_test_files_omits_empty_builtin_subscription_overlay() {
+        let temp = TempDir::new().unwrap();
+        write_pi_test_files(temp.path(), "google-ai-ultra", &PiProviderConfig::default()).unwrap();
+
+        let models = std::fs::read_to_string(temp.path().join("models.json")).unwrap();
+        let parsed: PiCurrentConfig = serde_json::from_str(&models).unwrap();
+        assert!(parsed.providers.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_google_ai_ultra_connection_copies_only_its_auth_and_redacts_tokens() {
+        let temp = TempDir::new().unwrap();
+        let home = temp.path();
+        let auth_path = crate::pi_subscriptions::pi_auth_path_for_home(home).unwrap();
+        std::fs::write(
+            &auth_path,
+            serde_json::json!({
+                "google-ai-ultra": {
+                    "type": "oauth",
+                    "access": "ya29.ultra-secret-token",
+                    "refresh": "1//ultra-refresh-secret",
+                    "expires": chrono::Utc::now().timestamp_millis() + 3_600_000,
+                    "dpopKey": { "kty": "EC", "crv": "P-256", "x": "x", "y": "y", "d": "d-secret" }
+                },
+                "openai": { "type": "api_key", "key": "sk-must-not-copy" }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let script = write_executable_script(
+            &temp,
+            r#"#!/bin/sh
+test -f "$PI_CODING_AGENT_DIR/auth.json" || exit 2
+grep -q "google-ai-ultra" "$PI_CODING_AGENT_DIR/auth.json" || exit 3
+grep -q "sk-must-not-copy" "$PI_CODING_AGENT_DIR/auth.json" && exit 4
+printf 'Rejected ya29.ultra-secret-token\n' >&2
+exit 1
+"#,
+        );
+
+        let result = run_pi_provider_test_inner(
+            &script,
+            Some(home),
+            "google-ai-ultra",
+            &PiProviderConfig::default(),
+            None,
+            false,
+            Duration::from_secs(10),
+        )
+        .unwrap();
+
+        assert!(!result.success);
+        assert_eq!(result.model_id, "gemini-4-hydrogen");
+        assert_eq!(result.error.as_deref(), Some("Rejected [REDACTED]"));
     }
 }
