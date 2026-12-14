@@ -179,7 +179,7 @@ pub(super) fn handle_dsh_provider_key(app: &mut app::App, code: KeyCode) -> Opti
                             config.api.as_deref(),
                         ) {
                             app.set_toast(
-                                "supportsDeveloperRole only applies to openai-completions/openai-responses/azure-openai-responses/openai-codex-responses",
+                                "supportsDeveloperRole only applies to openai-completions/openai-responses",
                                 true,
                             );
                         } else if let Err(e) = dsh_toggle_supports_developer_role(app, &provider_id)

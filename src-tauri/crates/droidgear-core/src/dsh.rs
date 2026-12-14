@@ -1298,6 +1298,17 @@ fn parse_gemini_models_list(data: &serde_json::Value) -> Vec<String> {
         .map(|arr| {
             arr.iter()
                 .filter_map(|m| {
+                    if let Some(methods) = m
+                        .get("supportedGenerationMethods")
+                        .and_then(|v| v.as_array())
+                    {
+                        if !methods
+                            .iter()
+                            .any(|method| method.as_str() == Some("generateContent"))
+                        {
+                            return None;
+                        }
+                    }
                     let name = m.get("name")?.as_str()?;
                     Some(name.strip_prefix("models/").unwrap_or(name).to_string())
                 })
@@ -1329,19 +1340,25 @@ pub async fn fetch_dsh_models(
         .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
 
     let api = api.unwrap_or("openai-completions");
-    let (url, headers_bearer) = match api {
-        "anthropic-messages" => (format!("{trimmed_base}/models"), false),
-        "google-generative-ai" => (format!("{trimmed_base}/models?key={key}"), false),
-        _ => (format!("{trimmed_base}/models"), true),
+    let (url, auth) = match api {
+        "anthropic-messages" => {
+            let root = trimmed_base.strip_suffix("/v1").unwrap_or(trimmed_base);
+            (format!("{root}/v1/models?limit=1000"), "anthropic")
+        }
+        "google-generative-ai" => (format!("{trimmed_base}/models?pageSize=1000"), "google"),
+        _ => (format!("{trimmed_base}/models"), "bearer"),
     };
 
     let mut request = client.get(&url);
-    if headers_bearer {
-        request = request.header("Authorization", format!("Bearer {key}"));
-    } else if api == "anthropic-messages" {
-        request = request
-            .header("x-api-key", key)
-            .header("anthropic-version", "2023-06-01");
+    match auth {
+        "bearer" => request = request.header("Authorization", format!("Bearer {key}")),
+        "anthropic" => {
+            request = request
+                .header("x-api-key", key)
+                .header("anthropic-version", "2023-06-01");
+        }
+        "google" => request = request.header("x-goog-api-key", key),
+        _ => {}
     }
     let response = request
         .send()

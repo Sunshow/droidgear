@@ -1,6 +1,6 @@
 //! Generic DeepSeek Harness profile configuration (`cordis.patch.yml`).
 //!
-//! DSH 0.2.1 has a single user-writable configuration layer per profile:
+//! DSH 0.3 has a single user-writable configuration layer per profile:
 //! `~/.dsh/profiles/<profile>/cordis.patch.yml`. It is a YAML sequence of
 //! loader patch rows (`- id: <entry>`, `name: <package>`, `config: {...}`,
 //! `disabled: true`). A row's `config` **replaces** the whole configuration
@@ -73,15 +73,78 @@ const PRESET_ONLY_ENTRIES: &[&str] = &[
     "tool-plugin-manager",
     "tool-pwsh",
     "tool-result-pruner",
+    "tool-session-control",
     "tool-skill",
     "tool-subagent",
     "tool-subagent-control",
     "tool-subagent-fork",
-    "tool-subagent-list-agents",
     "tool-todo",
     "tool-web",
     "tool-workflow",
     "workflow-ptc",
+    "workspace-dependencies",
+];
+
+/// Profile bundle packages retired by DSH 0.3 (removed by DSH on startup, or
+/// migrated into a built-in profile setting).
+const RETIRED_BUNDLES: &[&str] = &[
+    "@deepseek-ai/dsh-experimental-schedule-bundle",
+    "@deepseek-ai/dsh-experimental-agent-team-profile",
+    "@deepseek-ai/dsh-personalized-recommendations",
+    "@deepseek-ai/dsh-deepseek-chat-import",
+    "@deepseek-ai/dsh-cua-bundle",
+    "@deepseek-ai/dsh-client-ui-rewind",
+];
+
+/// Entry ids DSH 0.3 renamed (`exec-host` migration or equivalent).
+const RENAMED_ENTRIES: &[(&str, &str)] = &[
+    ("cua", "cua-macos"),
+    ("environment", "exec-host"),
+    ("environment-local", "exec-host-local"),
+    ("environment-ssh", "exec-host-ssh"),
+    ("environment-ssh-config", "exec-host-ssh-config"),
+    ("forge-worktree", "worktree"),
+    ("optional-forge-panel", "forge-panel"),
+    ("tool-environment", "tool-exec-host"),
+    ("client-ui-environment", "client-ui-exec-host"),
+    ("tool-executor-native", "tool-registry-native"),
+    ("tool-executor-ptc", "tool-registry-ptc"),
+];
+
+/// Entry ids DSH 0.3 removed.
+const REMOVED_ENTRIES: &[(&str, &str)] = &[
+    (
+        "tool-working-directory",
+        "The working_directory tool was removed; a Session's directory is managed by Host operations.",
+    ),
+    (
+        "optional-terminal-bash",
+        "The persistent terminal backend now targets the `optional-terminal-panel` row.",
+    ),
+    (
+        "optional-terminal-pwsh",
+        "The persistent terminal backend now targets the `optional-terminal-panel` row.",
+    ),
+    (
+        "rewind",
+        "The rewind entry was removed; remove this override and the retired client-ui-rewind bundle.",
+    ),
+    (
+        "tool-subagent-list-agents",
+        "list_agents is now provided by the subagent tools; remove this host-level row override.",
+    ),
+    (
+        "office-to-pdf",
+        "The Office conversion rows are now owned by the Office kit; remove this override.",
+    ),
+    (
+        "account-controller",
+        "The account controller moved behind the account plugin; remove this override.",
+    ),
+    (
+        "ui-settings-plugins",
+        "The Built-in plugins settings section was removed; remove this override.",
+    ),
 ];
 
 /// Embedded schema snapshot, generated from the DSH source tree.
@@ -771,7 +834,7 @@ fn read_dsh_config_snapshot_with_schema(
                 severity: "info".to_string(),
                 entry_id: None,
                 message: "A legacy settings.yaml document is present".to_string(),
-                hint: "DSH 0.2 imports it once and renames it to settings.yaml.imported; no profile was created.".to_string(),
+                hint: "DSH imports it once and renames it to settings.yaml.imported; no profile was created.".to_string(),
             });
         }
         return Ok(snapshot);
@@ -790,6 +853,8 @@ fn read_dsh_config_snapshot_with_schema(
     }
 
     let warnings = build_warnings(
+        home,
+        &profile_name,
         &entries,
         &home_patch,
         schema,
@@ -876,6 +941,8 @@ fn entry_view(entry: &ComposedEntry, schema: &SchemaDoc) -> DshConfigEntryView {
 }
 
 fn build_warnings(
+    home: &Path,
+    profile: &str,
     entries: &[ComposedEntry],
     home_patch: &Path,
     schema: &SchemaDoc,
@@ -886,19 +953,28 @@ fn build_warnings(
     let find = |id: &str| entries.iter().find(|entry| entry.id == id);
 
     if let Some(entry) = find("tools") {
-        if entry
+        let legacy: Vec<&str> = entry
             .config
             .as_ref()
-            .and_then(|config| config.get("mode"))
-            .and_then(JsonValue::as_str)
-            == Some("both")
-        {
+            .and_then(JsonValue::as_object)
+            .map(|object| {
+                ["mode", "maxParallelSubCalls"]
+                    .into_iter()
+                    .filter(|field| object.contains_key(*field))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !legacy.is_empty() {
             warnings.push(DshMigrationWarning {
                 code: "DSH_CONFIG_TOOLS_MODE_BOTH".to_string(),
                 severity: "error".to_string(),
                 entry_id: Some(entry.id.clone()),
-                message: "tools.mode = \"both\" is no longer accepted by DSH 0.2".to_string(),
-                hint: "Use `native` or `ptc`.".to_string(),
+                message: format!(
+                    "tools fields {} are no longer accepted by DSH 0.3",
+                    legacy.join(", ")
+                ),
+                hint: "Remove tools.mode; mount a native or PTC root tool registry instead. maxParallelSubCalls moved to the PTC tool registry config."
+                    .to_string(),
             });
         }
     }
@@ -970,20 +1046,19 @@ fn build_warnings(
         let Some(entry) = find(id) else {
             continue;
         };
-        let has_image_detail = entry
+        let models = entry
             .config
             .as_ref()
             .and_then(|config| config.get("models"))
             .and_then(JsonValue::as_array)
-            .map(|models| {
-                models.iter().any(|model| {
-                    model
-                        .as_object()
-                        .map(|object| object.contains_key("imageDetail"))
-                        .unwrap_or(false)
-                })
-            })
-            .unwrap_or(false);
+            .cloned()
+            .unwrap_or_default();
+        let has_image_detail = models.iter().any(|model| {
+            model
+                .as_object()
+                .map(|object| object.contains_key("imageDetail"))
+                .unwrap_or(false)
+        });
         if has_image_detail {
             warnings.push(DshMigrationWarning {
                 code: "DSH_CONFIG_IMAGE_DETAIL".to_string(),
@@ -991,6 +1066,21 @@ fn build_warnings(
                 entry_id: Some(entry.id.clone()),
                 message: "Model field `imageDetail` was removed in DSH 0.2".to_string(),
                 hint: "Replace it with `imagePixelBudget`.".to_string(),
+            });
+        }
+        let has_image_max_bytes = models.iter().any(|model| {
+            model
+                .as_object()
+                .map(|object| object.contains_key("imageMaxBytes"))
+                .unwrap_or(false)
+        });
+        if has_image_max_bytes {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_IMAGE_MAX_BYTES".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "Model field `imageMaxBytes` was renamed in DSH 0.3".to_string(),
+                hint: "Rename it to `imageTargetBytes`; the old field is rejected.".to_string(),
             });
         }
     }
@@ -1038,6 +1128,135 @@ fn build_warnings(
             hint: "DSH 0.2 imports it once into the profile patch; DroidGear only needs cordis.patch.yml."
                 .to_string(),
         });
+    }
+
+    if let Some(entry) = find("web-deepseek-api") {
+        let legacy_fields = ["apiKey", "apiKeyEnv", "baseURL"];
+        let present: Vec<&str> = entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .map(|object| {
+                legacy_fields
+                    .iter()
+                    .copied()
+                    .filter(|field| object.contains_key(*field))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !present.is_empty() {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_WEB_DEEPSEEK_LEGACY_FIELDS".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: format!(
+                    "web-deepseek-api fields {} are ignored by DSH 0.3",
+                    present.join(", ")
+                ),
+                hint: "Use searchBilling/fetchBilling and the search*/fetch* baseURL/API-key fields instead; the old apiKey/apiKeyEnv/baseURL fields have no effect."
+                    .to_string(),
+            });
+        }
+    }
+
+    if let Some(entry) = find("action-cards") {
+        if entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .map(|object| object.contains_key("queuedMessageLimit"))
+            .unwrap_or(false)
+        {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "action-cards.queuedMessageLimit was removed in DSH 0.3".to_string(),
+                hint: "Remove queuedMessageLimit; the field is ignored.".to_string(),
+            });
+        }
+    }
+
+    if let Some(entry) = find("agent-loop") {
+        let has_agents = entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .and_then(|object| object.get("agents"))
+            .map(|agents| match agents {
+                JsonValue::Null => false,
+                JsonValue::Array(items) => !items.is_empty(),
+                JsonValue::Object(map) => !map.is_empty(),
+                JsonValue::Bool(value) => *value,
+                _ => true,
+            })
+            .unwrap_or(false);
+        if has_agents {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_AGENT_LOOP_AGENTS".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "agent-loop.agents is no longer supported in DSH 0.3".to_string(),
+                hint: "Remove agents from agent-loop; Agents are created and resumed through ctx.agents."
+                    .to_string(),
+            });
+        }
+    }
+
+    for entry in entries {
+        if entry.layer != "profile" {
+            continue;
+        }
+        if let Some((old, new)) = RENAMED_ENTRIES
+            .iter()
+            .find(|(old, _)| *old == entry.id.as_str())
+        {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_RENAMED_ENTRY".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: format!("Entry `{old}` was renamed to `{new}` in DSH 0.3"),
+                hint: format!(
+                    "Move this override to the `{new}` entry and remove `{old}` from the profile patch."
+                ),
+            });
+            continue;
+        }
+        if let Some((removed, hint)) = REMOVED_ENTRIES
+            .iter()
+            .find(|(removed, _)| *removed == entry.id.as_str())
+        {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_REMOVED_ENTRY".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: format!("Entry `{removed}` was removed in DSH 0.3"),
+                hint: (*hint).to_string(),
+            });
+        }
+    }
+
+    let profile_bundles = read_profile_bundles(home, profile).unwrap_or_default();
+    for bundle in &profile_bundles {
+        if RETIRED_BUNDLES.contains(&bundle.as_str()) {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_RETIRED_BUNDLE".to_string(),
+                severity: "warning".to_string(),
+                entry_id: None,
+                message: format!("Profile bundle `{bundle}` is retired in DSH 0.3"),
+                hint: "Start DSH 0.3 once to migrate this profile's bundle list, or remove the bundle from package.json."
+                    .to_string(),
+            });
+        } else if !schema.bundles.contains_key(bundle) {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_UNKNOWN_BUNDLE".to_string(),
+                severity: "info".to_string(),
+                entry_id: None,
+                message: format!("Profile bundle `{bundle}` is not present in the bundled schema"),
+                hint: "Its entries are not shown in DroidGear. Regenerate the schema snapshot if this is an official DSH bundle."
+                    .to_string(),
+            });
+        }
     }
 
     warnings
@@ -1850,6 +2069,64 @@ mod tests {
                 )],
             },
         );
+        entries.insert(
+            "web-deepseek-api".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-web-deepseek-api".to_string(),
+                tier: "B".to_string(),
+                description: "DeepSeek web API".to_string(),
+                fields: vec![
+                    field(
+                        "searchBilling",
+                        "enum",
+                        Some(json!("auto")),
+                        true,
+                        false,
+                        &["auto", "account", "api-key"],
+                    ),
+                    field(
+                        "fetchBilling",
+                        "enum",
+                        Some(json!("auto")),
+                        true,
+                        false,
+                        &["auto", "account", "api-key"],
+                    ),
+                ],
+            },
+        );
+        entries.insert(
+            "action-cards".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-action-cards".to_string(),
+                tier: "B".to_string(),
+                description: "Action cards".to_string(),
+                fields: vec![field(
+                    "enabled",
+                    "boolean",
+                    Some(json!(true)),
+                    true,
+                    false,
+                    &[],
+                )],
+            },
+        );
+        entries.insert(
+            "agent-loop".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-agent-loop".to_string(),
+                tier: "B".to_string(),
+                description: "Agent loop".to_string(),
+                fields: vec![field(
+                    "maxParallelToolCalls",
+                    "number",
+                    None,
+                    true,
+                    false,
+                    &[],
+                )],
+            },
+        );
 
         let mut base = SchemaBundle {
             entries: vec![
@@ -1902,7 +2179,7 @@ mod tests {
         bundles.insert("@deepseek-ai/dsh-web-app".to_string(), web_app);
         SchemaDoc {
             schema_version: 1,
-            dsh_version: "0.2.1-rc.2".to_string(),
+            dsh_version: "0.3.0-rc.2".to_string(),
             bundles,
             entries,
         }
@@ -2262,6 +2539,79 @@ mod tests {
     }
 
     #[test]
+    fn reports_dsh_03_migration_warnings() {
+        let temp = TempDir::new().expect("temp");
+        let home = desktop_home(&temp);
+        let manifest = json!({
+            "name": "dsh-profile-desktop",
+            "private": true,
+            "dsh": {
+                "profile": {
+                    "bundles": [
+                        "@deepseek-ai/dsh-base",
+                        "@deepseek-ai/dsh-web-app",
+                        "@deepseek-ai/dsh-cua-bundle",
+                        "@deepseek-ai/dsh-custom-bundle"
+                    ]
+                }
+            }
+        });
+        fs::write(
+            dsh_profile_dir_for_home(home, "desktop").join("package.json"),
+            serde_json::to_string_pretty(&manifest).expect("manifest"),
+        )
+        .expect("write manifest");
+        write_patch(
+            home,
+            "\
+- id: web-deepseek-api
+  config:
+    apiKeyEnv: OLD_KEY
+    baseURL: https://api.example.com
+- id: action-cards
+  config:
+    queuedMessageLimit: 3
+- id: agent-loop
+  config:
+    agents:
+      - id: main
+- id: environment
+  config:
+    mode: local
+- id: tool-working-directory
+  config:
+    cwd: /tmp
+- id: llm-deepseek
+  config:
+    models:
+      - id: deepseek-flash
+        imageMaxBytes: 1048576
+",
+        );
+        let snapshot =
+            read_dsh_config_snapshot_with_schema(home, None, &test_schema()).expect("snapshot");
+        let codes: Vec<_> = snapshot
+            .warnings
+            .iter()
+            .map(|warning| warning.code.as_str())
+            .collect();
+        assert!(
+            codes.contains(&"DSH_CONFIG_WEB_DEEPSEEK_LEGACY_FIELDS"),
+            "{codes:?}"
+        );
+        assert!(
+            codes.contains(&"DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD"),
+            "{codes:?}"
+        );
+        assert!(codes.contains(&"DSH_CONFIG_AGENT_LOOP_AGENTS"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_RENAMED_ENTRY"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_REMOVED_ENTRY"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_IMAGE_MAX_BYTES"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_RETIRED_BUNDLE"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_UNKNOWN_BUNDLE"), "{codes:?}");
+    }
+
+    #[test]
     fn reports_no_profile() {
         let temp = TempDir::new().expect("temp");
         let snapshot = read_dsh_config_snapshot_with_schema(home(&temp), None, &test_schema())
@@ -2292,6 +2642,10 @@ mod tests {
         let schema = schema();
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-base"));
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-web-app"));
+        assert!(schema.bundles.contains_key("@deepseek-ai/dsh-desktop-host"));
+        assert!(schema
+            .bundles
+            .contains_key("@deepseek-ai/dsh-subagent-claude-code"));
         assert!(
             schema.entries.len() >= 60,
             "expected the full DSH config catalog, got {} entries",
@@ -2310,6 +2664,24 @@ mod tests {
             .get("web-search-deepseek")
             .expect("web-search-deepseek schema");
         assert!(search.fields.iter().any(|field| field.name == "maxUses"));
+        let web_api = schema
+            .entries
+            .get("web-deepseek-api")
+            .expect("web-deepseek-api schema");
+        assert!(web_api
+            .fields
+            .iter()
+            .any(|field| field.name == "searchBilling" && field.volatile));
+        assert!(web_api
+            .fields
+            .iter()
+            .any(|field| field.name == "fetchBilling"));
+        assert!(web_api.fields.iter().all(|field| field.name != "apiKeyEnv"));
+        let cua = schema.entries.get("ui-cua").expect("ui-cua schema");
+        assert!(cua
+            .fields
+            .iter()
+            .any(|field| field.name == "blockSystemInput"));
     }
 
     #[test]

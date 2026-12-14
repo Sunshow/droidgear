@@ -36,7 +36,7 @@ describe('DshOverviewTab', () => {
     expect(screen.getByText('Config status')).toBeInTheDocument()
     expect(screen.getByText('desktop')).toBeInTheDocument()
     expect(screen.getByText('0.2.0')).toBeInTheDocument()
-    expect(screen.getByText('0.2.1-rc.2')).toBeInTheDocument()
+    expect(screen.getByText('0.3.0-rc.2')).toBeInTheDocument()
     expect(
       screen.getByText('/home/user/.dsh/profiles/desktop/cordis.patch.yml')
     ).toBeInTheDocument()
@@ -65,9 +65,11 @@ describe('DshOverviewTab', () => {
     render(<DshOverviewTab />)
 
     // Localized copy wins over the backend English message.
-    expect(screen.getByText('tools.mode is both')).toBeInTheDocument()
+    expect(screen.getByText('Legacy tools fields removed')).toBeInTheDocument()
     expect(
-      screen.getByText(/DSH 0.2.1 accepts only native or ptc/)
+      screen.getByText(
+        /DSH 0\.3 rejects tools\.mode and tools\.maxParallelSubCalls/
+      )
     ).toBeInTheDocument()
     expect(screen.getByText('Error')).toBeInTheDocument()
     expect(screen.getByText('DSH_CONFIG_TOOLS_MODE_BOTH')).toBeInTheDocument()

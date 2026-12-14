@@ -67,8 +67,6 @@ const UNSET_REASONING = '__unset__'
 const API_OPTIONS = [
   'openai-completions',
   'openai-responses',
-  'azure-openai-responses',
-  'openai-codex-responses',
   'anthropic-messages',
   'google-generative-ai',
 ]

@@ -68,10 +68,24 @@ export function useOptionLabel(): (value: string) => string {
         return t('dsh.option.cordis')
       case 'deepseek-official':
         return t('dsh.option.deepseek-official')
+      case 'deepseek-search-api':
+        return t('dsh.option.deepseek-search-api')
+      case 'deepseek-fetch-api':
+        return t('dsh.option.deepseek-fetch-api')
       case 'http':
         return t('dsh.option.http')
       case 'native':
         return t('dsh.option.native')
+      case 'auto':
+        return t('dsh.option.auto')
+      case 'account':
+        return t('dsh.option.account')
+      case 'api-key':
+        return t('dsh.option.api-key')
+      case 'all':
+        return t('dsh.option.all')
+      case 'final':
+        return t('dsh.option.final')
       default:
         return value
     }

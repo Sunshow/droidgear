@@ -11,6 +11,8 @@ const GENERAL_ENTRIES = [
   'ui-theme',
   'ui-chat',
   'ui-conversation',
+  'ui-cua',
+  'action-cards',
   'ui-settings',
   'session-log-deepseek',
 ] as const
@@ -18,6 +20,7 @@ const GENERAL_ENTRIES = [
 interface FieldSpec {
   fields: readonly string[]
   labels: Record<string, ReactNode>
+  hints?: Record<string, ReactNode>
 }
 
 /** General settings tab: language, appearance, chat, and developer tools. */
@@ -64,12 +67,14 @@ export function DshGeneralTab() {
           fields: [
             'transcriptView',
             'collapseTiming',
+            'foldedReplies',
             'performanceUsage',
             'linkOpening',
           ],
           labels: {
             transcriptView: t('dsh.field.label.ui-chat.transcriptView'),
             collapseTiming: t('dsh.field.label.ui-chat.collapseTiming'),
+            foldedReplies: t('dsh.field.label.ui-chat.foldedReplies'),
             performanceUsage: t('dsh.field.label.ui-chat.performanceUsage'),
             linkOpening: t('dsh.field.label.ui-chat.linkOpening'),
           },
@@ -79,6 +84,31 @@ export function DshGeneralTab() {
           fields: ['busyEnter'],
           labels: {
             busyEnter: t('dsh.field.label.ui-conversation.busyEnter'),
+          },
+        }
+      case 'ui-cua':
+        return {
+          fields: [
+            'enabled',
+            'blockSystemInput',
+            'blockPreview',
+            'blockAnimations',
+          ],
+          labels: {
+            enabled: t('dsh.field.label.ui-cua.enabled'),
+            blockSystemInput: t('dsh.field.label.ui-cua.blockSystemInput'),
+            blockPreview: t('dsh.field.label.ui-cua.blockPreview'),
+            blockAnimations: t('dsh.field.label.ui-cua.blockAnimations'),
+          },
+          hints: {
+            blockSystemInput: t('dsh.field.hint.ui-cua.blockSystemInput'),
+          },
+        }
+      case 'action-cards':
+        return {
+          fields: ['enabled'],
+          labels: {
+            enabled: t('dsh.field.label.action-cards.enabled'),
           },
         }
       case 'ui-settings':
@@ -128,6 +158,7 @@ export function DshGeneralTab() {
             entry={entry}
             fields={spec.fields}
             labels={spec.labels}
+            hints={spec.hints}
             fieldOverrides={
               entry.id === 'locale'
                 ? {
@@ -139,7 +170,22 @@ export function DshGeneralTab() {
                       ],
                     },
                   }
-                : undefined
+                : entry.id === 'ui-chat'
+                  ? {
+                      transcriptView: {
+                        kind: 'enum',
+                        options: [
+                          'compact',
+                          'standard',
+                          'detailed',
+                          'verbose',
+                        ].map(value => ({
+                          value,
+                          label: optionLabel(value),
+                        })),
+                      },
+                    }
+                  : undefined
             }
             editableTiers={['A', 'B', 'C']}
             optionLabel={optionLabel}

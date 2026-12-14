@@ -2,7 +2,7 @@
 
 这份文档回答一个问题：除了现有的「模型服务商 / API Key」，还能从 DeepSeek Harness（下称 DSH）的本地配置里扒出什么，做成 Dsh 页的可视化配置。
 
-基线版本：**DSH 0.2.2-rc.1**（与已安装的 `DeepSeek Harness.app` 一致，源码 git tag `dsh-v0.2.2-rc.1`）。DSH 的 rc 之间会删改配置键，本文所有结论都带源码出处，升级 DSH 后需要复核。
+基线版本：**DSH 0.3.0-rc.2**（源码 git tag `dsh-v0.3.0-rc.2`）。DSH 的 rc 之间会删改配置键，本文所有结论都带源码出处，升级 DSH 后需要复核。
 
 相关文档：
 
@@ -13,9 +13,9 @@
 ## TL;DR
 
 1. **写回目标只有一个**：`~/.dsh/profiles/<profile>/cordis.patch.yml`。DSH 自己的设置 UI 也是写它（经 `ctx.configEditor`）。
-2. **`settings.yaml` 已废**：0.2.1 只在启动时把它一次性导入 profile patch，然后改名 `settings.yaml.imported`。DroidGear 现有的「legacy 判断」结论正确，但**无 profile 时回退写 `settings.yaml` 的代码路径应当删除**。
-3. **能扒的很多**：desktop profile 有 178 个活动条目，其中 92 个声明配置、schema 共 392 个字段（A 档 44 / B 档 49 / C 档 299）。DSH 自带 UI 只覆盖其中约 40 个 volatile 字段 + 4 张插件卡，其余字段只能手改 YAML——这正是 Dsh 页的价值空间。
-4. **DSH 没有自动表单**：0.2.1 的设置页全是手写 React，`autoGenerate` 只是元数据、没有客户端消费。schema 只存在于运行时 `settings.describe()`，**文件里没有**。所以 DroidGear 不能「反射」schema，只能内置一份从 DSH 源码生成的 schema 快照。
+2. **`settings.yaml` 已废**：DSH 0.2 起只在启动时把它一次性导入 profile patch，然后改名 `settings.yaml.imported`。DroidGear 现有的「legacy 判断」结论正确，但**无 profile 时回退写 `settings.yaml` 的代码路径应当删除**。
+3. **能扒的很多**：0.3.0-rc.2 的快照覆盖 8 个官方 bundle、221 个条目、550 个字段（desktop-darwin 220 个活动条目）；DSH 自带 UI 只覆盖其中一部分 volatile 字段与插件设置页，其余字段只能手改 YAML——这正是 Dsh 页的价值空间。
+4. **DSH 没有自动表单**：设置页仍是按分组/插件注册的手写界面，schema 只存在于运行时 `settings.describe()`，**文件里没有**。所以 DroidGear 不能「反射」schema，只能内置一份从 DSH 源码生成的 schema 快照。
 5. **不要调运行中的桌面实例 API**：`/api/settings/*` 用 launch-token → 签名 cookie 鉴权，桌面版 token 不落盘，外部进程无受支持凭据；自己拉 `dsh web` sidecar 抓 token 可行，但拿到的是 owner 全权限。
 6. **推荐路线**：直读/直写 profile patch + 镜像 DSH 的写入协议（同一把 `<profile>/package.json.lock`、随机临时文件、YAML Document 保注释/`!!js`、整段 config 替换、删除 config = 恢复默认、空文件必须写 `[]`）。
 
@@ -40,17 +40,17 @@ telemetry hard-disable patch            DSH_TELEMETRY_DISABLED 非空时自动�
 
 所有层摊平后一次 `applyEntryPatches`，同一 `id` 后出现者胜（`packages/boot/app-boot/src/profile.ts:816-823`、`profile-context.ts:74-84`）。
 
-desktop profile 的 bundle 组合（`~/.dsh/profiles/desktop/package.json`，官方默认）：
+desktop profile 的默认 bundle 组合（`~/.dsh/profiles/desktop/package.json`，源码 `apps/desktop/src/project-manager.ts`）：
 
-| 顺序 | bundle                                             | 作用                                                         |
-| ---- | -------------------------------------------------- | ------------------------------------------------------------ |
-| 1    | `@deepseek-ai/dsh-base`                            | 共享核心（97 行 patch）                                      |
-| 2    | `@deepseek-ai/dsh-web-app`                         | Web/desktop 表面 + 4 个 preset patch（123 行 patch）         |
-| 3    | `@deepseek-ai/dsh-experimental-agent-team-profile` | desktop 专属 Agent Teams（6 行 patch）                       |
-| 4    | `@deepseek-ai/dsh-experimental-auto-review`        | desktop 专属自动审查（1 行 patch）                           |
-| 5    | `@deepseek-ai/dsh-subagent-codex`                  | Codex 子智能体 provider + 全局 `subagent_codex` 工具（2 行） |
+| 顺序 | bundle                          | 作用                                                                                                |
+| ---- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1    | `@deepseek-ai/dsh-base`         | 共享核心（104 行 patch；含 `session-store`、`session-data-persisted`、`deepseek-auth` 等 0.3 新行） |
+| 2    | `@deepseek-ai/dsh-web-app`      | Web/desktop 表面 + `cua.patch.yml` + 5 个 preset patch（standard/chat/ptc/minimal/cordis）          |
+| 3    | `@deepseek-ai/dsh-desktop-host` | desktop 专属宿主层（`remote-config` 行）                                                            |
 
-desktop 没有独立的 bundle 包；desktop/web 差异靠 web-app 层里 `profileContext?.name === 'desktop'` 的条件行表达。
+web profile 只组合 `dsh-base` + `dsh-web-app`。DSH 0.3 还提供可选/按需 bundle：`dsh-experimental-auto-review`、`dsh-experimental-plugin-market-bundle`、`dsh-experimental-forge-bundle`、`dsh-subagent-codex`、`dsh-subagent-claude-code` 等；快照内置这五个常用 bundle 的 patch，因此这些 profile 也能在 DroidGear 中显示/编辑条目。desktop/web 差异靠 web-app 层里 `profileContext?.name === 'desktop'` 的条件行与 desktop-host 层表达。
+
+0.3 已退役的 bundle（`dsh-experimental-agent-team-profile`、`dsh-experimental-schedule-bundle`、`dsh-personalized-recommendations`、`dsh-deepseek-chat-import`、`dsh-cua-bundle`、`dsh-client-ui-rewind`）不再出现在快照里；profile 仍选择它们时 DroidGear 报迁移警告，DSH 启动时会自动从 `package.json` 移除或把 CUA bundle 迁移成 `ui-cua` 设置。
 
 ### 1.2 patch 行与「整段替换」
 
@@ -74,7 +74,9 @@ desktop 没有独立的 bundle 包；desktop/web 差异靠 web-app 层里 `profi
 - **`config` 是整段替换**。写 `ui-theme.fontSize` 时如果不同时带上 `preference`，前者的其它键会被丢掉。GUI 必须「读当前有效 config → 改目标字段 → 整段写回」。
 - **删除 `config` 键 = 恢复默认**（该行只剩 `id/name` 时整行删除），不要写一份 base 默认值的拷贝。
 - 同一 id 重复出现、或该 id 被 home patch / `--patch` 覆盖时，DSH 设置页会**拒绝写入**（`config-editor/src/index.ts:139-141`）。DroidGear 应做同样的遮蔽检测。
-- `!!js` 表达式（`sandbox-policy.mode`、`tools.mode`、`connection.trustedHosts` 等）必须原样保留，不能把求值结果写死。
+- `!!js` 表达式（`sandbox-policy.mode`、`approval.policy`、`connection.trustedHosts` 等）必须原样保留，不能把求值结果写死。
+- `group: true` 行的 `config` 是子条目列表（如 `cua-runtime`、preset 内的 `planning`/`compaction`/`delegation`）；修改它会整段替换子条目列表。DroidGear 快照只展开顶层行，preset/group 子条目作为父行的 `plugins`/`config` JSON 保留。
+- Loader 自 0.2.2-rc.2 起按 YAML 1.2 解析并校验条目选项（`name` 必须是字符串、`disabled` 必须是布尔或 `!!js`、`group: true` 必须带 `config` 列表等）；损坏的条目现在会在启动诊断里点名行列。
 
 ### 1.3 可写字段：volatile
 
@@ -109,19 +111,17 @@ DroidGear 现状（`src-tauri/crates/droidgear-core/src/storage.rs:3-19`）是�
 
 ## 2. DSH 自带设置 UI 的覆盖面
 
-DSH 0.2.1 的「设置」不是一个页面，而是三处：
+DSH 0.3.0-rc.2 的「设置」分为几处：
 
-| 位置                       | 内容                                                                         |
-| -------------------------- | ---------------------------------------------------------------------------- |
-| 设置对话框（5 个 section） | 账号与余额、通用设置、模型、内置插件、Agent 预设                             |
-| 插件主面板（侧栏「插件」） | 内置插件配置 4 张卡：终端、Agent 循环、子智能体、网页搜索 + bundle 安装/开关 |
-| 设置 → 内置插件            | 只读插件清单                                                                 |
+| 位置                                                                                     | 内容                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 设置 → General（分组：general / display / interaction / notifications / data / updates） | 语言、主题字体、`ui-chat.{transcriptView,collapseTiming,foldedReplies,performanceUsage,linkOpening}`、`ui-conversation.busyEnter`、`action-cards.enabled`（个性化推荐）、`ui-settings.enabled`、`permission.defaultPreset`、`session-log-deepseek.enabled` 等；各插件通过 `settings.general.group.*.item` 注册行 |
+| 插件页 → 插件设置                                                                        | 官方插件设置页：`llm-pi-ai` 模型页、Agent 循环、子智能体（含 `defaultModel`）、终端/沙箱、网页搜索与抓取（含新 `web-deepseek-api.{searchBilling,fetchBilling,...}`）、Computer use（`ui-cua.{enabled,blockSystemInput,blockPreview,blockAnimations}`）等                                                         |
+| 设置 → 内置插件                                                                          | 0.2.2-rc.3 起已移除该 section 及 `ui-settings-plugins`；插件设置页改为出现在插件页                                                                                                                                                                                                                               |
 
-「通用设置」覆盖的字段（全部 volatile）：`locale.preference`、`ui-theme.{preference,fontSize,codeFontSize,terminalFontSize,textFontFamily,codeFontFamily,terminalFontFamily}`、`ui-chat.{transcriptView,collapseTiming,performanceUsage,linkOpening}`、`ui-conversation.busyEnter`、`ui-settings.enabled`、`permission.defaultPreset`、`session-log-deepseek.enabled`。
+「通用设置」与插件设置覆盖的字段大部分是 volatile；`ui-cua` 在 0.3.0-rc.1 起取代退役的 `dsh-cua-bundle`，默认 `enabled: false`，`blockSystemInput` 默认 `true`。`web.searchProvider` 自 0.2.2-rc.4 起默认不设置（按模型路由自动选择：DeepSeek 路由走旧版 Messages 搜索，其余走 DeepSeek Search API），`fetchProvider` 默认 `http`。
 
-4 张插件卡：`bash-sandbox/pwsh-sandbox.{timeoutMs,maxOutputBytes}`、`agent-loop.maxParallelToolCalls`、`subagent.{maxDepth,maxActiveSubagents}` + `subagent-model-selection-settings.{enabled,allowedModels}`、`web.{searchProvider,fetchProvider}` + `web-search-deepseek.*` + `web-deepseek-api.*`。
-
-模型页覆盖 `llm-pi-ai.providers.<id>`、`llm-deepseek.*`、`llm-deepseek-account.*`（key 走 credentials）。
+模型页覆盖 `llm-pi-ai.providers.<id>`（以及 `@deepseek-ai/dsh-llm-pi-ai/provider` 提供方行）、`llm-deepseek.*`、`llm-deepseek-account.*`（key 走 credentials）。`llm-pi-ai` 路由的 `api` 在 0.3 的 schema 只接受 `openai-completions` / `openai-responses` / `anthropic-messages` / `google-generative-ai`。
 
 **结论**：DSH 已有 UI 的字段可以直接 1:1 抄控件；DroidGear 的增量价值在于（a）把这些页面搬进桌面端一站式管理，（b）覆盖 DSH 没有 UI 的 B/C 档字段。
 
@@ -129,36 +129,40 @@ DSH 0.2.1 的「设置」不是一个页面，而是三处：
 
 ### 3.1 A 档：第一批直接做
 
-| entry id                                           | 字段（类型/默认）                                                                                                                                                                                        | 建议控件                                       | 备注                                                                                          |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `agent-default-model`                              | `provider`（string，当前 `deepseek-official`）、`model`（string，当前 `deepseek-flash`）、`reasoningEffort`（当前 `high`）                                                                               | 联动 Select（provider → model）+ effort Select | 新会话默认模型；volatile。provider/model 建议从已配置 providers + 模型列表填充                |
-| `llm-pi-ai`                                        | `providers.<id>.{displayName,apiKeyEnv,api,baseURL,models[]}`                                                                                                                                            | 已有 ProviderDialog，补 0.2.1 新字段即可       | 自定义模型路由唯一入口                                                                        |
-| `llm-deepseek` / `llm-deepseek-account`            | `baseURL`、`thinking`（enabled/disabled）、`reasoningEffort`（off/low/high/max，默认 high）、`maxTokens`（默认 256000）                                                                                  | URL / Select / Number                          | 官方模型端点与思考策略                                                                        |
-| `web` + `web-search-deepseek` + `web-deepseek-api` | `searchProvider`（当前 `deepseek-official`）、`fetchProvider`（当前 `http`）；`model`（默认 `deepseek-v4-flash`）、`maxUses`（默认 5）、`count`（1..50，默认 10）、`baseURL`、`apiKeyEnv`                | 开关 + Select + Number                         | key 走 credentials，配置只写 `apiKeyEnv`                                                      |
-| `sandbox-policy` + `permission` + `approval`       | `mode`（read-only/workspace-write/danger-full-access）、`defaultPreset`、`policy`（ask/never）                                                                                                           | 三选一分段 + 二次确认                          | 安全边界；`mode` 当前是 `!!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'`，不要写死 |
-| `locale`                                           | `preference`（zh/en；当前 zh）                                                                                                                                                                           | Select                                         | volatile，即时生效                                                                            |
-| `ui-theme`                                         | `preference`（light/dark/system，默认 system）、`fontSize`（14，10-22）、`codeFontSize`（11，10-16）、`terminalFontSize`（13，10-20）、三个字体族                                                        | 主题卡 + 步进 + 文本                           | 全部 volatile                                                                                 |
-| `ui-chat`                                          | `transcriptView`（compact/standard/detailed/verbose，默认 detailed，当前 standard）、`collapseTiming`（completion/next-input）、`performanceUsage`（compact/detailed）、`linkOpening`（sidebar/new-tab） | 4 个 Select                                    |                                                                                               |
-| `ui-conversation`                                  | `busyEnter`（queue/steer，默认 queue）                                                                                                                                                                   | Select                                         |                                                                                               |
-| `ui-settings`                                      | `enabled`（开发者工具，默认 true）                                                                                                                                                                       | Switch                                         | 当前 true                                                                                     |
-| `session-log-deepseek`                             | `enabled`（默认 true，可关闭）                                                                                                                                                                           | Switch                                         | 隐私开关；注意该行**不是** disabled，是 config 里 false                                       |
-| `bash-sandbox`                                     | `timeoutMs`（schema 默认 120000，base/config 60000）、`maxOutputBytes`（默认 64000）                                                                                                                     | Number（秒/字节人性化）                        | Windows 改用 `pwsh-sandbox`                                                                   |
-| `agent-loop`                                       | `maxParallelToolCalls`（默认 10）                                                                                                                                                                        | Number                                         | volatile                                                                                      |
-| `subagent`                                         | `maxDepth`（默认 1，0=禁用）、`maxActiveSubagents`（默认 8）                                                                                                                                             | Number                                         | volatile                                                                                      |
-| `subagent-model-selection-settings`                | `enabled`（默认 false）、`allowedModels[]`                                                                                                                                                               | Switch + 多选                                  | 开启后必须至少一个路由                                                                        |
-| `agent-preset-registry`                            | `default`（当前 standard）、`selectedDefault`                                                                                                                                                            | Select                                         | 决定新会话工具集                                                                              |
-| `compaction-basic`（preset 层）                    | `auto`（true）、`thresholdRatio`（0.8）、`headroomTokens`（65536）、`retainRatio`（0.16）                                                                                                                | Switch + Number                                | 在 `preset-*.config.plugins[]` 里，需整体替换 preset 行                                       |
+| entry id                                     | 字段（类型/默认）                                                                                                                                                                                                                     | 建议控件                                       | 备注                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `agent-default-model`                        | `provider`（string，当前 `deepseek-official`）、`model`（string，当前 `deepseek-flash`）、`reasoningEffort`（当前 `high`）                                                                                                            | 联动 Select（provider → model）+ effort Select | 新会话默认模型；volatile。provider/model 建议从已配置 providers + 模型列表填充                |
+| `llm-pi-ai`                                  | `providers.<id>.{displayName,apiKeyEnv,api,baseURL,models[],modelOverrides,defaultInput,headers,reasoning,compat,...}`；DSH 0.3 另支持 `@deepseek-ai/dsh-llm-pi-ai/provider` 提供方行                                                 | 已有 ProviderDialog，补 0.3 协议/字段即可      | 自定义模型路由入口；`api` 仅 4 种内置协议                                                     |
+| `llm-deepseek` / `llm-deepseek-account`      | `baseURL`、`thinking`（enabled/disabled）、`reasoningEffort`（off/low/high/max，默认 high）、`maxTokens`（默认 256000）、`models`、`apiKeyEnv`、`fileUpload*` 等                                                                      | URL / Select / Number                          | 官方模型端点与思考策略；认证由 0.2.2-rc.3 起的 `dsh-deepseek-auth` 统一处理，配置键不变       |
+| `web`                                        | `searchProvider`（留空 = Automatic 按路由选择）、`fetchProvider`（留空 = 自动，默认 `http`）                                                                                                                                          | Text/Select                                    | 0.2.2-rc.4 起不再默认固定 `deepseek-search-api`                                               |
+| `web-search-deepseek`                        | `apiKeyEnv`、`baseURL`、`model`（默认 `deepseek-v4-flash`）、`maxUses`（默认 5）、`apiVersion`、`maxTokens`、`apiKey`（secret）                                                                                                       | Text / Number / Select                         | key 走 credentials，配置只写 `apiKeyEnv`                                                      |
+| `web-deepseek-api`                           | `searchBilling`/`fetchBilling`（auto/account/api-key，默认 auto）、`count`（1..50，默认 10）、`searchRequestsPerSecond`、`sendOriginalQuestion`、`searchBaseURL`/`searchApiKeyEnv`、`fetchBaseURL`/`fetchApiKeyEnv`                   | Select + Number + Text                         | 0.2.2-rc.2 起旧的 `apiKey`/`apiKeyEnv`/`baseURL` 被忽略；按能力独立计费/端点                  |
+| `sandbox-policy` + `permission` + `approval` | `mode`（read-only/workspace-write/danger-full-access）、`workspaceRoot`、`additionalWritableRoots`、`defaultPreset`、`policy`（ask/never）                                                                                            | 三选一分段 + 二次确认                          | 安全边界；`mode` 当前是 `!!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'`，不要写死 |
+| `ui-cua`                                     | `enabled`（默认 false）、`blockSystemInput`（默认 true）、`blockPreview`、`blockAnimations`                                                                                                                                           | Switch                                         | 0.3.0-rc.1 起取代 `dsh-cua-bundle`，是内置 profile 开关                                       |
+| `action-cards`                               | `enabled`（默认 true）                                                                                                                                                                                                                | Switch                                         | 个性化推荐开关；`queuedMessageLimit` 自 0.2.2-rc.3 起移除                                     |
+| `locale`                                     | `preference`（zh/en 等）                                                                                                                                                                                                              | Select                                         | volatile，即时生效                                                                            |
+| `ui-theme`                                   | `preference`（light/dark/system，默认 system）、`fontSize`（14，10-22）、`codeFontSize`（11，10-16）、`terminalFontSize`（13，10-20）、三个字体族                                                                                     | 主题卡 + 步进 + 文本                           | 全部 volatile                                                                                 |
+| `ui-chat`                                    | `transcriptView`（compact/standard/detailed/verbose，旧值 normal/expanded 仍可读）、`collapseTiming`（completion/next-input）、`foldedReplies`（all/final）、`performanceUsage`（compact/detailed）、`linkOpening`（sidebar/new-tab） | 5 个 Select                                    |                                                                                               |
+| `ui-conversation`                            | `busyEnter`（queue/steer，默认 queue）                                                                                                                                                                                                | Select                                         |                                                                                               |
+| `ui-settings`                                | `enabled`（开发者工具，默认 true）                                                                                                                                                                                                    | Switch                                         | 当前 true                                                                                     |
+| `session-log-deepseek`                       | `enabled`（默认 true，可关闭）、`maxBytes`、`environmentQueryTimeoutMillis`、`environmentQueryMaxOutputBytes`                                                                                                                         | Switch                                         | 隐私开关；注意该行**不是** disabled，是 config 里 false                                       |
+| `bash-sandbox`                               | `timeoutMs`（schema 默认 120000，base/config 60000）、`maxOutputBytes`（默认 64000）                                                                                                                                                  | Number（秒/字节人性化）                        | Windows 改用 `pwsh-sandbox`                                                                   |
+| `subagent`                                   | `maxDepth`（默认 1，0=禁用）、`maxActiveSubagents`（默认 8）                                                                                                                                                                          | Number                                         | volatile                                                                                      |
+| `subagent-model-selection-settings`          | `enabled`（默认 false）、`allowedModels[]`、`defaultModel`（0.3 新增）                                                                                                                                                                | Switch + 多选                                  | 开启后必须至少一个路由                                                                        |
+| `agent-preset-registry`                      | `default`（当前 standard）、`selectedDefault`                                                                                                                                                                                         | Select                                         | 决定新会话工具集                                                                              |
+| `compaction-basic`（preset 层）              | `auto`（true）、`thresholdRatio`（0.8）、`headroomTokens`（65536）、`retainRatio`（0.16）                                                                                                                                             | Switch + Number                                | 在 `preset-*.config.plugins[]` 里，需整体替换 preset 行                                       |
+| `agent-loop`                                 | `maxParallelToolCalls`（默认 10）                                                                                                                                                                                                     | Number                                         | `agents` 声明式配置自 0.2.3-alpha.4 移除，非空值会被忽略并告警                                |
 
 ### 3.2 B 档：折叠进「高级」
 
-- 模型细节：`llm-deepseek.{streamIdleTimeoutMs,retryPolicy,models[],defaultContextWindow}`、`llm-pi-ai.providers.*.{api,input,reasoningEfforts,timeoutMs,retryPolicy}`
+- 模型细节：`llm-deepseek.{streamIdleTimeoutMs,retryPolicy,models[],defaultContextWindow,fileUploadConcurrency,fileUploadMaxRetries,fileUploadRetryDelayMs}`、`llm-pi-ai.providers.*.{api,input,reasoningEfforts,timeoutMs,retryPolicy,modelOverrides,defaultInput,headers,reasoning,thinkingBudgets,cacheRetention,transport}`
 - 搜索/抓取：`web-fetch-http.{timeoutMs,maxRedirects,userAgent}`、`web-deepseek-api.sendOriginalQuestion`
 - 会话/上下文：`session-title-llm.{targetWords,targetCjkCharacters}`、`spill-policy.maxInlineTokens`、`session-query-sqlite.openAt`（默认 never，全文检索默认关闭）、`session-reference.*`、`file-reference-local.*`、`attachment-local.{maxImageBytes,maxImagesPerMessage}`
 - 权限/沙箱细节：`permission.presets`（预设表）、`bash-sandbox.{maxTimeoutMs,maxSpillBytes,graceMs}`
-- 子代理/团队：`agent-team.{maxMembers,maxTasks}`（desktop 专属）
+- 子代理/团队：`agent-team.{maxTasks,defaultEnabled}`、`subagent-claude-code.*` 与 `tool-subagent-claude-code.*`（与 Codex 子代理 bundle 对称，B 档可编辑）
 - 工具/preset 层：`tool-web.{fetch,searchTimeoutMs}`、`tool-ask-user.timeout`、`tool-todo.allowParallelInProgress`、`tool-fs.{read,write,edit}`、`agent-instructions.maxBytes`、`persona.prefix`（均在 `preset-*` 行内）
 - 遥测/隐私：`session-telemetry-otel.mode`（默认 FEEDBACK_ONLY）、`product-analytics.enabled`（desktop）、`message-feedback.maxNoteBytes`
-- 插件市场：`plugin-market.indexes`、`ui-plugin-manager.{registryProbeEnabled,registryProbeTimeoutMs,registryProbeCacheTtlMs}`
+- 插件市场/Forge：`plugin-market.indexes`、`forge*`、`worktree.*`（可选 bundle，默认 C 档只读）
 
 ### 3.3 C 档：只读或不暴露
 
@@ -176,10 +180,12 @@ DSH 0.2.1 的「设置」不是一个页面，而是三处：
 | 配置路径与来源层            | `get_dsh_config_status` 扩展                               | 显示 profile patch / home patch / `settings.yaml.imported` 是否存在               |
 | credentials refs            | `.credentials.yaml`                                        | 只显示键名 + 是否已配置，不读值                                                   |
 | sessions                    | `~/.dsh/sessions` + `storages/session_projcache`           | DroidGear 已实现                                                                  |
-| Agent presets               | preset-\* 行（不是 `~/.dsh/.agent-presets`）               | 0.2.1 不读 `.agent-presets` 目录，只能当遗留目录提示                              |
+| Agent presets               | preset-\* 行（不是 `~/.dsh/.agent-presets`）               | DSH 0.3 仍不读 `.agent-presets` 目录，只能当遗留目录提示                          |
 | 版本/运行状态               | `desktop-runtime.json`、执行中的进程                       | 0.1 vs 0.2 配置差异提示                                                           |
 
 ## 5. DroidGear 现状与缺口
+
+> 下表是 0.2 基线调研时的历史缺口记录，列出的 1–7 项已在 §9 的实现中处理或保留为设计决策；DroidGear 当前支持的配置面与 0.3 更新见下文与 §9。
 
 已有：`DshConfigPage`（profile 维度 desktop/web + 模型服务商 CRUD + credentials + 配置状态）、`DshSessionsPage`、TUI 对等页面。
 
@@ -197,11 +203,21 @@ DSH 0.2.1 的「设置」不是一个页面，而是三处：
 
 0.1 → 0.2 的配置格式变化（DroidGear 展示旧配置时需要提示迁移）：
 
-- `tools.mode: both` 在 0.2.1 被拒绝，只接受 `native` / `ptc`。
+- `tools.mode` 与 `tools.maxParallelSubCalls` 在 0.2.1-rc.2 起被 `z.never()` 拒绝；0.3 需挂载 `tool-registry-native` / `tool-registry-ptc` 根注册表。
 - 子代理 provider 的 `backgroundMode` 已移除。
 - agent plane 移入 preset：宿主层的 `tool-bash`/`tool-fs`/`compaction-basic` 等在 Web/desktop 被 `disabled`，写它们的 config 不生效，必须改 `preset-*.config.plugins[]`。
 - `schedule-bundle` 退役；模型字段 `imageDetail` → `imagePixelBudget`。
 - Azure 路由键 `azure-openai-responses` → `azure`（`api` 标识符不变）。
+
+  0.2.2-rc.1 → 0.3.0-rc.2 的变化（DroidGear 已对齐并在概览页告警）：
+
+- **bundle 组合与退役 bundle**：desktop 默认变为 `dsh-base` + `dsh-web-app`（新增 `cua.patch.yml` 与 `presets/chat.patch.yml`）+ `dsh-desktop-host`；`dsh-experimental-agent-team-profile`、`dsh-experimental-schedule-bundle`、`dsh-personalized-recommendations`、`dsh-deepseek-chat-import`、`dsh-cua-bundle`、`dsh-client-ui-rewind` 退役。CUA 从可选 bundle 变为内置 `ui-cua` 设置（默认关闭），由 DSH 启动时迁移。
+- **Cordis Loader 行为**：YAML 1.2 解析、条目选项校验、`group: true` 行的 `config` 是子条目列表；profile bundle 中的行优先加载 bundle 自带的包，而不是 profile `node_modules` 里同名的副本。
+- **DeepSeek 认证与网页 API**：`dsh-deepseek-auth` 插件进入 base bundle（`llm-deepseek*`、`web-deepseek-api`、`web-search-deepseek` 的配置键不变）；`web-deepseek-api` 改为 `searchBilling`/`fetchBilling` + `search*`/`fetch*` 端点字段，旧 `apiKey`/`apiKeyEnv`/`baseURL` 被忽略；`web.searchProvider` 默认留空（按路由自动选择）。
+- **声明式 Agent 配置与条目改名**：`agent-loop.agents` 不再支持（非空会告警）；`environment*`/`tool-environment`/`client-ui-environment` 改名为 `exec-host*`；`tool-executor-native`/`tool-executor-ptc` 改名为 `tool-registry-native`/`tool-registry-ptc`；`cua` → `cua-macos`、`forge-worktree` → `worktree`、`optional-forge-panel` → `forge-panel`；`tool-working-directory`、`optional-terminal-bash`/`optional-terminal-pwsh`、`tool-subagent-list-agents`、`office-to-pdf`、`account-controller`、`ui-settings-plugins`、`rewind` 移除（list_agents 等能力并入 subagent 工具）。
+- **模型目录与协议**：`llm-pi-ai` 跟着 pi-ai 1.9，`api` 定义仍只接受 4 种内置协议（`openai-completions` / `openai-responses` / `anthropic-messages` / `google-generative-ai`）；pi-ai 1.8/1.9 删除了若干模型 ID，自定义列表需要对照 DSH 的模型目录更新；`reasoningEfforts` 支持 `false`；`compat.supportsDeveloperRole` 的默认行为变化（`openai-completions` 默认仅对 `api.openai.com` 发送 `developer` 角色）。
+- **DeepSeek 文件与搜索抓取**：`attachment-local` 新增 `requestImageMinShrinkFactor`/`requestImageByteHeadroom`，`llm-deepseek*` 新增 `fileUploadConcurrency`/`fileUploadMaxRetries`/`fileUploadRetryDelayMs`，模型图片字段 `imageMaxBytes` 改名 `imageTargetBytes`（旧字段被拒绝）；`web-deepseek-api` 的 `baseURL`/`apiKeyEnv` 不再作用于模型端点的 `web-search-deepseek`（Messages 搜索仍有自己的 `baseURL`/`apiKeyEnv`）。
+- **会话与投影缓存**：磁盘 Session 格式仍为 v4（DroidGear 会话读取器继续兼容 `session[.vN].jsonl[.zstd]` 与 `session_projcache`），但 SQLite 会话存储改为每事件一行（仅影响启用 SQLite 存储的 profile，DroidGear 不读 SQLite 会话）。
 
 ## 6. 实现方案
 
@@ -271,6 +287,7 @@ Dsh 页保持现有 profile 维度（desktop/web），每个 profile 下分栏�
   - `set_dsh_config_entry_disabled(profile, entry_id, disabled, expected_hash)`。
   - 写入协议：`<profile>/package.json.lock`（与 DSH 同名、2s 等待、30s 陈旧接管）→ YAML Document 级编辑（注释保留）→ 随机后缀临时文件 + 0600 + rename；`!!js` 表达式按 `$js` 标记往返；其他自定义 tag 拒绝重写；home patch 遮蔽拒绝；`expected_hash` 冲突返回 `DSH_CONFIG_CONFLICT`。
   - secret：snapshot 里 top-level secret 字段替换为 `{"$secret": true}`；保存时该标记表示「保持继承值」，明文 secret 拒绝写入。
+  - 0.3 迁移告警：`web-deepseek-api` 旧字段、`action-cards.queuedMessageLimit`、`agent-loop.agents`、`exec-host` 旧 id 改名、移除条目、退役/未知 bundle；未知 bundle 不会静默丢失，会显示在概览页。`PRESET_ONLY_ENTRIES` 与 0.3 `web-app` 禁用的宿主行保持同步（含 `tool-session-control`、`workspace-dependencies`，移除 `tool-subagent-list-agents`）。
 - `src-tauri/src/commands/dsh_config.rs` + `src/lib/bindings.ts`：三个 Tauri 命令。
 - `DshProviderConfig.reasoning`（pi-ai 路由默认思考强度，`off/minimal/low/medium/high/xhigh/max`，空 = 跟随 provider 默认；后端 normalize + 校验）。这是 DSH 生成 `defaultEffort` 的唯一来源：不写它，模型选择器就显示「Default」。
 - `DshModel.input`（`text` / `image`）：保存时按 model id/alias 从 DroidGear registry 自动填充（如 `deepseek-flash`→text+image、`deepseek-v4-pro`→text），非法值拒绝。自定义 pi-ai 路由没有 installed catalog 可继承，DSH 会把未声明的模型当成 route `defaultInput` = 仅 `text`，所以不写它图像请求会被拒（`UNSUPPORTED_CONTENT`）。
@@ -285,11 +302,11 @@ node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness>            # 重
 node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness> --check   # 校验已提交文件与源一致（DSH 升级后跑）
 ```
 
-快照包含：四个 bundle 的 entry/config/disabled（按 profile × OS 求值）、每个 config entry 的顶层字段（kind/default/enum/volatile/secret/tier/description）。升级 DSH 后必须重跑并提交新快照，否则 UI 字段与 schema 校验会落后于运行时。
+快照包含：内置 bundle（0.3.0-rc.2 为 `dsh-base`、`dsh-web-app`、`dsh-desktop-host`、`dsh-experimental-auto-review`、`dsh-experimental-plugin-market-bundle`、`dsh-experimental-forge-bundle`、`dsh-subagent-codex`、`dsh-subagent-claude-code`）的 entry/config/disabled（按 profile × OS 求值）、每个 config entry 的顶层字段（kind/default/enum/volatile/secret/tier/description）。0.3.0-rc.2 快照为 221 条目 / 550 字段 / 220 个 desktop-darwin 生效项。升级 DSH 后必须重跑并提交新快照，否则 UI 字段与 schema 校验会落后于运行时。生成器已适配 0.3 的 catalog 无行号格式、`interface/type Config extends ...` 链与 `type Config = ...` 别名，以及 `group: true` 行跳过嵌套 schema。
 
 ### 9.3 前端
 
-- `DshConfigPage`：在现有 desktop/web profile 维度内增加 7 个 tab：概览、模型、通用、Agent、网络、高级、诊断。
+- `DshConfigPage`：在现有 desktop/web profile 维度内增加 7 个 tab：概览、模型、通用、Agent、网络、高级、诊断。0.3 更新：通用页加入 `ui-chat.foldedReplies`、`ui-cua`（Computer use）与 `action-cards`（个性化推荐）；网络页 `web-deepseek-api` 改为新计费/独立端点字段；模型页协议选项对齐 DSH 0.3 的 4 种内置协议，模型拉取对齐 DSH 0.3 的 OpenAI/Anthropic `/v1/models?limit=1000` 与 Gemini `x-goog-api-key` + `pageSize=1000` 语义。
 - `src/components/dsh/config/`：通用表单组件（SettingsSection/SettingsRow/EnumField/NumberField/SwitchField/TextField/徽标/PageHeader）。
 - `EntrySettingsCard`：按 entry 渲染字段并 staged 保存；`$js`/secret/json/C 档只读，非 volatile 显示「重启后生效」。
 - Models tab 的 ProviderDialog：新增「默认思考强度」Select（新建/未显式设置时，若该路由所有模型已知支持 `high` 则自动建议 `high`，与官方 DeepSeek 行为对齐；部分模型不支持时显示警告），以及模型行的「设为默认模型」星标——保存时把 `{provider, model, reasoningEffort}` 写入 `agent-default-model` 条目（复用通用 `saveEntry`，带 patch hash 乐观锁）。
@@ -312,11 +329,11 @@ cd src-tauri && cargo test -p droidgear-tui
 
 ## 10. 数据来源与再生成
 
-Schema 快照与文档结论来自 DSH 0.2.2-rc.1 源码（`docs/config-catalog.zh.md` 的生成式 TS 声明、五个 bundle 的 patch 文件、各包的 schemastery 定义与 JSDoc）；本机 profile 实测只用于验证行为，不参与生成。
+Schema 快照与文档结论来自 DSH 0.3.0-rc.2 源码（`docs/config-catalog.zh.md` 的生成式 TS 声明、八个 bundle 的 patch 文件、各包的 schemastery 定义与 JSDoc）；本机 profile 实测只用于验证行为，不参与生成。
 
 升级 DSH 后：
 
-1. 更新生成器读取的源码 checkout（`--dsh` 或 `DSH_SOURCE_DIR`）；
+1. 更新生成器读取的源码 checkout（`--dsh` 或 `DSH_SOURCE_DIR`）到目标 DSH tag，并检查 `BUNDLE_PACKAGES` / `ENTRY_TIER` / `FIELD_TIER` 与 `validateGenerated` 基线；
 2. 重新生成并提交 `res/dsh-config-schema.json`；
 3. 跑 `node scripts/gen-dsh-config-schema.mjs --dsh <checkout> --check` 与 `cargo test -p droidgear-core dsh_config`；
-4. 若生成器报告新的/删除的 bundle 或字段，同步检查第 3 节的档位表与 UI 白名单。
+4. 若生成器报告新的/删除的 bundle 或字段，同步检查第 3 节的档位表、UI 白名单、迁移告警与 TUI/测试。
