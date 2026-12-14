@@ -6,7 +6,7 @@ const { commandMocks, showContextMenuMock, listenMock } = vi.hoisted(() => ({
   listenMock: vi.fn(),
   showContextMenuMock: vi.fn(),
   commandMocks: {
-    listOmpSessions: vi.fn(),
+    listOmpSessionsPage: vi.fn(),
     getOmpSessionDetail: vi.fn(),
     deleteOmpSession: vi.fn(),
     startOmpSessionsWatcher: vi.fn(),
@@ -101,9 +101,9 @@ describe('OmpSessionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
     listenMock.mockResolvedValue(() => undefined)
-    commandMocks.listOmpSessions.mockResolvedValue({
+    commandMocks.listOmpSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [session],
+      data: { items: [session], total: 1, nextOffset: 1, hasMore: false },
     })
     commandMocks.getOmpSessionDetail.mockResolvedValue({
       status: 'ok',
@@ -135,15 +135,20 @@ describe('OmpSessionsPage', () => {
     render(<OmpSessionsPage />)
     await screen.findByText('Inspect the parser')
 
-    commandMocks.listOmpSessions.mockResolvedValue({
+    commandMocks.listOmpSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [{ ...session, title: 'Updated session' }],
+      data: {
+        items: [{ ...session, title: 'Updated session' }],
+        total: 1,
+        nextOffset: 1,
+        hasMore: false,
+      },
     })
     const onChange = listenMock.mock.calls[0]?.[1] as (() => void) | undefined
     onChange?.()
 
     expect(await screen.findByText('Updated session')).toBeInTheDocument()
-    expect(commandMocks.listOmpSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listOmpSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('loads the selected session detail and renders tool calls', async () => {
@@ -187,10 +192,21 @@ describe('OmpSessionsPage', () => {
       id: `omp-session-${index}`,
       title: `Session ${index}`,
     }))
-    commandMocks.listOmpSessions.mockResolvedValue({
-      status: 'ok',
-      data: manySessions,
-    })
+    commandMocks.listOmpSessionsPage.mockImplementation(
+      async (offset: number, limit: number) => {
+        const items = manySessions.slice(offset, offset + limit)
+        const nextOffset = Math.min(offset + limit, manySessions.length)
+        return {
+          status: 'ok',
+          data: {
+            items,
+            total: manySessions.length,
+            nextOffset,
+            hasMore: nextOffset < manySessions.length,
+          },
+        }
+      }
+    )
     const triggerSentinel = stubIntersectionObserver()
 
     render(<OmpSessionsPage />)
@@ -219,6 +235,6 @@ describe('OmpSessionsPage', () => {
     await waitFor(() => {
       expect(commandMocks.deleteOmpSession).toHaveBeenCalledWith(session.path)
     })
-    expect(commandMocks.listOmpSessions).toHaveBeenCalledTimes(2)
+    expect(commandMocks.listOmpSessionsPage).toHaveBeenCalledTimes(2)
   })
 })

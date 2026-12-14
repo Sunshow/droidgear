@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -45,24 +45,31 @@ import {
   SessionTokenBadges,
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
 
 type ViewMode = 'list' | 'grouped'
 
 export function SessionsPage() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const [sessions, setSessions] = useState<SessionSummary[]>([])
   const [projects, setProjects] = useState<SessionProject[]>([])
   const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(
     null
   )
-  const [selectedSessionPath, setSelectedSessionPath] = useState<string | null>(
+  const [selectedSummary, setSelectedSummary] = useState<SessionSummary | null>(
     null
   )
-  const [loading, setLoading] = useState(true)
-  const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
+  const detailCache = useSessionDetailCache<SessionDetail>()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -140,90 +147,113 @@ export function SessionsPage() {
     prevMessageCountRef.current = messageCount
   }, [followMode, messageCount])
 
-  const loadSessions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
+  const selectedSummaryRef = useRef<SessionSummary | null>(null)
+
+  const loadSessionDetail = async (
+    summary: SessionSummary,
+    bypassCache = false
+  ) => {
+    const key = `${summary.path}:${summary.modifiedAt}`
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () => commands.getSessionDetail(summary.path),
+      onCacheMiss: bypassCache ? undefined : () => setSelectedSession(null),
+      onSuccess: detail => setSelectedSession(detail),
+      onError: err => setError(err),
+    })
+  }
+
+  const loadProjects = async () => {
     try {
-      const [sessionsResult, projectsResult] = await Promise.all([
-        commands.listSessions(null),
-        commands.listSessionProjects(),
-      ])
-
-      if (sessionsResult.status === 'ok') {
-        setSessions(sessionsResult.data)
-      } else {
-        setError(sessionsResult.error)
-      }
-
+      const projectsResult = await commands.listSessionProjects()
       if (projectsResult.status === 'ok') {
         setProjects(projectsResult.data)
       }
     } catch (err) {
       setError(String(err))
-    } finally {
-      setLoading(false)
     }
-  }, [])
+  }
 
-  const loadSessionDetail = useCallback(
-    async (path: string, isRefresh = false) => {
-      // Don't show loading when refreshing the same session to avoid unmounting ScrollArea
-      if (!isRefresh) {
-        setDetailLoading(true)
-      }
-      setSelectedSessionPath(path)
-      try {
-        const result = await commands.getSessionDetail(path)
-        if (result.status === 'ok') {
-          setSelectedSession(result.data)
-        } else {
-          setError(result.error)
-        }
-      } catch (err) {
-        setError(String(err))
-      } finally {
-        if (!isRefresh) {
-          setDetailLoading(false)
+  const paginated = usePaginatedSessions<SessionSummary>({
+    fetchPage: (offset, limit) =>
+      commands.listSessionsPage(null, offset, limit),
+    getKey: item => `${item.id}:${item.path}`,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(s => s.path === current.path)
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadSessionDetail(updated, true)
         }
       }
     },
-    []
-  )
+    onError: err => setError(err),
+  })
+  const { sessions, loading, hasMore, setSentinel } = paginated
 
-  // Store selectedSessionPath in a ref for use in event listener
-  const selectedSessionPathRef = useRef<string | null>(null)
-  useEffect(() => {
-    selectedSessionPathRef.current = selectedSessionPath
-  }, [selectedSessionPath])
+  const loadSessions = async (silent = false) => {
+    setError(null)
+    await paginated.loadInitial(silent)
+    if (viewMode === 'grouped') {
+      void loadProjects()
+    }
+  }
+
+  const loadSessionsRef = useRef(loadSessions)
+  const loadProjectsRef = useRef(loadProjects)
+  const loadAllRemainingRef = useRef(paginated.loadAllRemaining)
 
   useEffect(() => {
-    loadSessions()
+    selectedSummaryRef.current = selectedSummary
+    loadSessionsRef.current = loadSessions
+    loadProjectsRef.current = loadProjects
+    loadAllRemainingRef.current = paginated.loadAllRemaining
+  })
+
+  useEffect(() => {
+    if (viewMode === 'grouped') {
+      void loadProjectsRef.current()
+      void loadAllRemainingRef.current()
+    }
+  }, [viewMode])
+
+  useEffect(() => {
+    void loadSessionsRef.current(false)
     commands.startSessionsWatcher().catch(err => {
       console.error('Failed to start sessions watcher:', err)
     })
 
-    const unlisten = listen('sessions-changed', () => {
-      loadSessions()
-      // Also refresh current session detail if one is selected
-      if (selectedSessionPathRef.current) {
-        loadSessionDetail(selectedSessionPathRef.current, true)
+    let active = true
+    let unlistenFn: (() => void) | undefined
+    void listen('sessions-changed', () => {
+      void loadSessionsRef.current(true)
+    }).then(fn => {
+      if (active) {
+        unlistenFn = fn
+      } else {
+        fn()
       }
     })
 
     return () => {
+      active = false
+      unlistenFn?.()
       commands.stopSessionsWatcher().catch(err => {
         console.error('Failed to stop sessions watcher:', err)
       })
-      unlisten.then(fn => fn())
     }
-  }, [loadSessions, loadSessionDetail])
+  }, [])
 
   const handleRefresh = () => {
-    loadSessions()
+    void loadSessions(false)
   }
 
   const handleSessionSelect = (session: SessionSummary) => {
-    loadSessionDetail(session.path)
+    setSelectedSummary(session)
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
+    void loadSessionDetail(session)
   }
 
   const handleFollowToggle = () => {
@@ -263,12 +293,14 @@ export function SessionsPage() {
   const handleDeleteSession = async (session: SessionSummary) => {
     const result = await commands.deleteSession(session.path)
     if (result.status === 'ok') {
+      detailCache.invalidatePrefix(`${session.path}:`)
       // Clear selection if deleted session was selected
-      if (selectedSession?.id === session.id) {
+      if (selectedSummary?.id === session.id) {
+        detailCache.cancelPending()
         setSelectedSession(null)
-        setSelectedSessionPath(null)
+        setSelectedSummary(null)
       }
-      loadSessions()
+      void loadSessions(true)
     } else {
       setError(result.error)
     }
@@ -338,8 +370,9 @@ export function SessionsPage() {
   const renderListView = () => (
     <div className="p-2 space-y-1">
       {filteredSessions.map(session =>
-        renderSessionItem(session, selectedSession?.id === session.id)
+        renderSessionItem(session, selectedSummary?.id === session.id)
       )}
+      {hasMore && <div ref={setSentinel} className="h-px" />}
     </div>
   )
 
@@ -380,7 +413,7 @@ export function SessionsPage() {
                   {projectSessions.map(session =>
                     renderSessionItem(
                       session,
-                      selectedSession?.id === session.id
+                      selectedSummary?.id === session.id
                     )
                   )}
                 </div>
@@ -391,6 +424,14 @@ export function SessionsPage() {
       </div>
     )
   }
+
+  const allMessages = selectedSession?.messages ?? []
+  const hiddenEarlierCount = Math.max(
+    0,
+    allMessages.length - visibleMessageCount
+  )
+  const visibleMessages =
+    hiddenEarlierCount > 0 ? allMessages.slice(hiddenEarlierCount) : allMessages
 
   return (
     <div className="flex flex-col h-full">
@@ -506,7 +547,7 @@ export function SessionsPage() {
         {/* Session Detail */}
         <ResizablePanel defaultSize={75} minSize={30}>
           <div className="flex flex-col h-full min-w-0">
-            {detailLoading ? (
+            {detailCache.loading && !selectedSession ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 {t('common.loading')}
               </div>
@@ -553,7 +594,20 @@ export function SessionsPage() {
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">
-                    {selectedSession.messages.map(message => (
+                    <MessageWindowBanner
+                      shownCount={visibleMessages.length}
+                      totalCount={allMessages.length}
+                      batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                      onLoadEarlier={() =>
+                        setVisibleMessageCount(
+                          prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                        )
+                      }
+                      onShowAll={() =>
+                        setVisibleMessageCount(allMessages.length)
+                      }
+                    />
+                    {visibleMessages.map(message => (
                       <div
                         key={message.id}
                         className={cn(

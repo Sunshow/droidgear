@@ -65,22 +65,53 @@ fn edit_antigravity_cli_field(app: &mut app::App) {
         }
     };
 
+    let open_model_select =
+        |app: &mut app::App, title: &str, current: Option<String>, field: &str| {
+            if app.antigravity_models.is_empty() {
+                if let Ok(models) = droidgear_core::antigravity_cli::list_agy_models() {
+                    app.antigravity_models = models;
+                }
+            }
+            if app.antigravity_models.is_empty() {
+                open_input(app, title, current, field);
+                return;
+            }
+            let mut opts: Vec<String> = vec!["(unset)".to_string()];
+            for m in &app.antigravity_models {
+                if !opts.contains(&m.label) {
+                    opts.push(m.label.clone());
+                }
+            }
+            let current_val = current.unwrap_or_default();
+            if !current_val.is_empty() && !opts.contains(&current_val) {
+                opts.insert(1, current_val.clone());
+            }
+            let index = if current_val.is_empty() {
+                0
+            } else {
+                opts.iter().position(|o| o == &current_val).unwrap_or(0)
+            };
+            app.modal = Some(app::Modal::Select {
+                title: title.to_string(),
+                options: opts,
+                index,
+                action: app::SelectAction::AntigravitySelectCliField {
+                    field: field.to_string(),
+                },
+            });
+        };
+
     match idx {
-        0 => open_input(
+        0 => open_model_select(app, "Default Model", cfg.cli.model, "model"),
+        1 => open_model_select(
             app,
-            "Default Model (empty = default)",
-            cfg.cli.model,
-            "model",
-        ),
-        1 => open_input(
-            app,
-            "Orchestrator Planner (empty = default)",
+            "Orchestrator Planner",
             cfg.cli.orchestrator_planner,
             "orchestratorPlanner",
         ),
-        2 => open_input(
+        2 => open_model_select(
             app,
-            "Orchestrator Executor (empty = default)",
+            "Orchestrator Executor",
             cfg.cli.orchestrator_executor,
             "orchestratorExecutor",
         ),

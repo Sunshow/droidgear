@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -48,10 +48,14 @@ import { useTheme } from '@/hooks/use-theme'
 import { useTerminalStore } from '@/store/terminal-store'
 import { useUIStore } from '@/store/ui-store'
 import { SessionTokenStats } from '@/components/sessions/SessionTokenStats'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
 
 const LIST_BATCH_SIZE = 30
-const MESSAGE_BATCH_SIZE = 40
-const DETAIL_CACHE_CAPACITY = 40
 
 type SourceFilter = 'all' | 'cli' | 'desktop'
 
@@ -260,15 +264,11 @@ export function AntigravitySessionsPage() {
   const createTerminal = useTerminalStore(state => state.createTerminal)
   const setCurrentView = useUIStore(state => state.setCurrentView)
   const setAntigravitySubView = useUIStore(state => state.setAntigravitySubView)
-  const [, startTransition] = useTransition()
 
-  const [sessions, setSessions] = useState<AntigravitySessionSummary[]>([])
   const [selectedSummary, setSelectedSummary] =
     useState<AntigravitySessionSummary | null>(null)
   const [selectedSession, setSelectedSession] =
     useState<AntigravitySessionDetail | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [hideSubagents, setHideSubagents] = useState(true)
@@ -280,21 +280,16 @@ export function AntigravitySessionsPage() {
       localStorage.getItem('antigravity-sessions-expand-thinking') === 'true'
     )
   })
-  const [visibleListCount, setVisibleListCount] = useState(LIST_BATCH_SIZE)
-  const [visibleMessageCount, setVisibleMessageCount] =
-    useState(MESSAGE_BATCH_SIZE)
-  const [listSentinel, setListSentinel] = useState<HTMLDivElement | null>(null)
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
   const [systemPrefersDark, setSystemPrefersDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches
   )
 
   const contentScrollRef = useRef<HTMLDivElement>(null)
-  const detailCacheRef = useRef<Map<string, AntigravitySessionDetail>>(
-    new Map()
-  )
-  const requestSeqRef = useRef(0)
+  const detailCache = useSessionDetailCache<AntigravitySessionDetail>()
   const selectedSummaryRef = useRef<AntigravitySessionSummary | null>(null)
-  selectedSummaryRef.current = selectedSummary
 
   useEffect(() => {
     if (theme !== 'system') return
@@ -309,103 +304,79 @@ export function AntigravitySessionsPage() {
     ? ['github-light', 'github-dark']
     : ['github-light', 'github-light']
 
-  const cacheDetail = (key: string, detail: AntigravitySessionDetail): void => {
-    const cache = detailCacheRef.current
-    if (cache.has(key)) {
-      cache.delete(key)
-    } else if (cache.size >= DETAIL_CACHE_CAPACITY) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) cache.delete(oldest)
-    }
-    cache.set(key, detail)
-  }
-
   const loadDetail = async (
     summary: AntigravitySessionSummary,
     bypassCache = false
   ) => {
     const key = detailCacheKey(summary.id, summary.source, summary.modifiedAt)
-    if (!bypassCache) {
-      const cached = detailCacheRef.current.get(key)
-      if (cached) {
-        // Refresh LRU recency.
-        cacheDetail(key, cached)
-        setDetailLoading(false)
-        startTransition(() => {
-          setSelectedSession(cached)
-        })
-        return
-      }
-    }
-
-    const seq = ++requestSeqRef.current
-    setDetailLoading(true)
-    try {
-      const result = await commands.getAntigravitySessionDetail(
-        summary.id,
-        summary.source
-      )
-      // Drop stale responses if user already clicked another session.
-      if (seq !== requestSeqRef.current) return
-      if (result.status === 'ok') {
-        cacheDetail(key, result.data)
-        startTransition(() => {
-          setSelectedSession(result.data)
-        })
-      } else {
-        setError(result.error)
-      }
-    } catch (e) {
-      if (seq !== requestSeqRef.current) return
-      setError(String(e))
-    } finally {
-      if (seq === requestSeqRef.current) {
-        setDetailLoading(false)
-      }
-    }
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () =>
+        commands.getAntigravitySessionDetail(summary.id, summary.source),
+      onCacheMiss: bypassCache ? undefined : () => setSelectedSession(null),
+      onSuccess: detail => setSelectedSession(detail),
+      onError: err => setError(err),
+    })
   }
 
-  const loadSessions = async (silent = false) => {
-    if (!silent) setLoading(true)
-    setError(null)
-    try {
-      const result = await commands.listAntigravitySessions()
-      if (result.status === 'ok') {
-        setSessions(result.data)
-        // If watching live updates, only refresh the active session when its timestamp changed.
-        const current = selectedSummaryRef.current
-        if (silent && current) {
-          const updated = result.data.find(
-            s => s.id === current.id && s.source === current.source
-          )
-          if (updated && updated.modifiedAt !== current.modifiedAt) {
-            setSelectedSummary(updated)
-            void loadDetail(updated, true)
-          }
+  const paginated = usePaginatedSessions<AntigravitySessionSummary>({
+    pageSize: LIST_BATCH_SIZE,
+    fetchPage: (offset, limit) =>
+      commands.listAntigravitySessionsPage(offset, limit),
+    getKey: item => `${item.source}:${item.id}`,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(
+          s => s.id === current.id && s.source === current.source
+        )
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadDetail(updated, true)
         }
-      } else {
-        setError(result.error)
       }
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      if (!silent) setLoading(false)
-    }
+    },
+    onError: err => setError(err),
+  })
+  const { sessions, total, loading, hasMore, setSentinel } = paginated
+
+  const loadSessions = async (silent = false) => {
+    setError(null)
+    await paginated.loadInitial(silent)
   }
 
   const loadSessionsRef = useRef(loadSessions)
-  loadSessionsRef.current = loadSessions
+  const loadAllRemainingRef = useRef(paginated.loadAllRemaining)
+
+  useEffect(() => {
+    selectedSummaryRef.current = selectedSummary
+    loadSessionsRef.current = loadSessions
+    loadAllRemainingRef.current = paginated.loadAllRemaining
+  })
+
+  useEffect(() => {
+    if (groupByProject || sourceFilter !== 'all') {
+      void loadAllRemainingRef.current()
+    }
+  }, [groupByProject, sourceFilter])
 
   useEffect(() => {
     void loadSessionsRef.current(false)
     void commands.startAntigravitySessionsWatcher()
+    let active = true
     let unlisten: (() => void) | undefined
     void listen('antigravity-sessions-changed', () => {
       void loadSessionsRef.current(true)
     }).then(fn => {
-      unlisten = fn
+      if (active) {
+        unlisten = fn
+      } else {
+        fn()
+      }
     })
     return () => {
+      active = false
       unlisten?.()
       void commands.stopAntigravitySessionsWatcher()
     }
@@ -417,20 +388,7 @@ export function AntigravitySessionsPage() {
     return true
   })
 
-  const visibleSessions = filteredSessions.slice(0, visibleListCount)
-
-  useEffect(() => {
-    if (!listSentinel) return
-    const observer = new IntersectionObserver(entries => {
-      if (entries[0]?.isIntersecting) {
-        setVisibleListCount(prev =>
-          Math.min(prev + LIST_BATCH_SIZE, filteredSessions.length)
-        )
-      }
-    })
-    observer.observe(listSentinel)
-    return () => observer.disconnect()
-  }, [listSentinel, filteredSessions.length])
+  const visibleSessions = filteredSessions
 
   const allMessages = selectedSession?.messages ?? []
   const toolOutputCount = allMessages.filter(m => m.role === 'tool').length
@@ -457,12 +415,7 @@ export function AntigravitySessionsPage() {
 
   const handleSelectSession = (session: AntigravitySessionSummary) => {
     setSelectedSummary(session)
-    setVisibleMessageCount(MESSAGE_BATCH_SIZE)
-    const key = detailCacheKey(session.id, session.source, session.modifiedAt)
-    if (!detailCacheRef.current.has(key)) {
-      // Clear stale messages immediately while keeping the new header visible.
-      setSelectedSession(null)
-    }
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
     void loadDetail(session)
   }
 
@@ -562,7 +515,9 @@ export function AntigravitySessionsPage() {
             {t('antigravity.sessions.title')}
           </h1>
           <Badge variant="outline" className="text-xs">
-            {filteredSessions.length}
+            {sourceFilter === 'all' && !hideSubagents
+              ? total
+              : filteredSessions.length}
           </Badge>
           <span className="text-xs text-muted-foreground">
             {t('antigravity.sessions.readOnlyHint')}
@@ -577,7 +532,6 @@ export function AntigravitySessionsPage() {
               size="sm"
               onClick={() => {
                 setSourceFilter(src)
-                setVisibleListCount(LIST_BATCH_SIZE)
               }}
             >
               {t(`antigravity.sessions.filter.${src}`)}
@@ -668,7 +622,7 @@ export function AntigravitySessionsPage() {
             variant="outline"
             size="sm"
             onClick={() => {
-              detailCacheRef.current.clear()
+              detailCache.clear()
               void loadSessions(false)
               if (selectedSummary) void loadDetail(selectedSummary, true)
             }}
@@ -712,9 +666,7 @@ export function AntigravitySessionsPage() {
                 ) : (
                   visibleSessions.map(renderSessionRow)
                 )}
-                {visibleListCount < filteredSessions.length && (
-                  <div ref={setListSentinel} className="h-6" />
-                )}
+                {hasMore && <div ref={setSentinel} className="h-6" />}
               </div>
             </ScrollArea>
           </ResizablePanel>
@@ -755,7 +707,7 @@ export function AntigravitySessionsPage() {
                             {activeSummary.model}
                           </Badge>
                         )}
-                        {detailLoading && (
+                        {detailCache.loading && (
                           <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                         )}
                       </div>
@@ -797,7 +749,7 @@ export function AntigravitySessionsPage() {
 
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-h-0">
                   <div className="p-4 space-y-4">
-                    {!selectedSession && detailLoading ? (
+                    {!selectedSession && detailCache.loading ? (
                       <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         <span>{t('common.loading')}</span>
@@ -808,43 +760,19 @@ export function AntigravitySessionsPage() {
                       </p>
                     ) : (
                       <>
-                        {hiddenEarlierCount > 0 && (
-                          <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                            <span>
-                              {t('antigravity.sessions.showingLatest', {
-                                shown: visibleMessages.length,
-                                total: displayMessages.length,
-                              })}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                  setVisibleMessageCount(
-                                    prev => prev + MESSAGE_BATCH_SIZE
-                                  )
-                                }
-                              >
-                                {t('antigravity.sessions.loadEarlier', {
-                                  count: Math.min(
-                                    MESSAGE_BATCH_SIZE,
-                                    hiddenEarlierCount
-                                  ),
-                                })}
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  setVisibleMessageCount(displayMessages.length)
-                                }
-                              >
-                                {t('antigravity.sessions.showAll')}
-                              </Button>
-                            </div>
-                          </div>
-                        )}
+                        <MessageWindowBanner
+                          shownCount={visibleMessages.length}
+                          totalCount={displayMessages.length}
+                          batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                          onLoadEarlier={() =>
+                            setVisibleMessageCount(
+                              prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                            )
+                          }
+                          onShowAll={() =>
+                            setVisibleMessageCount(displayMessages.length)
+                          }
+                        />
                         {visibleMessages.map(msg => (
                           <MessageCard
                             key={msg.id}

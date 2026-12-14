@@ -3516,3 +3516,50 @@ fn antigravity_tui_config_mcp_and_sessions_flow() {
     assert_eq!(app.antigravity_sessions_filter, "desktop");
     assert_eq!(app.antigravity_filtered_sessions().len(), 1);
 }
+
+#[test]
+fn antigravity_config_renders_display_preview_on_wide_and_hides_on_narrow() {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut app = app::App::new(PathBuf::from("/tmp/test-home"));
+    app.screen = app::Screen::AntigravityConfig;
+    let mut cfg = droidgear_core::antigravity::AntigravityConfigSnapshot::default();
+    cfg.cli.color_scheme = Some("tokyo night".to_string());
+    cfg.cli.show_thinking = true;
+    cfg.cli.verbosity = Some("high".to_string());
+    cfg.cli.editor_mode = Some("vim".to_string());
+    cfg.cli.usage_indicators = vec!["context".to_string(), "quota".to_string()];
+    cfg.cli.show_tips = true;
+    app.antigravity_config = Some(cfg);
+
+    // Wide terminal (>= 96 cols): shows side-by-side Display Preview panel.
+    let backend = TestBackend::new(120, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| crate::ui::draw(f, &app)).unwrap();
+    let wide_text: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(
+        wide_text.contains("Display Preview (tokyo night)"),
+        "expected wide viewport to render Display Preview panel"
+    );
+    assert!(wide_text.contains("NORMAL"));
+    assert!(wide_text.contains("Thought for 2.1s"));
+
+    // Narrow terminal (< 96 cols): omits preview panel cleanly without panicking.
+    let narrow_backend = TestBackend::new(70, 24);
+    let mut narrow_terminal = Terminal::new(narrow_backend).unwrap();
+    narrow_terminal.draw(|f| crate::ui::draw(f, &app)).unwrap();
+    let narrow_text: String = narrow_terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(!narrow_text.contains("Display Preview"));
+}

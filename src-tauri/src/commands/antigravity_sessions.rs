@@ -1,19 +1,17 @@
 //! Google Antigravity session history commands (Tauri wrappers + watcher).
 //!
 //! Read-only by design: watches `<root>/antigravity-cli` and `<root>/antigravity`
-//! for `conversation_summaries.db*` writes with a 750ms debounce.
+//! for `conversation_summaries.db*` writes with leading+trailing debouncing.
 
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use crate::utils::session_watcher::{DebouncedSessionWatcher, DEFAULT_WATCHER_DEBOUNCE};
+use notify::RecursiveMode;
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager};
 
 pub use droidgear_core::antigravity_sessions::{
     AntigravitySessionDetail, AntigravitySessionSummary,
 };
-
-const WATCHER_DEBOUNCE: Duration = Duration::from_millis(750);
+pub use droidgear_core::session_cache::SessionListPage;
 
 #[tauri::command]
 #[specta::specta]
@@ -23,6 +21,22 @@ pub async fn list_antigravity_sessions() -> Result<Vec<AntigravitySessionSummary
     )
     .await
     .map_err(|e| format!("Antigravity session listing task failed: {e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_antigravity_sessions_page(
+    offset: u32,
+    limit: u32,
+) -> Result<SessionListPage<AntigravitySessionSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::antigravity_sessions::list_antigravity_sessions_page(
+            offset as usize,
+            limit as usize,
+        )
+    })
+    .await
+    .map_err(|e| format!("Antigravity session page listing task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -38,7 +52,7 @@ pub async fn get_antigravity_session_detail(
     .map_err(|e| format!("Antigravity session detail task failed: {e}"))?
 }
 
-pub struct AntigravitySessionsWatcherState(pub Mutex<Option<(RecommendedWatcher, Vec<PathBuf>)>>);
+pub struct AntigravitySessionsWatcherState(pub Mutex<Option<DebouncedSessionWatcher>>);
 
 fn is_summaries_db_change(path: &std::path::Path) -> bool {
     path.file_name()
@@ -50,62 +64,21 @@ fn is_summaries_db_change(path: &std::path::Path) -> bool {
 #[specta::specta]
 pub async fn start_antigravity_sessions_watcher(app: AppHandle) -> Result<(), String> {
     let root = droidgear_core::antigravity::antigravity_root_dir()?;
-    let watch_dirs: Vec<PathBuf> = [root.join("antigravity-cli"), root.join("antigravity")]
-        .into_iter()
-        .filter(|dir| dir.exists())
-        .collect();
-    if watch_dirs.is_empty() {
-        return Ok(());
-    }
-
-    let app_handle = app.clone();
-    let last_emit: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
-    let mut watcher = RecommendedWatcher::new(
-        move |res: Result<notify::Event, notify::Error>| {
-            if let Ok(event) = res {
-                use notify::EventKind;
-                if matches!(
-                    event.kind,
-                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
-                ) && event.paths.iter().any(|path| is_summaries_db_change(path))
-                {
-                    let Ok(mut last) = last_emit.lock() else {
-                        return;
-                    };
-                    let now = Instant::now();
-                    if last.is_some_and(|previous| now.duration_since(previous) < WATCHER_DEBOUNCE)
-                    {
-                        return;
-                    }
-                    *last = Some(now);
-                    drop(last);
-                    let _ = app_handle.emit("antigravity-sessions-changed", ());
-                }
-            }
-        },
-        Config::default(),
-    )
-    .map_err(|e| format!("Failed to create Antigravity session watcher: {e}"))?;
-
-    for dir in &watch_dirs {
-        watcher
-            .watch(dir, RecursiveMode::NonRecursive)
-            .map_err(|e| {
-                format!(
-                    "Failed to watch Antigravity directory {}: {e}",
-                    dir.display()
-                )
-            })?;
-    }
+    let watcher = DebouncedSessionWatcher::start(
+        app.clone(),
+        "antigravity-sessions-changed",
+        vec![root.join("antigravity-cli"), root.join("antigravity")],
+        RecursiveMode::NonRecursive,
+        DEFAULT_WATCHER_DEBOUNCE,
+        is_summaries_db_change,
+    )?;
 
     let state = app.state::<AntigravitySessionsWatcherState>();
     let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-    if let Some((mut old_watcher, old_dirs)) = guard.take() {
-        for dir in old_dirs {
-            let _ = old_watcher.unwatch(&dir);
-        }
+    if let Some(old_watcher) = guard.take() {
+        old_watcher.stop();
     }
-    *guard = Some((watcher, watch_dirs));
+    *guard = watcher;
     Ok(())
 }
 
@@ -114,10 +87,8 @@ pub async fn start_antigravity_sessions_watcher(app: AppHandle) -> Result<(), St
 pub async fn stop_antigravity_sessions_watcher(app: AppHandle) -> Result<(), String> {
     let state = app.state::<AntigravitySessionsWatcherState>();
     let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-    if let Some((mut watcher, dirs)) = guard.take() {
-        for dir in dirs {
-            let _ = watcher.unwatch(&dir);
-        }
+    if let Some(watcher) = guard.take() {
+        watcher.stop();
     }
     Ok(())
 }

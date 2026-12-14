@@ -30,6 +30,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::{
     antigravity, paths,
+    session_cache::SessionListPage,
     sessions::{ContentBlock, TokenUsage},
 };
 
@@ -936,6 +937,34 @@ pub fn list_antigravity_sessions_for_home(
 
 pub fn list_antigravity_sessions() -> Result<Vec<AntigravitySessionSummary>, String> {
     list_antigravity_sessions_for_home(&paths::get_home_dir()?)
+}
+
+pub fn list_antigravity_sessions_page_for_home(
+    home_dir: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<AntigravitySessionSummary>, String> {
+    let all = list_antigravity_sessions_for_home(home_dir)?;
+    let total = all.len();
+    let end = offset.saturating_add(limit).min(total);
+    let items = if offset < total {
+        all[offset..end].to_vec()
+    } else {
+        Vec::new()
+    };
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: end as u32,
+        has_more: end < total,
+    })
+}
+
+pub fn list_antigravity_sessions_page(
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<AntigravitySessionSummary>, String> {
+    list_antigravity_sessions_page_for_home(&paths::get_home_dir()?, offset, limit)
 }
 
 pub fn get_antigravity_session_detail_for_home(

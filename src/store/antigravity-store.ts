@@ -175,6 +175,7 @@ export const useAntigravityStore = create<AntigravityState>()(
       },
 
       loadModels: async () => {
+        if (get().isLoadingModels) return
         set(
           { isLoadingModels: true },
           undefined,
@@ -205,6 +206,7 @@ export const useAntigravityStore = create<AntigravityState>()(
       },
 
       loadQuota: async () => {
+        if (get().isLoadingQuota) return
         set(
           { isLoadingQuota: true, quotaError: null },
           undefined,

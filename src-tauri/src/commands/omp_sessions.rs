@@ -1,10 +1,12 @@
 //! OMP session history commands (Tauri wrappers + watcher).
 
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use crate::utils::session_watcher::{DebouncedSessionWatcher, DEFAULT_WATCHER_DEBOUNCE};
+use notify::RecursiveMode;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 pub use droidgear_core::omp_sessions::{OmpSessionDetail, OmpSessionSummary};
+pub use droidgear_core::session_cache::SessionListPage;
 
 #[tauri::command]
 #[specta::specta]
@@ -12,6 +14,19 @@ pub async fn list_omp_sessions() -> Result<Vec<OmpSessionSummary>, String> {
     tauri::async_runtime::spawn_blocking(droidgear_core::omp_sessions::list_omp_sessions)
         .await
         .map_err(|e| format!("OMP session listing task failed: {e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_omp_sessions_page(
+    offset: u32,
+    limit: u32,
+) -> Result<SessionListPage<OmpSessionSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::omp_sessions::list_omp_sessions_page(offset as usize, limit as usize)
+    })
+    .await
+    .map_err(|e| format!("OMP session page listing task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -34,54 +49,37 @@ pub async fn delete_omp_session(session_path: String) -> Result<(), String> {
     .map_err(|e| format!("OMP session deletion task failed: {e}"))?
 }
 
-pub struct OmpSessionsWatcherState(pub Mutex<Option<RecommendedWatcher>>);
+pub struct OmpSessionsWatcherState(pub Mutex<Option<DebouncedSessionWatcher>>);
 
 #[tauri::command]
 #[specta::specta]
 pub async fn start_omp_sessions_watcher(app: AppHandle) -> Result<(), String> {
     let sessions_dir = droidgear_core::omp_sessions::omp_sessions_dir()?;
-    if !sessions_dir.exists() {
-        return Ok(());
-    }
-
-    let app_handle = app.clone();
-    let watcher = RecommendedWatcher::new(
-        move |res: Result<notify::Event, notify::Error>| {
-            if let Ok(event) = res {
-                use notify::EventKind;
-                if matches!(
-                    event.kind,
-                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
-                ) {
-                    let _ = app_handle.emit("omp-sessions-changed", ());
-                }
-            }
-        },
-        Config::default(),
-    )
-    .map_err(|e| format!("Failed to create OMP session watcher: {e}"))?;
+    let watcher = DebouncedSessionWatcher::start(
+        app.clone(),
+        "omp-sessions-changed",
+        vec![sessions_dir],
+        RecursiveMode::Recursive,
+        DEFAULT_WATCHER_DEBOUNCE,
+        |_| true,
+    )?;
 
     let state = app.state::<OmpSessionsWatcherState>();
     let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-    if let Some(mut old_watcher) = guard.take() {
-        let _ = old_watcher.unwatch(&sessions_dir);
+    if let Some(old_watcher) = guard.take() {
+        old_watcher.stop();
     }
-    let mut watcher = watcher;
-    watcher
-        .watch(&sessions_dir, RecursiveMode::Recursive)
-        .map_err(|e| format!("Failed to watch OMP sessions: {e}"))?;
-    *guard = Some(watcher);
+    *guard = watcher;
     Ok(())
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_omp_sessions_watcher(app: AppHandle) -> Result<(), String> {
-    let sessions_dir = droidgear_core::omp_sessions::omp_sessions_dir()?;
     let state = app.state::<OmpSessionsWatcherState>();
     let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
-    if let Some(mut watcher) = guard.take() {
-        let _ = watcher.unwatch(&sessions_dir);
+    if let Some(watcher) = guard.take() {
+        watcher.stop();
     }
     Ok(())
 }

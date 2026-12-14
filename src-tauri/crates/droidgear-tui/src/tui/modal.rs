@@ -2096,6 +2096,27 @@ pub(super) fn run_select_action(
                 droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
                     .map_err(anyhow::Error::msg)?;
             match field.as_str() {
+                "model" => {
+                    cfg.cli.model = if value == "(unset)" {
+                        None
+                    } else {
+                        Some(value.to_string())
+                    };
+                }
+                "orchestratorPlanner" => {
+                    cfg.cli.orchestrator_planner = if value == "(unset)" {
+                        None
+                    } else {
+                        Some(value.to_string())
+                    };
+                }
+                "orchestratorExecutor" => {
+                    cfg.cli.orchestrator_executor = if value == "(unset)" {
+                        None
+                    } else {
+                        Some(value.to_string())
+                    };
+                }
                 "agentMode" => {
                     cfg.cli.agent_mode = match value {
                         "(unset)" => None,

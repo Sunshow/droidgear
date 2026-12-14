@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 
-const { commandMocks } = vi.hoisted(() => ({
+const { commandMocks, listenMock } = vi.hoisted(() => ({
+  listenMock: vi.fn(),
   commandMocks: {
-    listMinimaxSessions: vi.fn(),
+    listMinimaxSessionsPage: vi.fn(),
     getMinimaxSessionDetail: vi.fn(),
+    startMinimaxSessionsWatcher: vi.fn(),
+    stopMinimaxSessionsWatcher: vi.fn(),
   },
+}))
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: listenMock,
 }))
 
 vi.mock('@/lib/bindings', () => ({
@@ -82,21 +89,53 @@ describe('MinimaxSessionsPage', () => {
       sessionDetail: null,
       error: null,
     })
-    commandMocks.listMinimaxSessions.mockResolvedValue({
+    listenMock.mockResolvedValue(() => undefined)
+    commandMocks.listMinimaxSessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [summary],
+      data: { items: [summary], total: 1, nextOffset: 1, hasMore: false },
     })
     commandMocks.getMinimaxSessionDetail.mockResolvedValue({
       status: 'ok',
       data: detail,
     })
+    commandMocks.startMinimaxSessionsWatcher.mockResolvedValue({
+      status: 'ok',
+      data: null,
+    })
+    commandMocks.stopMinimaxSessionsWatcher.mockResolvedValue({
+      status: 'ok',
+      data: null,
+    })
   })
 
-  it('lists the sessions', async () => {
+  it('lists the sessions and starts the watcher', async () => {
     render(<MinimaxSessionsPage />)
 
     expect(await screen.findByText('Inspect the parser')).toBeInTheDocument()
-    expect(commandMocks.listMinimaxSessions).toHaveBeenCalled()
+    expect(commandMocks.listMinimaxSessionsPage).toHaveBeenCalled()
+    expect(commandMocks.startMinimaxSessionsWatcher).toHaveBeenCalled()
+  })
+
+  it('reloads the list when the watcher reports a change', async () => {
+    render(<MinimaxSessionsPage />)
+    await screen.findByText('Inspect the parser')
+
+    commandMocks.listMinimaxSessionsPage.mockResolvedValue({
+      status: 'ok',
+      data: {
+        items: [{ ...summary, title: 'Updated MiniMax session' }],
+        total: 1,
+        nextOffset: 1,
+        hasMore: false,
+      },
+    })
+    const onChange = listenMock.mock.calls[0]?.[1] as (() => void) | undefined
+    onChange?.()
+
+    expect(
+      await screen.findByText('Updated MiniMax session')
+    ).toBeInTheDocument()
+    expect(commandMocks.listMinimaxSessionsPage).toHaveBeenCalledTimes(2)
   })
 
   it('loads the session detail and renders thinking and tool calls', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -10,6 +10,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { Streamdown } from 'streamdown'
+import { listen } from '@tauri-apps/api/event'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
@@ -18,25 +19,41 @@ import {
   ResizableHandle,
 } from '@/components/ui/resizable'
 import { cn } from '@/lib/utils'
+import {
+  commands,
+  type MinimaxSessionDetail,
+  type MinimaxSessionSummary,
+} from '@/lib/bindings'
 import { useTheme } from '@/hooks/use-theme'
 import { useMinimaxStore } from '@/store/minimax-store'
 import {
   SessionTokenBadges,
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import { LazyDetails } from '@/components/sessions/LazyDetails'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+
 export function MinimaxSessionsPage() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const sessions = useMinimaxStore(state => state.sessions)
   const sessionDetail = useMinimaxStore(state => state.sessionDetail)
-  const loadSessions = useMinimaxStore(state => state.loadSessions)
-  const loadSessionDetail = useMinimaxStore(state => state.loadSessionDetail)
-  const [loading, setLoading] = useState(false)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [selectedSummary, setSelectedSummary] =
+    useState<MinimaxSessionSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
+  const detailCache = useSessionDetailCache<MinimaxSessionDetail>()
   const [systemPrefersDark, setSystemPrefersDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches
   )
+
+  const selectedSummaryRef = useRef<MinimaxSessionSummary | null>(null)
 
   useEffect(() => {
     if (theme !== 'system') return
@@ -53,32 +70,93 @@ export function MinimaxSessionsPage() {
     ? ['github-light', 'github-dark']
     : ['github-light', 'github-light']
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
+  const loadDetail = async (
+    summary: MinimaxSessionSummary,
+    bypassCache = false
+  ) => {
+    const key = `${summary.path}:${summary.modifiedAt}`
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () => commands.getMinimaxSessionDetail(summary.path),
+      onCacheMiss: bypassCache
+        ? undefined
+        : () => useMinimaxStore.setState({ sessionDetail: null }),
+      onSuccess: detail => {
+        useMinimaxStore.setState({ sessionDetail: detail, error: null })
+      },
+      onError: err => {
+        setError(err)
+        useMinimaxStore.setState({ error: err })
+      },
+    })
+  }
+
+  const paginated = usePaginatedSessions<MinimaxSessionSummary>({
+    fetchPage: (offset, limit) =>
+      commands.listMinimaxSessionsPage(offset, limit),
+    getKey: item => `${item.id}:${item.path}`,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(s => s.path === current.path)
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadDetail(updated, true)
+        }
+      }
+    },
+    onError: err => {
+      setError(err)
+      useMinimaxStore.setState({ error: err })
+    },
+  })
+  const { sessions, loading, hasMore, setSentinel } = paginated
+
+  const refresh = async (silent = false) => {
     setError(null)
-    try {
-      await loadSessions()
-      const current = useMinimaxStore.getState().error
-      if (current) setError(current)
-    } finally {
-      setLoading(false)
-    }
-  }, [loadSessions])
+    await paginated.loadInitial(silent)
+  }
+
+  const refreshRef = useRef(refresh)
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    selectedSummaryRef.current = selectedSummary
+    refreshRef.current = refresh
+  })
 
-  const handleSelect = useCallback(
-    async (path: string) => {
-      setDetailLoading(true)
-      await loadSessionDetail(path)
-      const current = useMinimaxStore.getState().error
-      if (current) setError(current)
-      setDetailLoading(false)
-    },
-    [loadSessionDetail]
-  )
+  useEffect(() => {
+    void refreshRef.current(false)
+    commands.startMinimaxSessionsWatcher().catch(err => {
+      console.error('Failed to start MiniMax sessions watcher:', err)
+    })
+
+    let active = true
+    let unlistenFn: (() => void) | undefined
+    void listen('minimax-sessions-changed', () => {
+      void refreshRef.current(true)
+    }).then(fn => {
+      if (active) {
+        unlistenFn = fn
+      } else {
+        fn()
+      }
+    })
+
+    return () => {
+      active = false
+      unlistenFn?.()
+      commands.stopMinimaxSessionsWatcher().catch(err => {
+        console.error('Failed to stop MiniMax sessions watcher:', err)
+      })
+    }
+  }, [])
+
+  const handleSelect = (session: MinimaxSessionSummary) => {
+    setSelectedSummary(session)
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
+    void loadDetail(session)
+  }
 
   const formatDate = (timestamp: number) =>
     new Date(timestamp).toLocaleDateString(undefined, {
@@ -90,6 +168,13 @@ export function MinimaxSessionsPage() {
     })
 
   const summary = sessionDetail?.summary
+  const allMessages = sessionDetail?.messages ?? []
+  const hiddenEarlierCount = Math.max(
+    0,
+    allMessages.length - visibleMessageCount
+  )
+  const visibleMessages =
+    hiddenEarlierCount > 0 ? allMessages.slice(hiddenEarlierCount) : allMessages
   const renderBlocks = (
     message: NonNullable<typeof sessionDetail>['messages'][number]
   ) => (
@@ -131,16 +216,21 @@ export function MinimaxSessionsPage() {
           )
         }
         if (!block.text) return null
+        const blockText = block.text
         if (message.role === 'toolResult') {
           return (
-            <details key={index} className="text-xs mt-1">
-              <summary className="cursor-pointer text-muted-foreground">
-                {t('minimax.sessions.toolResult')}
-              </summary>
-              <div className="mt-1 select-text">
-                <Streamdown shikiTheme={shikiTheme}>{block.text}</Streamdown>
-              </div>
-            </details>
+            <LazyDetails
+              key={index}
+              className="text-xs mt-1"
+              summaryClassName="cursor-pointer text-muted-foreground"
+              summary={t('minimax.sessions.toolResult')}
+            >
+              {() => (
+                <div className="mt-1 select-text">
+                  <Streamdown shikiTheme={shikiTheme}>{blockText}</Streamdown>
+                </div>
+              )}
+            </LazyDetails>
           )
         }
         return (
@@ -162,7 +252,7 @@ export function MinimaxSessionsPage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void refresh()}
+          onClick={() => void refresh(false)}
           disabled={loading}
         >
           <RefreshCw
@@ -191,10 +281,11 @@ export function MinimaxSessionsPage() {
                 {sessions.map(session => (
                   <button
                     key={session.id}
-                    onClick={() => void handleSelect(session.path)}
+                    onClick={() => handleSelect(session)}
                     className={cn(
                       'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
-                      summary?.id === session.id && 'bg-accent'
+                      (selectedSummary?.id ?? summary?.id) === session.id &&
+                        'bg-accent'
                     )}
                   >
                     <div className="font-medium text-sm truncate">
@@ -212,6 +303,7 @@ export function MinimaxSessionsPage() {
                     />
                   </button>
                 ))}
+                {hasMore && <div ref={setSentinel} className="h-px" />}
               </div>
             )}
           </ScrollArea>
@@ -221,7 +313,7 @@ export function MinimaxSessionsPage() {
 
         <ResizablePanel defaultSize={75} minSize={30}>
           <div className="flex flex-col h-full min-w-0">
-            {detailLoading ? (
+            {detailCache.loading && !sessionDetail ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 {t('common.loading')}
               </div>
@@ -242,7 +334,20 @@ export function MinimaxSessionsPage() {
                 </div>
                 <ScrollArea className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">
-                    {sessionDetail.messages.map(message => (
+                    <MessageWindowBanner
+                      shownCount={visibleMessages.length}
+                      totalCount={allMessages.length}
+                      batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                      onLoadEarlier={() =>
+                        setVisibleMessageCount(
+                          prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                        )
+                      }
+                      onShowAll={() =>
+                        setVisibleMessageCount(allMessages.length)
+                      }
+                    />
+                    {visibleMessages.map(message => (
                       <div
                         key={message.id}
                         className={cn(

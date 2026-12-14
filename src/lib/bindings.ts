@@ -1451,6 +1451,14 @@ async listHermesSessions() : Promise<Result<HermesSessionSummary[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listHermesSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<HermesSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_hermes_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getHermesSessionDetail(sessionId: string) : Promise<Result<HermesSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_hermes_session_detail", { sessionId }) };
@@ -1829,6 +1837,14 @@ async listOmpSessions() : Promise<Result<OmpSessionSummary[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listOmpSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<OmpSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_omp_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getOmpSessionDetail(sessionPath: string) : Promise<Result<OmpSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_omp_session_detail", { sessionPath }) };
@@ -1875,6 +1891,14 @@ async testPiProviderConnection(providerId: string, config: PiProviderConfig) : P
 async listPiSessions() : Promise<Result<PiSessionSummary[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_pi_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listPiSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<PiSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_pi_sessions_page", { offset, limit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2333,6 +2357,14 @@ async listDshSessions() : Promise<Result<DshSessionSummary[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listDshSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<DshSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_dsh_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getDshSessionDetail(sessionPath: string) : Promise<Result<DshSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_dsh_session_detail", { sessionPath }) };
@@ -2468,11 +2500,44 @@ async listMinimaxSessions() : Promise<Result<MinimaxSessionSummary[], string>> {
 }
 },
 /**
+ * List a paginated slice of MiniMax sessions (read-only, newest first).
+ */
+async listMinimaxSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<MinimaxSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_minimax_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Read one MiniMax session with its messages (read-only).
  */
 async getMinimaxSessionDetail(sessionDir: string) : Promise<Result<MinimaxSessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_minimax_session_detail", { sessionDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Starts watching `<dataDir>/v2/sessions` for MiniMax session changes.
+ */
+async startMinimaxSessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_minimax_sessions_watcher") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stops watching the MiniMax sessions directory.
+ */
+async stopMinimaxSessionsWatcher() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_minimax_sessions_watcher") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2658,6 +2723,14 @@ async listAntigravitySessions() : Promise<Result<AntigravitySessionSummary[], st
     else return { status: "error", error: e  as any };
 }
 },
+async listAntigravitySessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<AntigravitySessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_antigravity_sessions_page", { offset, limit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getAntigravitySessionDetail(sessionId: string, source: string) : Promise<Result<AntigravitySessionDetail, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_antigravity_session_detail", { sessionId, source }) };
@@ -2699,6 +2772,17 @@ async listSessionProjects() : Promise<Result<SessionProject[], string>> {
 async listSessions(project: string | null) : Promise<Result<SessionSummary[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_sessions", { project }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Lists a paginated slice of sessions, optionally filtered by project.
+ */
+async listSessionsPage(project: string | null, offset: number, limit: number) : Promise<Result<SessionListPage<SessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_sessions_page", { project, offset, limit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3199,6 +3283,17 @@ async detectCodexApplyAuthConflict(codexProfileId: string) : Promise<Result<Code
 async listCodexSessions() : Promise<Result<CodexSessionSummary[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_codex_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Lists a paginated slice of Codex sessions (newest first).
+ */
+async listCodexSessionsPage(offset: number, limit: number) : Promise<Result<SessionListPage<CodexSessionSummary>, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_codex_sessions_page", { offset, limit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -4868,6 +4963,12 @@ export type SessionDefaultSettings = { model?: string | null; reasoningEffort?: 
  * Session detail with messages
  */
 export type SessionDetail = { id: string; title: string; project: string; model: string; cwd: string; modifiedAt: number; tokenUsage: TokenUsage; inclusiveTokenUsage?: TokenUsage | null; messages: SessionMessage[] }
+/**
+ * Generic paginated slice returned by `list_*_sessions_page` commands so UI
+ * sidebars paint the newest sessions immediately instead of waiting for a full
+ * directory scan and parse.
+ */
+export type SessionListPage<T> = { items: T[]; total: number; nextOffset: number; hasMore: boolean }
 /**
  * Session message
  */

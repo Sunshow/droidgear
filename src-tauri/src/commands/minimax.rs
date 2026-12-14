@@ -4,13 +4,18 @@
 //! config.yaml, so every command here manages the same document.
 
 use crate::utils::preferences::load_preferences;
+use crate::utils::session_watcher::{DebouncedSessionWatcher, DEFAULT_WATCHER_DEBOUNCE};
 use crate::utils::terminal_launch::{launch_in_terminal, LaunchSpec};
+use notify::RecursiveMode;
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager};
 
 pub use droidgear_core::minimax::{MinimaxConfig, MinimaxConfigStatus, MinimaxProvider};
 pub use droidgear_core::minimax_cli::{MinimaxCliStatus, MinimaxInstallCommand};
 pub use droidgear_core::minimax_import::{MinimaxChannelImportInput, MinimaxChannelImportResult};
 pub use droidgear_core::minimax_sessions::{MinimaxSessionDetail, MinimaxSessionSummary};
 pub use droidgear_core::minimax_test::MinimaxProviderTestResult;
+pub use droidgear_core::session_cache::SessionListPage;
 
 /// Get MiniMax config status (data dir, config path, provider/model counts).
 #[tauri::command]
@@ -104,6 +109,23 @@ pub async fn list_minimax_sessions() -> Result<Vec<MinimaxSessionSummary>, Strin
         .map_err(|error| format!("MiniMax session listing task failed: {error}"))?
 }
 
+/// List a paginated slice of MiniMax sessions (read-only, newest first).
+#[tauri::command]
+#[specta::specta]
+pub async fn list_minimax_sessions_page(
+    offset: u32,
+    limit: u32,
+) -> Result<SessionListPage<MinimaxSessionSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        droidgear_core::minimax_sessions::list_minimax_sessions_page(
+            offset as usize,
+            limit as usize,
+        )
+    })
+    .await
+    .map_err(|error| format!("MiniMax session page listing task failed: {error}"))?
+}
+
 /// Read one MiniMax session with its messages (read-only).
 #[tauri::command]
 #[specta::specta]
@@ -115,6 +137,44 @@ pub async fn get_minimax_session_detail(
     })
     .await
     .map_err(|error| format!("MiniMax session detail task failed: {error}"))?
+}
+
+/// State for the MiniMax sessions file watcher.
+pub struct MinimaxSessionsWatcherState(pub Mutex<Option<DebouncedSessionWatcher>>);
+
+/// Starts watching `<dataDir>/v2/sessions` for MiniMax session changes.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_minimax_sessions_watcher(app: AppHandle) -> Result<(), String> {
+    let sessions_dir = droidgear_core::minimax_sessions::minimax_sessions_dir()?;
+    let watcher = DebouncedSessionWatcher::start(
+        app.clone(),
+        "minimax-sessions-changed",
+        vec![sessions_dir],
+        RecursiveMode::Recursive,
+        DEFAULT_WATCHER_DEBOUNCE,
+        |_| true,
+    )?;
+
+    let state = app.state::<MinimaxSessionsWatcherState>();
+    let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    if let Some(old_watcher) = guard.take() {
+        old_watcher.stop();
+    }
+    *guard = watcher;
+    Ok(())
+}
+
+/// Stops watching the MiniMax sessions directory.
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_minimax_sessions_watcher(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<MinimaxSessionsWatcherState>();
+    let mut guard = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    if let Some(watcher) = guard.take() {
+        watcher.stop();
+    }
+    Ok(())
 }
 
 /// Probe the mcode CLI (mcode --version).

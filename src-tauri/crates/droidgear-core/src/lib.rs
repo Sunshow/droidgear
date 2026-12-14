@@ -46,6 +46,7 @@ pub mod pi_sessions;
 pub mod pi_settings;
 pub mod pi_startup;
 pub mod playground;
+pub mod session_cache;
 pub mod sessions;
 pub mod specs;
 pub mod storage;

@@ -5378,6 +5378,337 @@ fn draw_minimax_cli(frame: &mut Frame, app: &app::App, area: Rect) {
     frame.render_widget(help, chunks[1]);
 }
 
+#[derive(Debug, Clone, Copy)]
+struct AntigravityPreviewPalette {
+    resolved_name: &'static str,
+    bg: Color,
+    fg: Color,
+    muted: Color,
+    accent: Color,
+    accent_text: Color,
+    tool: Color,
+    success: Color,
+    warning: Color,
+    diff_add: Color,
+    diff_del: Color,
+    border: Color,
+}
+
+fn palette_for_scheme(scheme: &str) -> AntigravityPreviewPalette {
+    match scheme.trim().to_ascii_lowercase().as_str() {
+        "light" => AntigravityPreviewPalette {
+            resolved_name: "light",
+            bg: Color::Rgb(255, 255, 255),
+            fg: Color::Rgb(24, 24, 27),
+            muted: Color::Rgb(113, 113, 122),
+            accent: Color::Rgb(37, 99, 235),
+            accent_text: Color::Rgb(255, 255, 255),
+            tool: Color::Rgb(2, 132, 199),
+            success: Color::Rgb(5, 150, 105),
+            warning: Color::Rgb(217, 119, 6),
+            diff_add: Color::Rgb(4, 120, 87),
+            diff_del: Color::Rgb(185, 28, 28),
+            border: Color::Rgb(212, 212, 216),
+        },
+        "solarized light" => AntigravityPreviewPalette {
+            resolved_name: "solarized light",
+            bg: Color::Rgb(253, 246, 227),
+            fg: Color::Rgb(88, 110, 117),
+            muted: Color::Rgb(147, 161, 161),
+            accent: Color::Rgb(38, 139, 210),
+            accent_text: Color::Rgb(253, 246, 227),
+            tool: Color::Rgb(42, 161, 152),
+            success: Color::Rgb(133, 153, 0),
+            warning: Color::Rgb(181, 137, 0),
+            diff_add: Color::Rgb(108, 124, 0),
+            diff_del: Color::Rgb(203, 75, 22),
+            border: Color::Rgb(217, 210, 190),
+        },
+        "colorblind-friendly light" => AntigravityPreviewPalette {
+            resolved_name: "colorblind-friendly light",
+            bg: Color::Rgb(255, 255, 255),
+            fg: Color::Rgb(22, 27, 34),
+            muted: Color::Rgb(87, 96, 106),
+            accent: Color::Rgb(0, 114, 178),
+            accent_text: Color::Rgb(255, 255, 255),
+            tool: Color::Rgb(0, 114, 178),
+            success: Color::Rgb(0, 158, 115),
+            warning: Color::Rgb(230, 159, 0),
+            diff_add: Color::Rgb(0, 90, 141),
+            diff_del: Color::Rgb(179, 77, 0),
+            border: Color::Rgb(216, 224, 234),
+        },
+        "solarized dark" => AntigravityPreviewPalette {
+            resolved_name: "solarized dark",
+            bg: Color::Rgb(0, 43, 54),
+            fg: Color::Rgb(147, 161, 161),
+            muted: Color::Rgb(101, 123, 131),
+            accent: Color::Rgb(38, 139, 210),
+            accent_text: Color::Rgb(253, 246, 227),
+            tool: Color::Rgb(42, 161, 152),
+            success: Color::Rgb(133, 153, 0),
+            warning: Color::Rgb(181, 137, 0),
+            diff_add: Color::Rgb(168, 189, 28),
+            diff_del: Color::Rgb(240, 104, 101),
+            border: Color::Rgb(19, 73, 87),
+        },
+        "colorblind-friendly dark" => AntigravityPreviewPalette {
+            resolved_name: "colorblind-friendly dark",
+            bg: Color::Rgb(17, 20, 26),
+            fg: Color::Rgb(238, 242, 246),
+            muted: Color::Rgb(148, 163, 184),
+            accent: Color::Rgb(86, 180, 233),
+            accent_text: Color::Rgb(11, 16, 23),
+            tool: Color::Rgb(86, 180, 233),
+            success: Color::Rgb(0, 158, 115),
+            warning: Color::Rgb(230, 159, 0),
+            diff_add: Color::Rgb(124, 199, 240),
+            diff_del: Color::Rgb(245, 158, 86),
+            border: Color::Rgb(44, 52, 66),
+        },
+        "tokyo night" => AntigravityPreviewPalette {
+            resolved_name: "tokyo night",
+            bg: Color::Rgb(26, 27, 38),
+            fg: Color::Rgb(192, 202, 245),
+            muted: Color::Rgb(115, 122, 162),
+            accent: Color::Rgb(122, 162, 247),
+            accent_text: Color::Rgb(26, 27, 38),
+            tool: Color::Rgb(187, 154, 247),
+            success: Color::Rgb(158, 206, 106),
+            warning: Color::Rgb(224, 175, 104),
+            diff_add: Color::Rgb(158, 206, 106),
+            diff_del: Color::Rgb(247, 118, 142),
+            border: Color::Rgb(52, 59, 88),
+        },
+        "dark" => AntigravityPreviewPalette {
+            resolved_name: "dark",
+            bg: Color::Rgb(15, 17, 23),
+            fg: Color::Rgb(228, 228, 231),
+            muted: Color::Rgb(142, 149, 165),
+            accent: Color::Rgb(96, 165, 250),
+            accent_text: Color::Rgb(15, 17, 23),
+            tool: Color::Rgb(56, 189, 248),
+            success: Color::Rgb(52, 211, 153),
+            warning: Color::Rgb(251, 191, 36),
+            diff_add: Color::Rgb(110, 231, 183),
+            diff_del: Color::Rgb(252, 165, 165),
+            border: Color::Rgb(39, 43, 56),
+        },
+        _ => AntigravityPreviewPalette {
+            resolved_name: "terminal",
+            bg: Color::Reset,
+            fg: Color::Reset,
+            muted: Color::DarkGray,
+            accent: Color::Cyan,
+            accent_text: Color::Black,
+            tool: Color::Blue,
+            success: Color::Green,
+            warning: Color::Yellow,
+            diff_add: Color::Green,
+            diff_del: Color::Red,
+            border: Color::DarkGray,
+        },
+    }
+}
+
+fn resolve_antigravity_preview_palette(
+    cli: &droidgear_core::antigravity::AntigravityCliSettings,
+) -> AntigravityPreviewPalette {
+    let scheme = cli.color_scheme.as_deref().unwrap_or("terminal");
+    if scheme.eq_ignore_ascii_case("adaptive") {
+        let dark_target = cli.dark_color_scheme.as_deref().unwrap_or("dark");
+        return palette_for_scheme(dark_target);
+    }
+    palette_for_scheme(scheme)
+}
+
+fn draw_antigravity_display_preview(
+    frame: &mut Frame,
+    cli: &droidgear_core::antigravity::AntigravityCliSettings,
+    area: Rect,
+) {
+    let p = resolve_antigravity_preview_palette(cli);
+    let base_style = Style::default().fg(p.fg).bg(p.bg);
+    let muted_style = Style::default().fg(p.muted).bg(p.bg);
+
+    let scheme_raw = cli.color_scheme.as_deref().unwrap_or("terminal");
+    let title = if scheme_raw.eq_ignore_ascii_case("adaptive") {
+        format!(" Display Preview (adaptive -> {}) ", p.resolved_name)
+    } else {
+        format!(" Display Preview ({}) ", p.resolved_name)
+    };
+
+    let model_label = cli
+        .model
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Gemini 4 Neon");
+    let render_mode = if cli.alt_screen_mode.as_deref() == Some("no-alt-screen") {
+        "inline"
+    } else {
+        "alt-screen"
+    };
+    let verbosity = cli.verbosity.as_deref().unwrap_or("medium");
+    let speed = cli.running_light_speed.as_deref().unwrap_or("medium");
+    let queued = cli.queued_messages.as_deref().unwrap_or("queue");
+    let editor_mode = cli.editor_mode.as_deref().unwrap_or("default");
+
+    let mut lines: Vec<Line> = Vec::new();
+
+    // Header
+    let mut header_spans = vec![
+        Span::styled(
+            "agy",
+            Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(format!(" · {model_label} [{render_mode}]"), muted_style),
+    ];
+    if cli.notifications {
+        header_spans.push(Span::styled(" [bell]", Style::default().fg(p.warning)));
+    }
+    lines.push(Line::from(header_spans));
+    lines.push(Line::raw(""));
+
+    // User prompt
+    lines.push(Line::from(vec![
+        Span::styled(
+            "› ",
+            Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Fix the token refresh race condition", base_style),
+    ]));
+
+    // Thinking block
+    if cli.show_thinking {
+        lines.push(Line::from(vec![Span::styled(
+            "  ✦ Thought for 2.1s › Coalescing refresh calls...",
+            muted_style.add_modifier(Modifier::ITALIC),
+        )]));
+    }
+
+    // Tool call + verbosity
+    match verbosity {
+        "low" => {
+            lines.push(Line::from(vec![Span::styled(
+                "  ✓ src/auth.ts (+2 -1)",
+                Style::default().fg(p.success),
+            )]));
+        }
+        "high" => {
+            lines.push(Line::from(vec![
+                Span::styled("  ● edit_file(src/auth.ts) ", Style::default().fg(p.tool)),
+                Span::styled("+2 -1", Style::default().fg(p.success)),
+            ]));
+            lines.push(Line::from(vec![Span::styled(
+                "  - const token = await refreshToken()",
+                Style::default().fg(p.diff_del),
+            )]));
+            lines.push(Line::from(vec![Span::styled(
+                "  + const token = await (inFlight ??= refreshToken())",
+                Style::default().fg(p.diff_add),
+            )]));
+        }
+        _ => {
+            lines.push(Line::from(vec![
+                Span::styled("  ● edit_file(src/auth.ts) ", Style::default().fg(p.tool)),
+                Span::styled("+2 -1", Style::default().fg(p.success)),
+            ]));
+        }
+    }
+
+    // Assistant reply
+    lines.push(Line::from(vec![Span::styled(
+        "  Deduplicated concurrent refreshes.",
+        base_style,
+    )]));
+
+    // Feedback survey
+    if cli.show_feedback_survey {
+        lines.push(Line::from(vec![
+            Span::styled("  Rate reply: ", muted_style),
+            Span::styled("[1] [2] [3]", Style::default().fg(p.accent)),
+        ]));
+    }
+
+    lines.push(Line::raw(""));
+
+    // Running light & queued mode
+    let running_span = if speed == "off" {
+        Span::styled("○ Idle indicator off", muted_style)
+    } else {
+        Span::styled(
+            format!("● Running ({speed})"),
+            Style::default().fg(p.accent),
+        )
+    };
+    let queued_span = if queued == "send-immediately" {
+        Span::styled(" · Send immediately", Style::default().fg(p.warning))
+    } else {
+        Span::styled(" · Queued (1)", muted_style)
+    };
+    lines.push(Line::from(vec![running_span, queued_span]));
+
+    // Input prompt box
+    let mut input_spans: Vec<Span> = Vec::new();
+    if editor_mode == "vim" {
+        input_spans.push(Span::styled(
+            " NORMAL ",
+            Style::default()
+                .fg(p.accent_text)
+                .bg(p.accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+        input_spans.push(Span::raw(" "));
+    }
+    input_spans.push(Span::styled(
+        "❯ ",
+        Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
+    ));
+    input_spans.push(Span::styled("Ask Antigravity...", muted_style));
+    lines.push(Line::from(input_spans));
+
+    // Status bar / usage indicators
+    let indicators = cli.usage_indicators.as_slice();
+    let mut status_spans: Vec<Span> = Vec::new();
+    if indicators.iter().any(|item| item == "context") {
+        status_spans.push(Span::styled("ctx 38%  ", muted_style));
+    }
+    if indicators.iter().any(|item| item == "quota") {
+        status_spans.push(Span::styled("quota 82%  ", Style::default().fg(p.success)));
+    }
+    if indicators.iter().any(|item| item == "reset") {
+        status_spans.push(Span::styled("reset 2h14m  ", muted_style));
+    }
+    if status_spans.is_empty() {
+        status_spans.push(Span::styled("indicators hidden", muted_style));
+    }
+    if cli.use_g1_credits {
+        status_spans.push(Span::styled(" [G1]", Style::default().fg(p.warning)));
+    }
+    lines.push(Line::from(status_spans));
+
+    // Tip footer
+    if cli.show_tips {
+        lines.push(Line::from(vec![Span::styled(
+            "Tip: Type /model to switch models.",
+            muted_style,
+        )]));
+    }
+
+    let preview_block = Block::default()
+        .borders(Borders::ALL)
+        .padding(Padding::horizontal(1))
+        .title(title)
+        .border_style(Style::default().fg(p.border))
+        .style(base_style);
+
+    let paragraph = Paragraph::new(lines)
+        .block(preview_block)
+        .style(base_style)
+        .wrap(Wrap { trim: false });
+    frame.render_widget(paragraph, area);
+}
+
 fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
     let t = theme();
     let cli = app
@@ -5400,27 +5731,31 @@ fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
     let rows: Vec<(&str, String)> = vec![
         (
             "Default Model",
-            cli.model.unwrap_or_else(|| "(default)".to_string()),
+            cli.model.clone().unwrap_or_else(|| "(default)".to_string()),
         ),
         (
             "Orchestrator Planner",
             cli.orchestrator_planner
+                .clone()
                 .unwrap_or_else(|| "(default)".to_string()),
         ),
         (
             "Orchestrator Executor",
             cli.orchestrator_executor
+                .clone()
                 .unwrap_or_else(|| "(default)".to_string()),
         ),
         ("Agent Mode", agent_mode_label.to_string()),
         (
             "Tool Permission",
             cli.tool_permission
+                .clone()
                 .unwrap_or_else(|| "request-review".to_string()),
         ),
         (
             "Artifact Review Policy",
             cli.artifact_review_policy
+                .clone()
                 .unwrap_or_else(|| "asks-for-review".to_string()),
         ),
         (
@@ -5443,19 +5778,26 @@ fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
         ),
         (
             "Color Scheme",
-            cli.color_scheme.unwrap_or_else(|| "terminal".to_string()),
+            cli.color_scheme
+                .clone()
+                .unwrap_or_else(|| "terminal".to_string()),
         ),
         (
             "Rendering Mode",
-            cli.alt_screen_mode.unwrap_or_else(|| "default".to_string()),
+            cli.alt_screen_mode
+                .clone()
+                .unwrap_or_else(|| "default".to_string()),
         ),
         (
             "Verbosity",
-            cli.verbosity.unwrap_or_else(|| "medium".to_string()),
+            cli.verbosity
+                .clone()
+                .unwrap_or_else(|| "medium".to_string()),
         ),
         (
             "Animation Speed",
             cli.running_light_speed
+                .clone()
                 .unwrap_or_else(|| "medium".to_string()),
         ),
         (
@@ -5472,15 +5814,21 @@ fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
         ),
         (
             "Queued Messages",
-            cli.queued_messages.unwrap_or_else(|| "queue".to_string()),
+            cli.queued_messages
+                .clone()
+                .unwrap_or_else(|| "queue".to_string()),
         ),
         (
             "Picker Grouping",
-            cli.picker_grouping.unwrap_or_else(|| "none".to_string()),
+            cli.picker_grouping
+                .clone()
+                .unwrap_or_else(|| "none".to_string()),
         ),
         (
             "Editor Mode",
-            cli.editor_mode.unwrap_or_else(|| "default".to_string()),
+            cli.editor_mode
+                .clone()
+                .unwrap_or_else(|| "default".to_string()),
         ),
     ];
 
@@ -5497,12 +5845,22 @@ fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
     let list = List::new(items)
         .block(block(crumb_title(app, "Antigravity CLI Settings")))
         .highlight_style(t.selected_row_style());
-    render_list(
-        frame,
-        list,
-        chunks[0],
-        Some(app.antigravity_cli_field_index),
-    );
+
+    if chunks[0].width >= 96 {
+        let body = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(58), Constraint::Percentage(42)].as_ref())
+            .split(chunks[0]);
+        render_list(frame, list, body[0], Some(app.antigravity_cli_field_index));
+        draw_antigravity_display_preview(frame, &cli, body[1]);
+    } else {
+        render_list(
+            frame,
+            list,
+            chunks[0],
+            Some(app.antigravity_cli_field_index),
+        );
+    }
 
     let help = help_paragraph("Up/Down: select  Enter/Space: edit/toggle  r: refresh  q/Esc: back");
     frame.render_widget(help, chunks[1]);

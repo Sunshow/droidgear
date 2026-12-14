@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BundledTheme } from 'shiki'
 import {
@@ -41,6 +41,13 @@ import {
   SessionTokenStats,
 } from '@/components/sessions/SessionTokenStats'
 import { SessionUsageBreakdown } from '@/components/sessions/SessionUsageBreakdown'
+import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
+import { LazyDetails } from '@/components/sessions/LazyDetails'
+import {
+  DEFAULT_MESSAGE_WINDOW_SIZE,
+  useSessionDetailCache,
+} from '@/hooks/use-session-detail-cache'
+import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
 
 const LIST_BATCH_SIZE = 20
 
@@ -62,22 +69,19 @@ function ToolCallSummary({ block }: { block: ContentBlock }) {
 export function HermesSessionsPage() {
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const [sessions, setSessions] = useState<HermesSessionSummary[]>([])
   const [selectedSession, setSelectedSession] =
     useState<HermesSessionDetail | null>(null)
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
-    null
-  )
-  const [loading, setLoading] = useState(true)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [selectedSummary, setSelectedSummary] =
+    useState<HermesSessionSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [followMode, setFollowMode] = useState(false)
+  const [visibleMessageCount, setVisibleMessageCount] = useState(
+    DEFAULT_MESSAGE_WINDOW_SIZE
+  )
+  const detailCache = useSessionDetailCache<HermesSessionDetail>()
   const [expandThinking, setExpandThinking] = useState(() => {
     return localStorage.getItem('hermes-sessions-expand-thinking') === 'true'
   })
-  const [visibleSessionCount, setVisibleSessionCount] =
-    useState(LIST_BATCH_SIZE)
-  const [listSentinel, setListSentinel] = useState<HTMLDivElement | null>(null)
   const [systemPrefersDark, setSystemPrefersDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches
   )
@@ -100,11 +104,7 @@ export function HermesSessionsPage() {
   const contentScrollRef = useRef<HTMLDivElement>(null)
   const prevMessageCountRef = useRef(0)
   const prevSessionIdRef = useRef<string | null>(null)
-  const selectedSessionIdRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    selectedSessionIdRef.current = selectedSessionId
-  }, [selectedSessionId])
+  const selectedSummaryRef = useRef<HermesSessionSummary | null>(null)
 
   const selectedSessionKey = selectedSession?.summary.id
   useEffect(() => {
@@ -137,78 +137,84 @@ export function HermesSessionsPage() {
     prevMessageCountRef.current = messageCount
   }, [followMode, messageCount])
 
-  const loadSessions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await commands.listHermesSessions()
-      if (result.status === 'ok') {
-        setSessions(result.data)
-      } else {
-        setError(result.error)
-      }
-    } catch (err) {
-      setError(String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const loadSessionDetail = async (
+    summary: HermesSessionSummary,
+    bypassCache = false
+  ) => {
+    const key = `${summary.id}:${summary.modifiedAt}`
+    await detailCache.load({
+      key,
+      bypassCache,
+      fetcher: () => commands.getHermesSessionDetail(summary.id),
+      onCacheMiss: bypassCache ? undefined : () => setSelectedSession(null),
+      onSuccess: detail => setSelectedSession(detail),
+      onError: err => setError(err),
+    })
+  }
 
-  const loadSessionDetail = useCallback(
-    async (id: string, isRefresh = false) => {
-      if (!isRefresh) setDetailLoading(true)
-      setSelectedSessionId(id)
-      try {
-        const result = await commands.getHermesSessionDetail(id)
-        if (result.status === 'ok') {
-          setSelectedSession(result.data)
-        } else {
-          setError(result.error)
+  const paginated = usePaginatedSessions<HermesSessionSummary>({
+    pageSize: LIST_BATCH_SIZE,
+    fetchPage: (offset, limit) =>
+      commands.listHermesSessionsPage(offset, limit),
+    getKey: item => item.id,
+    onSilentRefresh: latest => {
+      const current = selectedSummaryRef.current
+      if (current) {
+        const updated = latest.find(s => s.id === current.id)
+        if (updated && updated.modifiedAt !== current.modifiedAt) {
+          setSelectedSummary(updated)
+          void loadSessionDetail(updated, true)
         }
-      } catch (err) {
-        setError(String(err))
-      } finally {
-        if (!isRefresh) setDetailLoading(false)
       }
     },
-    []
-  )
+    onError: err => setError(err),
+  })
+  const { sessions, loading, hasMore: hasMoreSessions, setSentinel } = paginated
 
-  // Load the next batch when the sentinel scrolls into view
-  useEffect(() => {
-    if (!listSentinel) return
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries[0]?.isIntersecting) {
-          setVisibleSessionCount(prev => prev + LIST_BATCH_SIZE)
-        }
-      },
-      { rootMargin: '200px' }
-    )
-    observer.observe(listSentinel)
-    return () => observer.disconnect()
-  }, [listSentinel])
+  const loadSessions = async (silent = false) => {
+    setError(null)
+    await paginated.loadInitial(silent)
+  }
+
+  const loadSessionsRef = useRef(loadSessions)
 
   useEffect(() => {
-    loadSessions()
+    selectedSummaryRef.current = selectedSummary
+    loadSessionsRef.current = loadSessions
+  })
+
+  useEffect(() => {
+    void loadSessionsRef.current(false)
     commands.startHermesSessionsWatcher().catch(err => {
       console.error('Failed to start Hermes sessions watcher:', err)
     })
 
-    const unlisten = listen('hermes-sessions-changed', () => {
-      loadSessions()
-      if (selectedSessionIdRef.current) {
-        loadSessionDetail(selectedSessionIdRef.current, true)
+    let active = true
+    let unlistenFn: (() => void) | undefined
+    void listen('hermes-sessions-changed', () => {
+      void loadSessionsRef.current(true)
+    }).then(fn => {
+      if (active) {
+        unlistenFn = fn
+      } else {
+        fn()
       }
     })
 
     return () => {
+      active = false
+      unlistenFn?.()
       commands.stopHermesSessionsWatcher().catch(err => {
         console.error('Failed to stop Hermes sessions watcher:', err)
       })
-      unlisten.then(unlistenFn => unlistenFn())
     }
-  }, [loadSessions, loadSessionDetail])
+  }, [])
+
+  const handleSelectSession = (session: HermesSessionSummary) => {
+    setSelectedSummary(session)
+    setVisibleMessageCount(DEFAULT_MESSAGE_WINDOW_SIZE)
+    void loadSessionDetail(session)
+  }
 
   const handleFollowToggle = () => {
     const nextFollowMode = !followMode
@@ -232,8 +238,7 @@ export function HermesSessionsPage() {
     })
   }
 
-  const visibleSessions = sessions.slice(0, visibleSessionCount)
-  const hasMoreSessions = sessions.length > visibleSessionCount
+  const visibleSessions = sessions
 
   const renderSessionItem = (
     session: HermesSessionSummary,
@@ -241,7 +246,7 @@ export function HermesSessionsPage() {
   ) => (
     <button
       key={session.id}
-      onClick={() => loadSessionDetail(session.id)}
+      onClick={() => handleSelectSession(session)}
       className={cn(
         'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
         isSelected && 'bg-accent'
@@ -297,19 +302,26 @@ export function HermesSessionsPage() {
           return <ToolCallSummary key={index} block={block} />
         }
         if (!block.text) return null
-        // Tool results stay collapsed so long outputs don't dominate the view.
+        const blockText = block.text
+        // Tool results stay collapsed and lazy-mount Markdown until expanded.
         if (message.role === 'tool') {
           return (
-            <details key={index} className="text-xs mt-1">
-              <summary className="cursor-pointer text-muted-foreground">
-                {message.toolName
+            <LazyDetails
+              key={index}
+              className="text-xs mt-1"
+              summaryClassName="cursor-pointer text-muted-foreground"
+              summary={
+                message.toolName
                   ? `${t('hermes.sessions.toolResult')} · ${message.toolName}`
-                  : t('hermes.sessions.toolResult')}
-              </summary>
-              <div className="mt-1 select-text">
-                <Streamdown shikiTheme={shikiTheme}>{block.text}</Streamdown>
-              </div>
-            </details>
+                  : t('hermes.sessions.toolResult')
+              }
+            >
+              {() => (
+                <div className="mt-1 select-text">
+                  <Streamdown shikiTheme={shikiTheme}>{blockText}</Streamdown>
+                </div>
+              )}
+            </LazyDetails>
           )
         }
         return (
@@ -326,6 +338,13 @@ export function HermesSessionsPage() {
   )
 
   const summary = selectedSession?.summary
+  const allMessages = selectedSession?.messages ?? []
+  const hiddenEarlierCount = Math.max(
+    0,
+    allMessages.length - visibleMessageCount
+  )
+  const visibleMessages =
+    hiddenEarlierCount > 0 ? allMessages.slice(hiddenEarlierCount) : allMessages
 
   return (
     <div className="flex flex-col h-full">
@@ -359,7 +378,7 @@ export function HermesSessionsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadSessions}
+            onClick={() => void loadSessions(false)}
             disabled={loading}
           >
             <RefreshCw
@@ -387,14 +406,9 @@ export function HermesSessionsPage() {
             ) : (
               <div className="p-2 space-y-1">
                 {visibleSessions.map(session =>
-                  renderSessionItem(
-                    session,
-                    selectedSession?.summary.id === session.id
-                  )
+                  renderSessionItem(session, selectedSummary?.id === session.id)
                 )}
-                {hasMoreSessions && (
-                  <div ref={setListSentinel} className="h-px" />
-                )}
+                {hasMoreSessions && <div ref={setSentinel} className="h-px" />}
               </div>
             )}
           </ScrollArea>
@@ -404,11 +418,11 @@ export function HermesSessionsPage() {
 
         <ResizablePanel defaultSize={75} minSize={30}>
           <div className="flex flex-col h-full min-w-0">
-            {detailLoading ? (
+            {detailCache.loading && !selectedSession ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 {t('common.loading')}
               </div>
-            ) : summary ? (
+            ) : summary && selectedSession ? (
               <>
                 <div className="p-4 border-b">
                   <div className="flex items-start justify-between gap-4">
@@ -460,7 +474,20 @@ export function HermesSessionsPage() {
                 </div>
                 <ScrollArea ref={contentScrollRef} className="flex-1 min-w-0">
                   <div className="p-4 space-y-4">
-                    {selectedSession.messages.map(message => (
+                    <MessageWindowBanner
+                      shownCount={visibleMessages.length}
+                      totalCount={allMessages.length}
+                      batchSize={DEFAULT_MESSAGE_WINDOW_SIZE}
+                      onLoadEarlier={() =>
+                        setVisibleMessageCount(
+                          prev => prev + DEFAULT_MESSAGE_WINDOW_SIZE
+                        )
+                      }
+                      onShowAll={() =>
+                        setVisibleMessageCount(allMessages.length)
+                      }
+                    />
+                    {visibleMessages.map(message => (
                       <div
                         key={message.id}
                         className={cn(

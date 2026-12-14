@@ -102,6 +102,14 @@ describe('AntigravityConfigPage', () => {
         desktopInstalled: true,
       },
     })
+    commandMocks.listAgyModels.mockResolvedValue({
+      status: 'ok',
+      data: [
+        { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+        { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)' },
+        { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)' },
+      ],
+    })
     commandMocks.getAgyQuotaUsage.mockResolvedValue({
       status: 'ok',
       data: {
@@ -132,20 +140,66 @@ describe('AntigravityConfigPage', () => {
     })
   })
 
-  it('shows CLI status, loads quota, and saves CLI settings', async () => {
+  it('shows CLI status, auto-checks quota and models, uses dropdowns, and saves CLI settings', async () => {
     const user = userEvent.setup({ delay: null })
     render(<AntigravityConfigPage />)
 
     expect(await screen.findByText('agy 1.5.30')).toBeInTheDocument()
-    await user.click(
-      screen.getByRole('button', { name: /Check Quota|查询配额/ })
-    )
+    // Quota and models are fetched automatically when CLI is installed.
     expect(await screen.findByText('Gemini Models')).toBeInTheDocument()
     expect(screen.getByText('82%')).toBeInTheDocument()
+    expect(commandMocks.getAgyQuotaUsage).toHaveBeenCalledTimes(1)
+    expect(commandMocks.listAgyModels).toHaveBeenCalledTimes(1)
+
+    // Default Model, Orchestrator Planner, and Orchestrator Executor are Select comboboxes, not text inputs.
+    expect(
+      screen.getByRole('combobox', { name: /Default Model|默认模型/ })
+    ).toHaveTextContent('Gemini 4 Neon (High)')
+    expect(
+      screen.getByRole('combobox', {
+        name: /Orchestrator Planner|Orchestrator 规划模型/,
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('combobox', {
+        name: /Orchestrator Executor|Orchestrator 执行模型/,
+      })
+    ).toBeInTheDocument()
+
+    // Display & Behavior live terminal preview renders and reacts to toggles.
+    expect(
+      screen.getByTestId('antigravity-display-preview')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('preview-thinking-block')
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole('switch', { name: /Show Thinking|显示思考过程/ })
+    )
+    expect(screen.getByTestId('preview-thinking-block')).toBeInTheDocument()
 
     await user.click(
       screen.getByRole('button', { name: /Save CLI Settings|保存 CLI 设置/ })
     )
     expect(commandMocks.saveAntigravityCliSettings).toHaveBeenCalled()
+  })
+
+  it('does not auto-check quota or models when agy CLI is not installed', async () => {
+    commandMocks.getAgyCliStatus.mockResolvedValue({
+      status: 'ok',
+      data: {
+        installed: false,
+        program: null,
+        version: null,
+        desktopInstalled: false,
+      },
+    })
+    render(<AntigravityConfigPage />)
+
+    expect(
+      await screen.findByText(/agy not installed|未安装 agy/)
+    ).toBeInTheDocument()
+    expect(commandMocks.getAgyQuotaUsage).not.toHaveBeenCalled()
+    expect(commandMocks.listAgyModels).not.toHaveBeenCalled()
   })
 })

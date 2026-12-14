@@ -773,5 +773,16 @@ pub(super) fn refresh_antigravity_sessions(app: &mut app::App) {
 }
 
 pub(super) fn refresh_antigravity_cli(app: &mut app::App) {
-    app.antigravity_cli_status = Some(droidgear_core::antigravity_cli::detect_agy_cli());
+    let status = droidgear_core::antigravity_cli::detect_agy_cli();
+    let installed = status.installed;
+    app.antigravity_cli_status = Some(status);
+    if installed {
+        match droidgear_core::antigravity_cli::get_agy_quota_usage() {
+            Ok(usage) => app.antigravity_quota = Some(usage),
+            Err(e) => app.set_toast(e, true),
+        }
+        if let Ok(models) = droidgear_core::antigravity_cli::list_agy_models() {
+            app.antigravity_models = models;
+        }
+    }
 }

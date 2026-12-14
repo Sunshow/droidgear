@@ -20,11 +20,35 @@ use specta::Type;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::minimax;
 use crate::paths;
+use crate::session_cache::{file_fingerprint, BoundedLru, FileFingerprint, SessionListPage};
 use crate::sessions::TokenUsage;
 use crate::storage;
+
+type MinimaxSessionKey = (PathBuf, Option<FileFingerprint>, Option<FileFingerprint>);
+type MinimaxSummaryCache = BoundedLru<MinimaxSessionKey, MinimaxSessionSummary>;
+type MinimaxDetailCache = BoundedLru<MinimaxSessionKey, MinimaxSessionDetail>;
+
+fn minimax_summary_cache() -> &'static MinimaxSummaryCache {
+    static CACHE: OnceLock<MinimaxSummaryCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(512))
+}
+
+fn minimax_detail_cache() -> &'static MinimaxDetailCache {
+    static CACHE: OnceLock<MinimaxDetailCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(32))
+}
+
+fn minimax_session_cache_key(dir: &Path) -> MinimaxSessionKey {
+    (
+        dir.to_path_buf(),
+        file_fingerprint(&dir.join("manifest.json")),
+        file_fingerprint(&dir.join("messages.jsonl")),
+    )
+}
 
 const MAX_WALK_DEPTH: usize = 6;
 const MAX_BLOCK_TEXT_CHARS: usize = 20_000;
@@ -407,34 +431,74 @@ fn summarize(session_dir: &Path) -> Result<MinimaxSessionSummary, String> {
     })
 }
 
-/// List sessions, newest first. Unreadable session directories are skipped so
-/// one broken session cannot hide the rest.
-pub fn list_minimax_sessions_for_home(
+/// List a paginated slice of MiniMax sessions, newest first.
+pub fn list_minimax_sessions_page_for_home(
     home_dir: &Path,
-) -> Result<Vec<MinimaxSessionSummary>, String> {
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<MinimaxSessionSummary>, String> {
     let root = minimax_sessions_dir_for_home(home_dir)?;
     if !root.is_dir() {
-        return Ok(Vec::new());
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
+        });
     }
     let mut dirs = Vec::new();
     collect_session_dirs(&root, 0, &mut dirs);
-    let mut summaries: Vec<MinimaxSessionSummary> = dirs
-        .iter()
-        .filter_map(|dir| match summarize(dir) {
-            Ok(summary) => Some(summary),
-            Err(error) => {
-                log::warn!("minimax sessions: skipping {}: {error}", dir.display());
-                None
-            }
+    let mut ranked: Vec<(PathBuf, f64)> = dirs
+        .into_iter()
+        .map(|dir| {
+            let msg_mtime = file_modified_millis(&dir.join("messages.jsonl"));
+            let manifest_mtime = file_modified_millis(&dir.join("manifest.json"));
+            (dir, msg_mtime.max(manifest_mtime))
         })
         .collect();
-    summaries.sort_by(|left, right| {
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    let total = ranked.len();
+    let end = offset.saturating_add(limit).min(total);
+    let mut items = Vec::with_capacity(end.saturating_sub(offset));
+    if offset < total {
+        for (dir, _) in &ranked[offset..end] {
+            let key = minimax_session_cache_key(dir);
+            match minimax_summary_cache().get_or_try_insert_with(key, || summarize(dir)) {
+                Ok(summary) => items.push(summary),
+                Err(error) => {
+                    log::warn!("minimax sessions: skipping {}: {error}", dir.display());
+                }
+            }
+        }
+    }
+    items.sort_by(|left, right| {
         right
             .modified_at
             .partial_cmp(&left.modified_at)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    Ok(summaries)
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: end as u32,
+        has_more: end < total,
+    })
+}
+
+pub fn list_minimax_sessions_page(
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<MinimaxSessionSummary>, String> {
+    list_minimax_sessions_page_for_home(&paths::get_home_dir()?, offset, limit)
+}
+
+/// List sessions, newest first. Unreadable session directories are skipped so
+/// one broken session cannot hide the rest.
+pub fn list_minimax_sessions_for_home(
+    home_dir: &Path,
+) -> Result<Vec<MinimaxSessionSummary>, String> {
+    Ok(list_minimax_sessions_page_for_home(home_dir, 0, usize::MAX)?.items)
 }
 
 /// List sessions for the current user.
@@ -503,11 +567,14 @@ pub fn get_minimax_session_detail_for_home(
         return Err("MiniMax 会话目录不存在".to_string());
     }
     let resolved = storage::canonicalize_within(&root, Path::new(session_dir))?;
-    let summary = summarize(&resolved)?;
-    let messages = parse_messages(&resolved.join("messages.jsonl"))?;
-    Ok(MinimaxSessionDetail {
-        summary,
-        messages: messages.iter().map(to_detail_message).collect(),
+    let key = minimax_session_cache_key(&resolved);
+    minimax_detail_cache().get_or_try_insert_with(key, || {
+        let summary = summarize(&resolved)?;
+        let messages = parse_messages(&resolved.join("messages.jsonl"))?;
+        Ok(MinimaxSessionDetail {
+            summary,
+            messages: messages.iter().map(to_detail_message).collect(),
+        })
     })
 }
 

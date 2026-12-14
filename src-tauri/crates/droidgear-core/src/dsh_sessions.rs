@@ -34,6 +34,7 @@
 //! (`<dsh home>/storages/session_projcache`), which lets the list view avoid
 //! decompressing every log. The log remains the fallback (and source of truth).
 
+use crate::session_cache::{file_fingerprint, BoundedLru, FileFingerprint, SessionListPage};
 use crate::sessions::ContentBlock;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -41,6 +42,21 @@ use specta::Type;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+type DshSummaryKey = (PathBuf, FileFingerprint, Option<FileFingerprint>);
+type DshSummaryCache = BoundedLru<DshSummaryKey, DshSessionSummary>;
+type DshDetailCache = BoundedLru<(PathBuf, FileFingerprint), DshSessionDetail>;
+
+fn dsh_summary_cache() -> &'static DshSummaryCache {
+    static CACHE: OnceLock<DshSummaryCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(512))
+}
+
+fn dsh_detail_cache() -> &'static DshDetailCache {
+    static CACHE: OnceLock<DshDetailCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(32))
+}
 
 /// How many decompressed bytes of a log to scan for header / title / model.
 const HEAD_SCAN_BYTES: u64 = 1024 * 1024;
@@ -516,13 +532,38 @@ fn build_summary(home_dir: &Path, log_path: &Path) -> Result<DshSessionSummary, 
     })
 }
 
-pub fn list_dsh_sessions_for_home(home_dir: &Path) -> Result<Vec<DshSessionSummary>, String> {
+fn projcache_fingerprint(home_dir: &Path, session_dir: &Path) -> Option<FileFingerprint> {
+    let storages_dir = dsh_storages_dir_for_home(home_dir).join("session_projcache");
+    if let Some(session_id) = session_dir.file_name().and_then(|n| n.to_str()) {
+        if let Some(fp) = file_fingerprint(
+            &storages_dir
+                .join("sessions")
+                .join(format!("{session_id}.json")),
+        ) {
+            return Some(fp);
+        }
+    }
+    file_fingerprint(&storages_dir.join("session_projcache.json"))
+}
+
+pub fn list_dsh_sessions_page_for_home(
+    home_dir: &Path,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<DshSessionSummary>, String> {
     let sessions_dir = dsh_sessions_dir_for_home(home_dir);
     if !sessions_dir.exists() {
-        return Ok(Vec::new());
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
+        });
     }
 
-    let mut sessions: Vec<DshSessionSummary> = Vec::new();
+    // Collect candidate `(session_dir, newest_log, mtime)` first so page 1 only
+    // reads/decompresses the newest `limit` Dsh sessions.
+    let mut candidates: Vec<(PathBuf, PathBuf, f64)> = Vec::new();
     let project_dirs = fs::read_dir(&sessions_dir)
         .map_err(|e| format!("Failed to read Dsh sessions directory: {e}"))?;
     for project_dir in project_dirs.flatten() {
@@ -541,8 +582,29 @@ pub fn list_dsh_sessions_for_home(home_dir: &Path) -> Result<Vec<DshSessionSumma
             let Some(log_path) = newest_log_in_session_dir(&session_path) else {
                 continue;
             };
-            match build_summary(home_dir, &log_path) {
-                Ok(summary) => sessions.push(summary),
+            let modified_at = modified_at_ms(&log_path);
+            candidates.push((session_path, log_path, modified_at));
+        }
+    }
+
+    candidates.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+
+    let total = candidates.len();
+    let end = offset.saturating_add(limit).min(total);
+    let mut items = Vec::with_capacity(end.saturating_sub(offset));
+
+    if offset < total {
+        for (session_path, log_path, _) in &candidates[offset..end] {
+            let projcache_fp = projcache_fingerprint(home_dir, session_path);
+            let res = match file_fingerprint(log_path) {
+                Some(fp) => dsh_summary_cache()
+                    .get_or_try_insert_with((log_path.clone(), fp, projcache_fp), || {
+                        build_summary(home_dir, log_path)
+                    }),
+                None => build_summary(home_dir, log_path),
+            };
+            match res {
+                Ok(summary) => items.push(summary),
                 Err(error) => log::warn!(
                     "Skipping unreadable Dsh session {}: {error}",
                     log_path.display()
@@ -551,12 +613,23 @@ pub fn list_dsh_sessions_for_home(home_dir: &Path) -> Result<Vec<DshSessionSumma
         }
     }
 
-    sessions.sort_by(|a, b| {
-        b.modified_at
-            .partial_cmp(&a.modified_at)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    Ok(sessions)
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: end as u32,
+        has_more: end < total,
+    })
+}
+
+pub fn list_dsh_sessions_page(
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<DshSessionSummary>, String> {
+    list_dsh_sessions_page_for_home(&system_home_dir()?, offset, limit)
+}
+
+pub fn list_dsh_sessions_for_home(home_dir: &Path) -> Result<Vec<DshSessionSummary>, String> {
+    Ok(list_dsh_sessions_page_for_home(home_dir, 0, usize::MAX)?.items)
 }
 
 pub fn list_dsh_sessions() -> Result<Vec<DshSessionSummary>, String> {
@@ -608,16 +681,27 @@ fn content_blocks(content: Option<&Value>, role: &str) -> Vec<ContentBlock> {
 }
 
 pub fn get_dsh_session_detail_for_home(
-    _home_dir: &Path,
+    home_dir: &Path,
     session_path: &str,
 ) -> Result<DshSessionDetail, String> {
     let log_path = PathBuf::from(session_path);
     if !log_path.is_file() {
         return Err("Dsh session file not found".to_string());
     }
+    match file_fingerprint(&log_path) {
+        Some(fp) => dsh_detail_cache().get_or_try_insert_with((log_path.clone(), fp), || {
+            read_dsh_session_detail_uncached(home_dir, &log_path)
+        }),
+        None => read_dsh_session_detail_uncached(home_dir, &log_path),
+    }
+}
 
-    let modified_at = modified_at_ms(&log_path);
-    let reader = open_log_reader(&log_path)?;
+fn read_dsh_session_detail_uncached(
+    _home_dir: &Path,
+    log_path: &Path,
+) -> Result<DshSessionDetail, String> {
+    let modified_at = modified_at_ms(log_path);
+    let reader = open_log_reader(log_path)?;
 
     let mut id = log_path
         .parent()

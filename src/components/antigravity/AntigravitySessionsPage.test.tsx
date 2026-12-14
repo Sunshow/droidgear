@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 const { commandMocks } = vi.hoisted(() => ({
   commandMocks: {
-    listAntigravitySessions: vi.fn(),
+    listAntigravitySessionsPage: vi.fn(),
     getAntigravitySessionDetail: vi.fn(),
     startAntigravitySessionsWatcher: vi.fn().mockResolvedValue({
       status: 'ok',
@@ -68,9 +68,14 @@ const desktopSummary = {
 describe('AntigravitySessionsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    commandMocks.listAntigravitySessions.mockResolvedValue({
+    commandMocks.listAntigravitySessionsPage.mockResolvedValue({
       status: 'ok',
-      data: [cliSummary, desktopSummary],
+      data: {
+        items: [cliSummary, desktopSummary],
+        total: 2,
+        nextOffset: 2,
+        hasMore: false,
+      },
     })
     commandMocks.getAntigravitySessionDetail.mockResolvedValue({
       status: 'ok',

@@ -8,8 +8,26 @@ use specta::Type;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::paths;
+use crate::session_cache::{
+    file_fingerprint, file_modified_at_ms, BoundedLru, FileFingerprint, SessionListPage,
+};
+
+type DroidSessionKey = (PathBuf, FileFingerprint, Option<FileFingerprint>);
+type DroidSummaryCache = BoundedLru<DroidSessionKey, SessionSummary>;
+type DroidDetailCache = BoundedLru<DroidSessionKey, SessionDetail>;
+
+fn droid_summary_cache() -> &'static DroidSummaryCache {
+    static CACHE: OnceLock<DroidSummaryCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(512))
+}
+
+fn droid_detail_cache() -> &'static DroidDetailCache {
+    static CACHE: OnceLock<DroidDetailCache> = OnceLock::new();
+    CACHE.get_or_init(|| BoundedLru::new(32))
+}
 
 /// Session project (directory containing sessions)
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -311,17 +329,22 @@ pub fn list_session_projects() -> Result<Vec<SessionProject>, String> {
     list_session_projects_for_home(&system_home_dir()?)
 }
 
-pub fn list_sessions_for_home(
+pub fn list_sessions_page_for_home(
     home_dir: &Path,
     project: Option<&str>,
-) -> Result<Vec<SessionSummary>, String> {
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<SessionSummary>, String> {
     let sessions_dir = sessions_dir_for_home(home_dir)?;
 
     if !sessions_dir.exists() {
-        return Ok(Vec::new());
+        return Ok(SessionListPage {
+            items: Vec::new(),
+            total: 0,
+            next_offset: 0,
+            has_more: false,
+        });
     }
-
-    let mut sessions: Vec<SessionSummary> = Vec::new();
 
     let project_dirs: Vec<PathBuf> = if let Some(proj) = project {
         vec![sessions_dir.join(proj)]
@@ -334,82 +357,113 @@ pub fn list_sessions_for_home(
             .collect()
     };
 
+    // Collect candidate JSONL paths + cheap mtime first so page 1 only opens
+    // the newest `limit` session files instead of parsing the entire directory.
+    let mut candidates: Vec<(PathBuf, PathBuf, String, f64)> = Vec::new();
     for project_dir in project_dirs {
         if !project_dir.exists() || !project_dir.is_dir() {
             continue;
         }
-
         let project_name = project_dir
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_string();
-
-        let entries = match fs::read_dir(&project_dir) {
-            Ok(e) => e,
-            Err(_) => continue,
+        let Ok(entries) = fs::read_dir(&project_dir) else {
+            continue;
         };
-
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|s| s.to_str()) != Some("jsonl") {
                 continue;
             }
+            let modified_at = file_modified_at_ms(&path);
+            candidates.push((project_dir.clone(), path, project_name.clone(), modified_at));
+        }
+    }
 
+    candidates.sort_by(|a, b| b.3.partial_cmp(&a.3).unwrap_or(std::cmp::Ordering::Equal));
+
+    let total = candidates.len();
+    let end = offset.saturating_add(limit).min(total);
+    let mut items = Vec::with_capacity(end.saturating_sub(offset));
+
+    if offset < total {
+        for (project_dir, path, project_name, modified_at) in &candidates[offset..end] {
             let session_id = path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_string();
-
             let settings_path = project_dir.join(format!("{session_id}.settings.json"));
-            let (model, token_usage, inclusive_token_usage) = read_session_settings(&settings_path);
+            let build = || -> Result<SessionSummary, String> {
+                let (model, token_usage, inclusive_token_usage) =
+                    read_session_settings(&settings_path);
 
-            // Read first line of jsonl for session title
-            let title = match fs::File::open(&path) {
-                Ok(file) => {
-                    let reader = BufReader::new(file);
-                    if let Some(Ok(line)) = reader.lines().next() {
-                        let json: Value = serde_json::from_str(&line).unwrap_or_default();
-                        json["sessionTitle"]
-                            .as_str()
-                            .or_else(|| json["title"].as_str())
-                            .unwrap_or("Untitled")
-                            .to_string()
-                    } else {
-                        "Untitled".to_string()
+                // Read first line of jsonl for session title
+                let title = match fs::File::open(path) {
+                    Ok(file) => {
+                        let reader = BufReader::new(file);
+                        if let Some(Ok(line)) = reader.lines().next() {
+                            let json: Value = serde_json::from_str(&line).unwrap_or_default();
+                            json["sessionTitle"]
+                                .as_str()
+                                .or_else(|| json["title"].as_str())
+                                .unwrap_or("Untitled")
+                                .to_string()
+                        } else {
+                            "Untitled".to_string()
+                        }
                     }
-                }
-                Err(_) => "Untitled".to_string(),
+                    Err(_) => "Untitled".to_string(),
+                };
+
+                Ok(SessionSummary {
+                    id: session_id.clone(),
+                    title,
+                    project: project_name.clone(),
+                    model,
+                    modified_at: *modified_at,
+                    token_usage,
+                    inclusive_token_usage,
+                    path: path.with_extension("").to_string_lossy().to_string(),
+                })
             };
 
-            let modified_at = fs::metadata(&path)
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as f64)
-                .unwrap_or(0.0);
-
-            sessions.push(SessionSummary {
-                id: session_id.clone(),
-                title,
-                project: project_name.clone(),
-                model,
-                modified_at,
-                token_usage,
-                inclusive_token_usage,
-                path: path.with_extension("").to_string_lossy().to_string(),
-            });
+            let summary = match file_fingerprint(path) {
+                Some(fp) => droid_summary_cache()
+                    .get_or_try_insert_with(
+                        (path.clone(), fp, file_fingerprint(&settings_path)),
+                        build,
+                    )
+                    .unwrap_or_else(|_| build().expect("infallible summary")),
+                None => build().expect("infallible summary"),
+            };
+            items.push(summary);
         }
     }
 
-    sessions.sort_by(|a, b| {
-        b.modified_at
-            .partial_cmp(&a.modified_at)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    Ok(SessionListPage {
+        items,
+        total: total as u32,
+        next_offset: end as u32,
+        has_more: end < total,
+    })
+}
 
-    Ok(sessions)
+pub fn list_sessions_page(
+    project: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> Result<SessionListPage<SessionSummary>, String> {
+    list_sessions_page_for_home(&system_home_dir()?, project, offset, limit)
+}
+
+pub fn list_sessions_for_home(
+    home_dir: &Path,
+    project: Option<&str>,
+) -> Result<Vec<SessionSummary>, String> {
+    Ok(list_sessions_page_for_home(home_dir, project, 0, usize::MAX)?.items)
 }
 
 pub fn list_sessions(project: Option<&str>) -> Result<Vec<SessionSummary>, String> {
@@ -417,7 +471,7 @@ pub fn list_sessions(project: Option<&str>) -> Result<Vec<SessionSummary>, Strin
 }
 
 pub fn get_session_detail_for_home(
-    _home_dir: &Path,
+    home_dir: &Path,
     session_path: &str,
 ) -> Result<SessionDetail, String> {
     let jsonl_path = PathBuf::from(format!("{session_path}.jsonl"));
@@ -427,6 +481,20 @@ pub fn get_session_detail_for_home(
         return Err("Session file not found".to_string());
     }
 
+    match file_fingerprint(&jsonl_path) {
+        Some(fp) => droid_detail_cache().get_or_try_insert_with(
+            (jsonl_path.clone(), fp, file_fingerprint(&settings_path)),
+            || read_session_detail_uncached(home_dir, &jsonl_path, &settings_path),
+        ),
+        None => read_session_detail_uncached(home_dir, &jsonl_path, &settings_path),
+    }
+}
+
+fn read_session_detail_uncached(
+    _home_dir: &Path,
+    jsonl_path: &Path,
+    settings_path: &Path,
+) -> Result<SessionDetail, String> {
     let project = jsonl_path
         .parent()
         .and_then(|p| p.file_name())
@@ -434,9 +502,9 @@ pub fn get_session_detail_for_home(
         .unwrap_or("")
         .to_string();
 
-    let (model, token_usage, inclusive_token_usage) = read_session_settings(&settings_path);
+    let (model, token_usage, inclusive_token_usage) = read_session_settings(settings_path);
 
-    let modified_at = fs::metadata(&jsonl_path)
+    let modified_at = fs::metadata(jsonl_path)
         .ok()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -444,7 +512,7 @@ pub fn get_session_detail_for_home(
         .unwrap_or(0.0);
 
     let file =
-        fs::File::open(&jsonl_path).map_err(|e| format!("Failed to open session file: {e}"))?;
+        fs::File::open(jsonl_path).map_err(|e| format!("Failed to open session file: {e}"))?;
     let reader = BufReader::new(file);
 
     let mut id = String::new();
