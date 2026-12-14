@@ -750,3 +750,28 @@ fn apply_dsh_config_snapshot(
         app.dsh_config_field_index = field_count.saturating_sub(1);
     }
 }
+
+pub(super) fn refresh_antigravity_config(app: &mut app::App) {
+    match droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir) {
+        Ok(snapshot) => app.antigravity_config = Some(snapshot),
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
+pub(super) fn refresh_antigravity_mcp(app: &mut app::App) {
+    match droidgear_core::antigravity_mcp::load_antigravity_mcp_servers_for_home(&app.home_dir) {
+        Ok(servers) => app.antigravity_mcp_servers = servers,
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
+pub(super) fn refresh_antigravity_sessions(app: &mut app::App) {
+    match droidgear_core::antigravity_sessions::list_antigravity_sessions_for_home(&app.home_dir) {
+        Ok(sessions) => app.antigravity_sessions = sessions,
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
+pub(super) fn refresh_antigravity_cli(app: &mut app::App) {
+    app.antigravity_cli_status = Some(droidgear_core::antigravity_cli::detect_agy_cli());
+}

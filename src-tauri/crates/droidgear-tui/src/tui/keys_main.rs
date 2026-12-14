@@ -67,6 +67,13 @@ pub(super) fn handle_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
         app::Screen::MinimaxRuntime => handle_minimax_runtime_key(app, code),
         app::Screen::MinimaxSessions => handle_minimax_sessions_key(app, code),
         app::Screen::MinimaxCli => handle_minimax_cli_key(app, code),
+        app::Screen::AntigravityConfig => handle_antigravity_config_key(app, code),
+        app::Screen::AntigravityDesktop => handle_antigravity_desktop_key(app, code),
+        app::Screen::AntigravityWorkspaces => handle_antigravity_workspaces_key(app, code),
+        app::Screen::AntigravityPermissions => handle_antigravity_permissions_key(app, code),
+        app::Screen::AntigravityMcp => handle_antigravity_mcp_key(app, code),
+        app::Screen::AntigravitySessions => handle_antigravity_sessions_key(app, code),
+        app::Screen::AntigravityCli => handle_antigravity_cli_key(app, code),
     }
 }
 

@@ -2,11 +2,11 @@ use tauri_specta::{collect_commands, Builder};
 
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::commands::{
-        channel, channel_export, claude, claude_settings, codex, codex_auth_profiles,
-        codex_sessions, config, connectivity, copilot, droid_settings, dsh, dsh_config,
-        dsh_sessions, env, factory_auth_profiles, hermes, hermes_sessions, image, mcp, minimax,
-        notifications, omp, omp_sessions, openclaw, opencode, paths, pi, pi_sessions, playground,
-        preferences, recovery, sessions, specs, updater, video, window,
+        antigravity, antigravity_sessions, channel, channel_export, claude, claude_settings, codex,
+        codex_auth_profiles, codex_sessions, config, connectivity, copilot, droid_settings, dsh,
+        dsh_config, dsh_sessions, env, factory_auth_profiles, hermes, hermes_sessions, image, mcp,
+        minimax, notifications, omp, omp_sessions, openclaw, opencode, paths, pi, pi_sessions,
+        playground, preferences, recovery, sessions, specs, updater, video, window,
     };
 
     Builder::<tauri::Wry>::new().commands(collect_commands![
@@ -243,6 +243,26 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         minimax::get_mcode_install_commands,
         minimax::get_mcode_launch_command,
         minimax::launch_mcode,
+        antigravity::get_antigravity_config_status,
+        antigravity::read_antigravity_config,
+        antigravity::save_antigravity_cli_settings,
+        antigravity::add_antigravity_trusted_workspace,
+        antigravity::remove_antigravity_trusted_workspace,
+        antigravity::save_antigravity_desktop_settings,
+        antigravity::load_antigravity_mcp_servers,
+        antigravity::save_antigravity_mcp_server,
+        antigravity::toggle_antigravity_mcp_server,
+        antigravity::delete_antigravity_mcp_server,
+        antigravity::get_agy_cli_status,
+        antigravity::get_agy_install_commands,
+        antigravity::list_agy_models,
+        antigravity::get_agy_quota_usage,
+        antigravity::get_agy_launch_command,
+        antigravity::launch_agy,
+        antigravity_sessions::list_antigravity_sessions,
+        antigravity_sessions::get_antigravity_session_detail,
+        antigravity_sessions::start_antigravity_sessions_watcher,
+        antigravity_sessions::stop_antigravity_sessions_watcher,
         sessions::list_session_projects,
         sessions::list_sessions,
         sessions::get_session_detail,

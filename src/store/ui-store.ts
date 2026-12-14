@@ -14,6 +14,7 @@ type NavigationView =
   | 'copilot'
   | 'dsh'
   | 'minimax'
+  | 'antigravity'
   | 'playground'
 type ToolView =
   | 'droid'
@@ -27,6 +28,7 @@ type ToolView =
   | 'copilot'
   | 'dsh'
   | 'minimax'
+  | 'antigravity'
 export type DroidSubView =
   | 'models'
   | 'settings'
@@ -52,6 +54,7 @@ export type OmpSubView = 'config' | 'sessions' | 'terminal'
 export type CopilotSubView = 'profiles' | 'terminal'
 export type DshSubView = 'desktop' | 'web' | 'sessions' | 'terminal'
 export type MinimaxSubView = 'config' | 'sessions' | 'terminal'
+export type AntigravitySubView = 'config' | 'mcp' | 'sessions' | 'terminal'
 export type ChannelsSubView = 'detail' | 'export-templates'
 export type PlaygroundSubView = 'video' | 'image'
 
@@ -79,6 +82,7 @@ interface UIState {
   copilotSubView: CopilotSubView
   dshSubView: DshSubView
   minimaxSubView: MinimaxSubView
+  antigravitySubView: AntigravitySubView
   channelsSubView: ChannelsSubView
   playgroundSubView: PlaygroundSubView
   lastSpecExportPath: string | null
@@ -106,6 +110,7 @@ interface UIState {
   setCopilotSubView: (view: CopilotSubView) => void
   setDshSubView: (view: DshSubView) => void
   setMinimaxSubView: (view: MinimaxSubView) => void
+  setAntigravitySubView: (view: AntigravitySubView) => void
   setChannelsSubView: (view: ChannelsSubView) => void
   setPlaygroundSubView: (view: PlaygroundSubView) => void
   setLastSpecExportPath: (path: string) => void
@@ -137,6 +142,7 @@ export const useUIStore = create<UIState>()(
         copilotSubView: 'profiles',
         dshSubView: 'desktop',
         minimaxSubView: 'config',
+        antigravitySubView: 'config',
         channelsSubView: 'detail',
         playgroundSubView: 'video',
         lastSpecExportPath: null,
@@ -199,7 +205,8 @@ export const useUIStore = create<UIState>()(
                 view === 'omp' ||
                 view === 'copilot' ||
                 view === 'dsh' ||
-                view === 'minimax'
+                view === 'minimax' ||
+                view === 'antigravity'
                   ? view
                   : state.lastToolView,
             }),
@@ -239,6 +246,9 @@ export const useUIStore = create<UIState>()(
 
         setMinimaxSubView: view =>
           set({ minimaxSubView: view }, undefined, 'setMinimaxSubView'),
+
+        setAntigravitySubView: view =>
+          set({ antigravitySubView: view }, undefined, 'setAntigravitySubView'),
 
         setChannelsSubView: view =>
           set({ channelsSubView: view }, undefined, 'setChannelsSubView'),

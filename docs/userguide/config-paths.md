@@ -14,6 +14,7 @@ DroidGear supports customizing configuration directory paths for Droid/Factory, 
 | Codex           | `~/.codex/`                |
 | OpenClaw        | `~/.openclaw/`             |
 | MiniMax Code    | `~/.minimax/`              |
+| Antigravity     | `~/.gemini/`               |
 
 ## 如何设置 / How to Configure
 
@@ -40,6 +41,7 @@ OpenCode Auth: \\wsl$\Ubuntu\home\username\.local\share\opencode
 Codex: \\wsl$\Ubuntu\home\username\.codex
 OpenClaw: \\wsl$\Ubuntu\home\username\.openclaw
 MiniMax Code: \\wsl$\Ubuntu\home\username\.minimax
+Antigravity: \\wsl$\Ubuntu\home\username\.gemini
 ```
 
 将 `Ubuntu` 替换为你实际的 WSL 发行版名称（可通过 `wsl -l` 查看），`username` 替换为 WSL 内的用户名。

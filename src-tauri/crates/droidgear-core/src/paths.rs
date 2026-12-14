@@ -31,6 +31,8 @@ pub struct ConfigPaths {
     pub omp: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minimax: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub antigravity: Option<String>,
 }
 
 /// Effective path info with default indicator
@@ -56,6 +58,7 @@ pub struct EffectivePaths {
     pub pi: EffectivePath,
     pub omp: EffectivePath,
     pub minimax: EffectivePath,
+    pub antigravity: EffectivePath,
 }
 
 /// WSL distribution info
@@ -225,6 +228,13 @@ pub fn get_default_paths_for_home(home_dir: &Path) -> Result<EffectivePaths, Str
                 .to_string(),
             is_default: true,
         },
+        antigravity: EffectivePath {
+            key: "antigravity".to_string(),
+            path: default_antigravity_home_for_home(home_dir)
+                .to_string_lossy()
+                .to_string(),
+            is_default: true,
+        },
     })
 }
 
@@ -245,6 +255,7 @@ pub fn get_effective_paths_for_home(home_dir: &Path) -> Result<EffectivePaths, S
         &config,
         crate::minimax::minimax_home_env_override().as_deref(),
     );
+    let antigravity_path = get_antigravity_home_for_home(home_dir, &config);
 
     Ok(EffectivePaths {
         factory: EffectivePath {
@@ -296,6 +307,11 @@ pub fn get_effective_paths_for_home(home_dir: &Path) -> Result<EffectivePaths, S
             key: "minimax".to_string(),
             path: minimax_path.to_string_lossy().to_string(),
             is_default: config.minimax.is_none(),
+        },
+        antigravity: EffectivePath {
+            key: "antigravity".to_string(),
+            path: antigravity_path.to_string_lossy().to_string(),
+            is_default: config.antigravity.is_none(),
         },
     })
 }
@@ -355,6 +371,7 @@ pub fn save_config_path_for_home(home_dir: &Path, key: &str, path: &str) -> Resu
         "pi" => "pi",
         "omp" => "omp",
         "minimax" => "minimax",
+        "antigravity" => "antigravity",
         _ => return Err(format!("Unknown config path key: {key}")),
     };
 
@@ -385,6 +402,7 @@ pub fn reset_config_path_for_home(home_dir: &Path, key: &str) -> Result<(), Stri
                     "pi" => "pi",
                     "omp" => "omp",
                     "minimax" => "minimax",
+                    "antigravity" => "antigravity",
                     _ => return Err(format!("Unknown config path key: {key}")),
                 };
                 paths_obj.remove(storage_key);
@@ -481,6 +499,11 @@ fn default_omp_home_for_home(home_dir: &Path) -> Result<PathBuf, String> {
 /// MiniMax Code data directory defaults to `~/.minimax`.
 fn default_minimax_home_for_home(home_dir: &Path) -> PathBuf {
     crate::minimax::default_minimax_home_for_home(home_dir)
+}
+
+/// Antigravity root data directory defaults to `~/.gemini`.
+fn default_antigravity_home_for_home(home_dir: &Path) -> PathBuf {
+    home_dir.join(".gemini")
 }
 
 // ============================================================================
@@ -586,6 +609,19 @@ pub fn get_omp_home_for_home(home_dir: &Path, config: &ConfigPaths) -> Result<Pa
     }
 }
 
+pub fn get_antigravity_home() -> Result<PathBuf, String> {
+    let home = get_home_dir()?;
+    let config = load_config_paths_for_home(&home);
+    Ok(get_antigravity_home_for_home(&home, &config))
+}
+
+pub fn get_antigravity_home_for_home(home_dir: &Path, config: &ConfigPaths) -> PathBuf {
+    match &config.antigravity {
+        Some(custom) => PathBuf::from(custom),
+        None => default_antigravity_home_for_home(home_dir),
+    }
+}
+
 // ============================================================================
 // WSL (Windows only)
 // ============================================================================
@@ -675,6 +711,7 @@ pub fn build_wsl_path(distro: &str, username: &str, config_key: &str) -> Result<
         "hermes" => ".hermes",
         "pi" => ".pi/agent",
         "minimax" => ".minimax",
+        "antigravity" => ".gemini",
         _ => return Err(format!("Unknown config key: {config_key}")),
     };
 
@@ -759,6 +796,30 @@ mod tests {
     fn build_wsl_path_supports_minimax() {
         let path = build_wsl_path("Ubuntu", "dl", "minimax").unwrap();
         assert_eq!(path, r"\\wsl$\Ubuntu\home\dl\.minimax");
+    }
+
+    #[test]
+    fn effective_paths_use_custom_antigravity_override() {
+        let temp = TempDir::new().unwrap();
+        let home = temp.path();
+        let custom = home.join("custom-gemini");
+
+        save_config_path_for_home(home, "antigravity", &custom.to_string_lossy()).unwrap();
+
+        let effective = get_effective_paths_for_home(home).unwrap();
+        assert_eq!(effective.antigravity.path, custom.to_string_lossy());
+        assert!(!effective.antigravity.is_default);
+
+        reset_config_path_for_home(home, "antigravity").unwrap();
+        let effective = get_effective_paths_for_home(home).unwrap();
+        assert!(effective.antigravity.is_default);
+        assert!(effective.antigravity.path.ends_with(".gemini"));
+    }
+
+    #[test]
+    fn build_wsl_path_supports_antigravity() {
+        let path = build_wsl_path("Ubuntu", "dl", "antigravity").unwrap();
+        assert_eq!(path, r"\\wsl$\Ubuntu\home\dl\.gemini");
     }
 }
 

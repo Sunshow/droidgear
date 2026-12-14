@@ -2088,6 +2088,68 @@ pub(super) fn run_select_action(
             super::minimax_import::apply_minimax_channel_import(app, provider_id.as_deref())?;
             Ok(())
         }
+        app::SelectAction::AntigravitySelectCliField { field } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let mut cfg =
+                droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
+                    .map_err(anyhow::Error::msg)?;
+            match field.as_str() {
+                "agentMode" => {
+                    cfg.cli.agent_mode = match value {
+                        "(unset)" => None,
+                        "default" => Some(String::new()),
+                        other => Some(other.to_string()),
+                    };
+                }
+                "toolPermission" => cfg.cli.tool_permission = Some(value.to_string()),
+                "artifactReviewPolicy" => {
+                    cfg.cli.artifact_review_policy = Some(value.to_string());
+                }
+                "colorScheme" => cfg.cli.color_scheme = Some(value.to_string()),
+                "altScreenMode" => cfg.cli.alt_screen_mode = Some(value.to_string()),
+                "verbosity" => cfg.cli.verbosity = Some(value.to_string()),
+                "runningLightSpeed" => cfg.cli.running_light_speed = Some(value.to_string()),
+                "queuedMessages" => cfg.cli.queued_messages = Some(value.to_string()),
+                "pickerGrouping" => cfg.cli.picker_grouping = Some(value.to_string()),
+                "editorMode" => cfg.cli.editor_mode = Some(value.to_string()),
+                _ => {}
+            }
+            droidgear_core::antigravity::save_antigravity_cli_settings_for_home(
+                &app.home_dir,
+                &cfg.cli,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast(format!("{field} = {value}"), false);
+            Ok(())
+        }
+        app::SelectAction::AntigravitySelectDesktopField { field } => {
+            let Some(value) = selected.as_deref() else {
+                return Ok(());
+            };
+            let mut cfg =
+                droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
+                    .map_err(anyhow::Error::msg)?;
+            let next = (value != "(unset)").then(|| value.to_string());
+            match field.as_str() {
+                "permissionPreset" => cfg.desktop.permission_preset = next,
+                "autoExecutionPolicy" => cfg.desktop.auto_execution_policy = next,
+                "nonWorkspaceFileAccessPolicy" => {
+                    cfg.desktop.non_workspace_file_access_policy = next;
+                }
+                _ => {}
+            }
+            droidgear_core::antigravity::save_antigravity_desktop_settings_for_home(
+                &app.home_dir,
+                &cfg.desktop,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast(format!("{field} = {value}"), false);
+            Ok(())
+        }
     }
 }
 
@@ -2795,6 +2857,45 @@ pub(super) fn run_confirm_action(
             update_minimax_draft(app, &provider_id, |provider| {
                 provider.models.remove(&model_id);
             })?;
+            Ok(())
+        }
+        app::ConfirmAction::AntigravityDeleteWorkspace { path } => {
+            droidgear_core::antigravity::remove_antigravity_trusted_workspace_for_home(
+                &app.home_dir,
+                &path,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast(format!("Removed workspace '{path}'"), false);
+            Ok(())
+        }
+        app::ConfirmAction::AntigravityDeletePermission { bucket, rule } => {
+            let mut cfg =
+                droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
+                    .map_err(anyhow::Error::msg)?;
+            match bucket.as_str() {
+                "allow" => cfg.cli.permissions.allow.retain(|r| r != &rule),
+                "ask" => cfg.cli.permissions.ask.retain(|r| r != &rule),
+                "deny" => cfg.cli.permissions.deny.retain(|r| r != &rule),
+                _ => {}
+            }
+            droidgear_core::antigravity::save_antigravity_cli_settings_for_home(
+                &app.home_dir,
+                &cfg.cli,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast(format!("Removed [{bucket}] rule"), false);
+            Ok(())
+        }
+        app::ConfirmAction::AntigravityDeleteMcp { name } => {
+            droidgear_core::antigravity_mcp::delete_antigravity_mcp_server_for_home(
+                &app.home_dir,
+                &name,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_mcp(app);
+            app.set_toast(format!("Deleted MCP server '{name}'"), false);
             Ok(())
         }
     }
@@ -5987,6 +6088,133 @@ pub(super) fn run_input_action(
                 provider_id,
                 trimmed.to_string(),
             )?;
+            Ok(())
+        }
+        app::InputAction::AntigravitySetCliField { field } => {
+            let mut cfg =
+                droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
+                    .map_err(anyhow::Error::msg)?;
+            let next = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            match field.as_str() {
+                "model" => cfg.cli.model = next,
+                "orchestratorPlanner" => cfg.cli.orchestrator_planner = next,
+                "orchestratorExecutor" => cfg.cli.orchestrator_executor = next,
+                _ => {}
+            }
+            droidgear_core::antigravity::save_antigravity_cli_settings_for_home(
+                &app.home_dir,
+                &cfg.cli,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast(format!("Updated {field}"), false);
+            Ok(())
+        }
+        app::InputAction::AntigravitySetDesktopRemoteHost => {
+            let mut cfg =
+                droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
+                    .map_err(anyhow::Error::msg)?;
+            cfg.desktop.remote_control_hostname =
+                (!trimmed.is_empty()).then(|| trimmed.to_string());
+            droidgear_core::antigravity::save_antigravity_desktop_settings_for_home(
+                &app.home_dir,
+                &cfg.desktop,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast("Updated Remote Control hostname", false);
+            Ok(())
+        }
+        app::InputAction::AntigravityAddWorkspace => {
+            droidgear_core::antigravity::add_antigravity_trusted_workspace_for_home(
+                &app.home_dir,
+                trimmed,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast("Added trusted workspace", false);
+            Ok(())
+        }
+        app::InputAction::AntigravityAddPermission { bucket } => {
+            if trimmed.is_empty() {
+                anyhow::bail!("Permission rule cannot be empty");
+            }
+            let mut cfg =
+                droidgear_core::antigravity::read_antigravity_config_for_home(&app.home_dir)
+                    .map_err(anyhow::Error::msg)?;
+            let target = match bucket.as_str() {
+                "allow" => &mut cfg.cli.permissions.allow,
+                "ask" => &mut cfg.cli.permissions.ask,
+                "deny" => &mut cfg.cli.permissions.deny,
+                other => anyhow::bail!("Unknown permission bucket: {other}"),
+            };
+            if !target.iter().any(|existing| existing == trimmed) {
+                target.push(trimmed.to_string());
+            }
+            droidgear_core::antigravity::save_antigravity_cli_settings_for_home(
+                &app.home_dir,
+                &cfg.cli,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_config(app);
+            app.set_toast(format!("Added [{bucket}] rule"), false);
+            Ok(())
+        }
+        app::InputAction::AntigravityAddMcpStdio => {
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            if parts.len() < 2 {
+                anyhow::bail!("Expected: <name> <command> [args...]");
+            }
+            let server = droidgear_core::antigravity_mcp::AntigravityMcpServer {
+                name: parts[0].to_string(),
+                config: droidgear_core::antigravity_mcp::AntigravityMcpServerConfig {
+                    transport: droidgear_core::antigravity_mcp::AntigravityMcpTransport::Stdio,
+                    disabled: false,
+                    command: Some(parts[1].to_string()),
+                    args: (parts.len() > 2)
+                        .then(|| parts[2..].iter().map(|s| (*s).to_string()).collect()),
+                    env: None,
+                    cwd: None,
+                    url: None,
+                    headers: None,
+                    timeout_seconds: None,
+                },
+            };
+            droidgear_core::antigravity_mcp::save_antigravity_mcp_server_for_home(
+                &app.home_dir,
+                server,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_mcp(app);
+            app.set_toast(format!("Saved MCP server '{}'", parts[0]), false);
+            Ok(())
+        }
+        app::InputAction::AntigravityAddMcpHttp => {
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            if parts.len() != 2 {
+                anyhow::bail!("Expected: <name> <https://...>");
+            }
+            let server = droidgear_core::antigravity_mcp::AntigravityMcpServer {
+                name: parts[0].to_string(),
+                config: droidgear_core::antigravity_mcp::AntigravityMcpServerConfig {
+                    transport: droidgear_core::antigravity_mcp::AntigravityMcpTransport::Http,
+                    disabled: false,
+                    command: None,
+                    args: None,
+                    env: None,
+                    cwd: None,
+                    url: Some(parts[1].to_string()),
+                    headers: None,
+                    timeout_seconds: None,
+                },
+            };
+            droidgear_core::antigravity_mcp::save_antigravity_mcp_server_for_home(
+                &app.home_dir,
+                server,
+            )
+            .map_err(anyhow::Error::msg)?;
+            refresh_antigravity_mcp(app);
+            app.set_toast(format!("Saved MCP server '{}'", parts[0]), false);
             Ok(())
         }
     }

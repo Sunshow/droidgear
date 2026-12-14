@@ -2,7 +2,7 @@
 
 [English](README_EN.md)
 
-[Factory Droid](https://factory.ai) / [Claude](https://claude.ai) / [OpenClaw](https://openclaw.ai) / [Codex](https://github.com/openai/codex) / [OpenCode](https://opencode.ai) / [Hermes Agent](https://hermes-agent.nousresearch.com) / [Pi](https://pi.dev) / [Dsh (DeepSeek Harness)](https://deepseek.ai) / [MiniMax Code](https://code.minimax.cn) 的桌面增强管理工具。
+[Factory Droid](https://factory.ai) / [Claude](https://claude.ai) / [OpenClaw](https://openclaw.ai) / [Codex](https://github.com/openai/codex) / [OpenCode](https://opencode.ai) / [Hermes Agent](https://hermes-agent.nousresearch.com) / [Pi](https://pi.dev) / [Dsh (DeepSeek Harness)](https://deepseek.ai) / [MiniMax Code](https://code.minimax.cn) / [Antigravity](https://antigravity.google) 的桌面增强管理工具。
 
 支持自定义 AI 模型（BYOK）、嵌入式终端、会话与 Specs 管理、MCP 服务器配置等。
 
@@ -175,6 +175,14 @@ GUI 的 MCP「快速添加」卡片或 TUI MCP 列表的 `b` 键会打开百智�
 - **数据目录** - 默认 `~/.minimax`，识别 `MINIMAX_DATA_DIR`（`MAVIS_DATA_DIR` 为兼容回退），也可在偏好设置 → Paths 中自定义
 - **会话浏览（只读）** - 浏览 `<dataDir>/v2/sessions` 下的会话：标题、模型、消息、思考过程、工具调用与 token 用量；不提供删除或重命名
 - **mcode CLI** - 检测是否已安装与版本，未安装时给出官方安装命令，并可在外部终端或内置终端启动 `mcode`
+
+### Google Antigravity 支持
+
+- **CLI 设置管理** - 无损读写 `~/.gemini/antigravity-cli/settings.json`（`0600` 权限，仅保留非默认键并完整保留未知键）：默认模型与 Orchestrator（planner / executor）、`agentMode`、`toolPermission`、`artifactReviewPolicy`、终端沙箱、非工作区访问、细粒度权限规则（`allow` / `ask` / `deny`）、信任工作区（`trustedWorkspaces`）以及外观/渲染/用量指示器配置
+- **Desktop 共享配置** - 无损读写 `~/.gemini/config/config.json` 中的 `userSettings`（权限预设、命令自动执行、非工作区访问、终端沙箱、ADC、Remote Control 主机名），并只读展示已记录的 `plugins`
+- **共享 MCP 管理** - 管理 CLI 与 Desktop 共用的 `~/.gemini/config/mcp_config.json`（Stdio 与 Streamable HTTP、`serverUrl`/`url`、环境变量、请求头、超时与启用/禁用切换，保留未知字段）
+- **会话历史（只读）** - 合并并去重读取 CLI（`~/.gemini/antigravity-cli/conversation_summaries.db`）与 Desktop（`~/.gemini/antigravity/conversation_summaries.db`）会话及 `transcript.jsonl`，支持来源筛选、按工作区分组、思考与工具调用展示、Token/缓存统计、实时监听，以及在终端通过 `agy --resume <id>` 继续 CLI 会话
+- **CLI 状态与配额** - 检测 `agy` 版本与 Desktop 应用、获取模型列表（`agy models`）、查询配额使用情况（`agy usage --json`），并支持内置/外部终端启动及 TUI 对等管理
 
 ### Playground（模型测试台）
 

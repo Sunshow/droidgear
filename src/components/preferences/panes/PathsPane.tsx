@@ -34,6 +34,7 @@ import { toast } from 'sonner'
 import { useOpenClawStore } from '@/store/openclaw-store'
 import { useCodexStore } from '@/store/codex-store'
 import { useOpenCodeStore } from '@/store/opencode-store'
+import { useAntigravityStore } from '@/store/antigravity-store'
 import { usePlatform } from '@/hooks/use-platform'
 
 type PathKey =
@@ -45,6 +46,7 @@ type PathKey =
   | 'openclaw'
   | 'hermes'
   | 'minimax'
+  | 'antigravity'
 
 interface PathItem {
   key: PathKey
@@ -92,6 +94,11 @@ const pathItems: PathItem[] = [
     key: 'minimax',
     labelKey: 'preferences.paths.minimax',
     descriptionKey: 'preferences.paths.minimaxDescription',
+  },
+  {
+    key: 'antigravity',
+    labelKey: 'preferences.paths.antigravity',
+    descriptionKey: 'preferences.paths.antigravityDescription',
   },
 ]
 
@@ -248,6 +255,7 @@ function wslSubdirForKey(key: PathKey): string {
     openclaw: '.openclaw',
     hermes: '.hermes',
     minimax: '.minimax',
+    antigravity: '.gemini',
   }
   return map[key]
 }
@@ -442,6 +450,7 @@ export function PathsPane() {
     useOpenClawStore.getState().loadConfigStatus()
     useCodexStore.getState().loadConfigStatus()
     useOpenCodeStore.getState().loadConfigStatus()
+    useAntigravityStore.getState().loadConfigStatus()
   }
 
   const { data: effectivePaths, isLoading: isLoadingEffective } = useQuery({
@@ -571,7 +580,8 @@ export function PathsPane() {
           const wslButton =
             (item.key === 'openclaw' ||
               item.key === 'hermes' ||
-              item.key === 'minimax') &&
+              item.key === 'minimax' ||
+              item.key === 'antigravity') &&
             isWindows &&
             wslInfo?.available ? (
               <Button

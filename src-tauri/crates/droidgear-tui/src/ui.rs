@@ -446,6 +446,13 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
         app::Screen::MinimaxRuntime => draw_minimax_runtime(frame, app, area),
         app::Screen::MinimaxSessions => draw_minimax_sessions(frame, app, area),
         app::Screen::MinimaxCli => draw_minimax_cli(frame, app, area),
+        app::Screen::AntigravityConfig => draw_antigravity_config(frame, app, area),
+        app::Screen::AntigravityDesktop => draw_antigravity_desktop(frame, app, area),
+        app::Screen::AntigravityWorkspaces => draw_antigravity_workspaces(frame, app, area),
+        app::Screen::AntigravityPermissions => draw_antigravity_permissions(frame, app, area),
+        app::Screen::AntigravityMcp => draw_antigravity_mcp(frame, app, area),
+        app::Screen::AntigravitySessions => draw_antigravity_sessions(frame, app, area),
+        app::Screen::AntigravityCli => draw_antigravity_cli(frame, app, area),
         app::Screen::Specs => draw_specs(frame, app, area),
         app::Screen::Channels => draw_channels(frame, app, area),
         app::Screen::ChannelsEdit => draw_channels_edit(frame, app, area),
@@ -528,6 +535,7 @@ fn draw_paths(frame: &mut Frame, app: &app::App, area: Rect) {
             &paths.claude,
             &paths.openclaw,
             &paths.hermes,
+            &paths.antigravity,
         ];
         for (i, p) in entries.iter().enumerate() {
             let selected = i == app.paths_index;
@@ -5367,5 +5375,525 @@ fn draw_minimax_cli(frame: &mut Frame, app: &app::App, area: Rect) {
     render_list(frame, list, chunks[0], selected);
 
     let help = help_paragraph("Up/Down: move  Enter: run mcode  r: re-detect  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_config(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let cli = app
+        .antigravity_config
+        .as_ref()
+        .map(|c| c.cli.clone())
+        .unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let agent_mode_label = match cli.agent_mode.as_deref() {
+        None => "(unset / auto)",
+        Some("") => "default",
+        Some(v) => v,
+    };
+
+    let rows: Vec<(&str, String)> = vec![
+        (
+            "Default Model",
+            cli.model.unwrap_or_else(|| "(default)".to_string()),
+        ),
+        (
+            "Orchestrator Planner",
+            cli.orchestrator_planner
+                .unwrap_or_else(|| "(default)".to_string()),
+        ),
+        (
+            "Orchestrator Executor",
+            cli.orchestrator_executor
+                .unwrap_or_else(|| "(default)".to_string()),
+        ),
+        ("Agent Mode", agent_mode_label.to_string()),
+        (
+            "Tool Permission",
+            cli.tool_permission
+                .unwrap_or_else(|| "request-review".to_string()),
+        ),
+        (
+            "Artifact Review Policy",
+            cli.artifact_review_policy
+                .unwrap_or_else(|| "asks-for-review".to_string()),
+        ),
+        (
+            "Terminal Sandbox",
+            if cli.enable_terminal_sandbox {
+                "on"
+            } else {
+                "off"
+            }
+            .to_string(),
+        ),
+        (
+            "Non-Workspace Access",
+            if cli.allow_non_workspace_access {
+                "on"
+            } else {
+                "off"
+            }
+            .to_string(),
+        ),
+        (
+            "Color Scheme",
+            cli.color_scheme.unwrap_or_else(|| "terminal".to_string()),
+        ),
+        (
+            "Rendering Mode",
+            cli.alt_screen_mode.unwrap_or_else(|| "default".to_string()),
+        ),
+        (
+            "Verbosity",
+            cli.verbosity.unwrap_or_else(|| "medium".to_string()),
+        ),
+        (
+            "Animation Speed",
+            cli.running_light_speed
+                .unwrap_or_else(|| "medium".to_string()),
+        ),
+        (
+            "Show Thinking",
+            if cli.show_thinking { "on" } else { "off" }.to_string(),
+        ),
+        (
+            "Notifications",
+            if cli.notifications { "on" } else { "off" }.to_string(),
+        ),
+        (
+            "Use AI Credits",
+            if cli.use_g1_credits { "on" } else { "off" }.to_string(),
+        ),
+        (
+            "Queued Messages",
+            cli.queued_messages.unwrap_or_else(|| "queue".to_string()),
+        ),
+        (
+            "Picker Grouping",
+            cli.picker_grouping.unwrap_or_else(|| "none".to_string()),
+        ),
+        (
+            "Editor Mode",
+            cli.editor_mode.unwrap_or_else(|| "default".to_string()),
+        ),
+    ];
+
+    let items: Vec<ListItem> = rows
+        .into_iter()
+        .map(|(label, val)| {
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("{label:<24}"), t.dim_style()),
+                Span::raw(val),
+            ]))
+        })
+        .collect();
+
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity CLI Settings")))
+        .highlight_style(t.selected_row_style());
+    render_list(
+        frame,
+        list,
+        chunks[0],
+        Some(app.antigravity_cli_field_index),
+    );
+
+    let help = help_paragraph("Up/Down: select  Enter/Space: edit/toggle  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_desktop(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let cfg = app.antigravity_config.clone().unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Min(0),
+                Constraint::Length(5),
+                Constraint::Length(2),
+            ]
+            .as_ref(),
+        )
+        .split(area);
+
+    let rows: Vec<(&str, String)> = vec![
+        (
+            "Permission Preset",
+            cfg.desktop
+                .permission_preset
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+        (
+            "Auto Execution Policy",
+            cfg.desktop
+                .auto_execution_policy
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+        (
+            "Non-Workspace Access",
+            cfg.desktop
+                .non_workspace_file_access_policy
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+        (
+            "Terminal Sandbox",
+            cfg.desktop
+                .enable_terminal_sandbox
+                .map(|b| if b { "on" } else { "off" })
+                .unwrap_or("(unset)")
+                .to_string(),
+        ),
+        (
+            "Enable ADC Auth",
+            cfg.desktop
+                .enable_adc
+                .map(|b| if b { "on" } else { "off" })
+                .unwrap_or("(unset)")
+                .to_string(),
+        ),
+        (
+            "Remote Control Hostname",
+            cfg.desktop
+                .remote_control_hostname
+                .unwrap_or_else(|| "(unset)".to_string()),
+        ),
+    ];
+
+    let items: Vec<ListItem> = rows
+        .into_iter()
+        .map(|(label, val)| {
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("{label:<26}"), t.dim_style()),
+                Span::raw(val),
+            ]))
+        })
+        .collect();
+
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Desktop & Shared")))
+        .highlight_style(t.selected_row_style());
+    render_list(
+        frame,
+        list,
+        chunks[0],
+        Some(app.antigravity_desktop_field_index),
+    );
+
+    let plugin_text = if cfg.plugins.is_empty() {
+        "No plugins recorded in ~/.gemini/config/config.json".to_string()
+    } else {
+        cfg.plugins
+            .iter()
+            .map(|p| format!("{} [{}]", p.name, if p.enabled { "on" } else { "off" }))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let plugins_widget = Paragraph::new(plugin_text)
+        .block(block("Plugins (read-only)".to_string()))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(plugins_widget, chunks[1]);
+
+    let help = help_paragraph("Up/Down: select  Enter/Space: edit/toggle  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[2]);
+}
+
+fn draw_antigravity_workspaces(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let workspaces = app
+        .antigravity_config
+        .as_ref()
+        .map(|c| c.cli.trusted_workspaces.clone())
+        .unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = workspaces
+        .iter()
+        .map(|path| ListItem::new(Line::from(Span::raw(path.clone()))))
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No trusted workspaces recorded",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!workspaces.is_empty()).then_some(app.antigravity_workspaces_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Trusted Workspaces")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph("Up/Down: select  a: add  d: remove  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_permissions(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let rows = app.antigravity_permission_rows();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = rows
+        .iter()
+        .map(|(bucket, rule)| {
+            let tag_style = match bucket.as_str() {
+                "deny" => t.warning_fg_style(),
+                "ask" => t.key_style(),
+                _ => t.success_fg_style(),
+            };
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("[{bucket:<5}] "), tag_style),
+                Span::raw(rule.clone()),
+            ]))
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No global permission rules configured",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!rows.is_empty()).then_some(app.antigravity_permissions_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Permissions")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph("a: +allow  s: +ask  x: +deny  d: remove  r: refresh  q/Esc: back");
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_mcp(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = app
+        .antigravity_mcp_servers
+        .iter()
+        .map(|server| {
+            let status_span = if server.config.disabled {
+                Span::styled("[off] ", t.dim_style())
+            } else {
+                Span::styled("[on]  ", t.success_fg_style())
+            };
+            let transport = match server.config.transport {
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Stdio => "stdio",
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Http => "http",
+            };
+            let target = match server.config.transport {
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Stdio => {
+                    server.config.command.clone().unwrap_or_default()
+                }
+                droidgear_core::antigravity_mcp::AntigravityMcpTransport::Http => {
+                    server.config.url.clone().unwrap_or_default()
+                }
+            };
+            ListItem::new(Line::from(vec![
+                status_span,
+                Span::raw(format!("{:<18} ", server.name)),
+                Span::styled(format!("[{transport}] "), t.key_style()),
+                Span::styled(target, t.dim_style()),
+            ]))
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No shared MCP servers in ~/.gemini/config/mcp_config.json",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!app.antigravity_mcp_servers.is_empty()).then_some(app.antigravity_mcp_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "Antigravity Shared MCP")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph(
+        "a: +stdio  h: +http  Space: toggle  Enter/e: edit JSON  d: delete  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let filtered = app.antigravity_filtered_sessions();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = filtered
+        .iter()
+        .enumerate()
+        .map(|(i, session)| {
+            let selected = i == app.antigravity_sessions_index;
+            let src_badge = if session.source == "desktop" {
+                "[Desktop]"
+            } else {
+                "[CLI]    "
+            };
+            let time_span = if selected {
+                Span::raw(format!("[{}]", format_epoch_minutes(session.modified_at)))
+            } else {
+                Span::styled(
+                    format!("[{}]", format_epoch_minutes(session.modified_at)),
+                    t.dim_style(),
+                )
+            };
+            ListItem::new(Line::from(vec![
+                Span::styled(format!("{src_badge} "), t.key_style()),
+                Span::raw(session.title.clone()),
+                Span::raw("  "),
+                time_span,
+                Span::raw("  "),
+                Span::styled(session.project.clone(), t.dim_style()),
+            ]))
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No Antigravity sessions found",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let title = format!(
+        "{} [filter: {}]",
+        crumb_title(app, "Antigravity Sessions"),
+        app.antigravity_sessions_filter
+    );
+    let selected = (!filtered.is_empty()).then_some(app.antigravity_sessions_index);
+    let list = List::new(items)
+        .block(block(title))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph(
+        "Enter/v: view  l: resume CLI  f: filter (all/cli/desktop)  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_antigravity_cli(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let status = app.antigravity_cli_status.clone().unwrap_or_default();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(vec![
+        Span::styled("CLI (agy): ", t.dim_style()),
+        if status.installed {
+            Span::styled(
+                format!(
+                    "installed ({})",
+                    status.version.as_deref().unwrap_or("unknown")
+                ),
+                t.success_fg_style(),
+            )
+        } else {
+            Span::styled("not installed", t.warning_fg_style())
+        },
+    ]));
+    lines.push(Line::from(vec![
+        Span::styled("Desktop App: ", t.dim_style()),
+        if status.desktop_installed {
+            Span::styled(
+                format!(
+                    "detected ({})",
+                    status
+                        .desktop_path
+                        .as_deref()
+                        .unwrap_or("~/.gemini/antigravity")
+                ),
+                t.success_fg_style(),
+            )
+        } else {
+            Span::styled("not detected", t.dim_style())
+        },
+    ]));
+
+    if !status.installed {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("Install commands:", t.key_style())));
+        for cmd in droidgear_core::antigravity_cli::agy_install_commands() {
+            lines.push(Line::from(Span::styled(
+                format!("  [{}] {}", cmd.label, cmd.command),
+                t.dim_style(),
+            )));
+        }
+    }
+
+    if let Some(quota) = app.antigravity_quota.as_ref() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("Quota Usage:", t.key_style())));
+        for group in &quota.groups {
+            lines.push(Line::from(Span::raw(format!("  {}", group.name))));
+            for bucket in &group.buckets {
+                let pct = (bucket.remaining_fraction * 100.0).round() as u32;
+                let value = if bucket.disabled {
+                    "disabled".to_string()
+                } else {
+                    format!("{pct}%")
+                };
+                let reset = bucket
+                    .reset_time
+                    .as_deref()
+                    .map(|r| format!(" (resets {r})"))
+                    .unwrap_or_default();
+                lines.push(Line::from(Span::styled(
+                    format!("    - {}: {value}{reset}", bucket.name),
+                    t.dim_style(),
+                )));
+            }
+        }
+    }
+
+    if !app.antigravity_models.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!("Available Models ({}):", app.antigravity_models.len()),
+            t.key_style(),
+        )));
+        for m in app.antigravity_models.iter().take(12) {
+            lines.push(Line::from(Span::styled(
+                format!("  {}  ({})", m.label, m.id),
+                t.dim_style(),
+            )));
+        }
+    }
+
+    let body = Paragraph::new(lines)
+        .block(block(crumb_title(app, "Antigravity CLI & Quota")))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(body, chunks[0]);
+
+    let help = help_paragraph(
+        "Enter/l: run agy  u: check quota  m: list models  r: re-detect  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
 }

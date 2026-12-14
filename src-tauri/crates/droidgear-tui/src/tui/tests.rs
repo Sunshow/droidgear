@@ -1746,6 +1746,13 @@ fn nav_groups_cover_all_screens_exactly_once() {
         app::Screen::MinimaxRuntime,
         app::Screen::MinimaxSessions,
         app::Screen::MinimaxCli,
+        app::Screen::AntigravityConfig,
+        app::Screen::AntigravityDesktop,
+        app::Screen::AntigravityWorkspaces,
+        app::Screen::AntigravityPermissions,
+        app::Screen::AntigravityMcp,
+        app::Screen::AntigravitySessions,
+        app::Screen::AntigravityCli,
     ];
     for screen in screens {
         let group = app::App::group_of_screen(screen)
@@ -1771,8 +1778,18 @@ fn nav_group_order_matches_gui_sidebar() {
     assert_eq!(
         labels,
         vec![
-            "Droid", "OpenCode", "Codex", "Claude", "OpenClaw", "Hermes", "Pi", "OMP", "Copilot",
-            "Dsh", "MiniMax",
+            "Droid",
+            "OpenCode",
+            "Codex",
+            "Claude",
+            "OpenClaw",
+            "Hermes",
+            "Pi",
+            "OMP",
+            "Copilot",
+            "Dsh",
+            "MiniMax",
+            "Antigravity",
         ]
     );
 }
@@ -3411,4 +3428,91 @@ fn format_hermes_session_detail_skips_empty_usage_breakdown() {
 
     let formatted = super::actions::format_hermes_session_detail(&detail);
     assert!(!formatted.contains("Usage by task"), "{formatted}");
+}
+
+#[test]
+fn antigravity_tui_config_mcp_and_sessions_flow() {
+    let temp = TempDir::new().unwrap();
+    let mut app = app::App::new(temp.path().to_path_buf());
+
+    // Toggle terminal sandbox on CLI Settings screen.
+    app.screen = app::Screen::AntigravityConfig;
+    refresh_screen_data(&mut app);
+    app.antigravity_cli_field_index = 6; // enableTerminalSandbox
+    handle_key(&mut app, KeyCode::Char(' '));
+    let snapshot =
+        droidgear_core::antigravity::read_antigravity_config_for_home(temp.path()).unwrap();
+    assert!(snapshot.cli.enable_terminal_sandbox);
+
+    // Toggle Desktop ADC setting on Desktop screen.
+    app.screen = app::Screen::AntigravityDesktop;
+    refresh_screen_data(&mut app);
+    app.antigravity_desktop_field_index = 4; // enableAdc
+    handle_key(&mut app, KeyCode::Char(' '));
+    let snapshot =
+        droidgear_core::antigravity::read_antigravity_config_for_home(temp.path()).unwrap();
+    assert_eq!(snapshot.desktop.enable_adc, Some(true));
+
+    // Add and toggle a shared MCP server via modal input + Space key.
+    app.screen = app::Screen::AntigravityMcp;
+    refresh_screen_data(&mut app);
+    modal::run_input_action(
+        &mut app,
+        app::InputAction::AntigravityAddMcpHttp,
+        "docs https://mcp.example.com/mcp".to_string(),
+    )
+    .unwrap();
+    assert_eq!(app.antigravity_mcp_servers.len(), 1);
+    assert!(!app.antigravity_mcp_servers[0].config.disabled);
+
+    handle_key(&mut app, KeyCode::Char(' '));
+    assert!(app.antigravity_mcp_servers[0].config.disabled);
+
+    // Filter Antigravity sessions by source.
+    app.screen = app::Screen::AntigravitySessions;
+    app.antigravity_sessions = vec![
+        droidgear_core::antigravity_sessions::AntigravitySessionSummary {
+            id: "c1".to_string(),
+            title: "CLI chat".to_string(),
+            preview: String::new(),
+            source: "cli".to_string(),
+            project: "/work".to_string(),
+            project_id: "default-cli-project".to_string(),
+            status: "idle".to_string(),
+            step_count: 2,
+            model: "gemini-4-neon-high".to_string(),
+            modified_at: 1700000000000.0,
+            last_user_input_at: 1700000000000.0,
+            token_usage: droidgear_core::sessions::TokenUsage::default(),
+            parent_conversation_id: None,
+            nesting_depth: 0,
+            agent_name: None,
+            has_transcript: true,
+        },
+        droidgear_core::antigravity_sessions::AntigravitySessionSummary {
+            id: "d1".to_string(),
+            title: "Desktop chat".to_string(),
+            preview: String::new(),
+            source: "desktop".to_string(),
+            project: "/docs".to_string(),
+            project_id: "proj".to_string(),
+            status: "idle".to_string(),
+            step_count: 2,
+            model: "gemini-4-neon-high".to_string(),
+            modified_at: 1700000000000.0,
+            last_user_input_at: 1700000000000.0,
+            token_usage: droidgear_core::sessions::TokenUsage::default(),
+            parent_conversation_id: None,
+            nesting_depth: 0,
+            agent_name: None,
+            has_transcript: true,
+        },
+    ];
+    assert_eq!(app.antigravity_filtered_sessions().len(), 2);
+    handle_key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.antigravity_sessions_filter, "cli");
+    assert_eq!(app.antigravity_filtered_sessions().len(), 1);
+    handle_key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.antigravity_sessions_filter, "desktop");
+    assert_eq!(app.antigravity_filtered_sessions().len(), 1);
 }
