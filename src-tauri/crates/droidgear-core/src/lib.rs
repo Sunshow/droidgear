@@ -5,6 +5,7 @@ pub mod antigravity_sessions;
 pub mod channel;
 pub mod channel_export;
 pub mod channel_import;
+pub mod chat;
 pub mod claude;
 pub mod claude_runtime;
 pub mod claude_settings_files;

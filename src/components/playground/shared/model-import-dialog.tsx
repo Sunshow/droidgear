@@ -64,7 +64,7 @@ type Step = 'channel' | 'token' | 'models'
 
 /**
  * Shared three-step channel import: channel, token, models. The caller decides
- * how a selection becomes its own model drafts, so both Playground pages use
+ * how a selection becomes its own model drafts, so every Playground page uses
  * one dialog.
  */
 export function ModelImportDialog<TDraft>({

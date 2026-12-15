@@ -1,4 +1,4 @@
-//! Playground media commands shared by the video and image pages.
+//! Playground media commands shared by the video, image and chat pages.
 //!
 //! Saving a generated video or image is done entirely on the Rust side: the
 //! save dialog picks the destination and the file is copied from the

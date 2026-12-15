@@ -2,7 +2,7 @@
 
 Playground 是 DroidGear 里的模型测试台：选一个模型，发一次真实请求，查看结果。它只读取渠道，不写任何工具的配置文件。
 
-**当前状态（P3）**：视频页和图片页都已接入真实请求。
+**当前状态（P4）**：视频页、图片页和对话页都已接入真实请求。
 
 视频页支持三种上游协议：
 
@@ -18,7 +18,14 @@ Playground 是 DroidGear 里的模型测试台：选一个模型，发一次真�
 
 Responses（`/v1/responses` + `image_generation` 工具）已移除：同时支持它的网关也会把同一个模型映射到 Images 端点，而 New API 的任务计费图片渠道只认 Images。旧文件里的 `responses` 会在读取时按 `images` 解析，模型和任务历史照常加载。
 
-模型可以从渠道导入，也可以手填任意模型 ID；每个模型单独选择协议。模型和任务记录都保存在 `~/.droidgear/playground/`，重启后恢复。
+对话页支持四种上游协议：
+
+- **ChatCompletions**：`/v1/chat/completions`，SSE 流式返回。
+- **Responses**：`/v1/responses`，SSE 流式返回 `response.output_text.delta` / `response.completed`。
+- **Anthropic**：`/v1/messages`，SSE 流式返回 `text_delta` / `thinking_delta` / `message_delta`。
+- **Google**：`/v1beta/models/{model}:streamGenerateContent?alt=sse`，读取 `parts[].text` 和 `thought` 片段。
+
+模型可以从渠道导入，也可以手填任意模型 ID；每个模型单独选择协议。模型、会话和任务记录都保存在 `~/.droidgear/playground/`，重启后恢复。
 
 相关文档：
 
@@ -28,13 +35,14 @@ Responses（`/v1/responses` + `image_generation` 工具）已移除：同时支�
 
 ## 范围
 
-| 项     | 结论                                                                                      |
-| ------ | ----------------------------------------------------------------------------------------- |
-| 平台   | 只做桌面 GUI。TUI 暂不支持，这是对 AGENTS.md 规则 9（GUI/TUI 同步）的有意例外             |
-| 写配置 | 只写 `~/.droidgear/playground/`，不修改 `~/.factory`、`~/.codex` 等任何工具配置           |
-| 协议   | 视频：`sora`、`new-api`、`doubao`（第 2 节）；图片：`chat`、`images`、`google`（第 8 节） |
-| P2     | 视频页：渠道导入、协议选择、创建/查询/下载、进度刷新、`<video>` 预览、任务记录持久化      |
-| P3     | 图片页：渠道导入、协议选择、同步生成、多图结果、参考图、`<img>` 预览、任务记录持久化      |
+| 项     | 结论                                                                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 平台   | 只做桌面 GUI。TUI 暂不支持，这是对 AGENTS.md 规则 9（GUI/TUI 同步）的有意例外                                                                          |
+| 写配置 | 只写 `~/.droidgear/playground/`，不修改 `~/.factory`、`~/.codex` 等任何工具配置                                                                        |
+| 协议   | 视频：`sora`、`new-api`、`doubao`（第 2 节）；图片：`chat`、`images`、`google`（第 8 节）；对话：`chat`、`responses`、`anthropic`、`google`（第 9 节） |
+| P2     | 视频页：渠道导入、协议选择、创建/查询/下载、进度刷新、`<video>` 预览、任务记录持久化                                                                   |
+| P3     | 图片页：渠道导入、协议选择、同步生成、多图结果、参考图、`<img>` 预览、任务记录持久化                                                                   |
+| P4     | 对话页：渠道导入、协议选择、流式回复、思考过程、会话历史、停止生成、会话设置持久化                                                                     |
 
 ## 1. 导航
 
@@ -44,6 +52,7 @@ Responses（`/v1/responses` + `image_generation` 工具）已移除：同时支�
 ├──────────────────────────────────┤
 │  视频                          2  │  2 = 进行中的任务数
 │  图片                          1  │  1 = 生成中的图片任务数
+│  对话                          1  │  1 = 正在回复的对话数
 │                                  │
 │ ──────────────────────────────── │
 │ 用真实请求测试模型。                │
@@ -54,8 +63,8 @@ Responses（`/v1/responses` + `image_generation` 工具）已移除：同时支�
 - 不放进工具下拉菜单，因为下拉里每一项都是配置写入目标。
 - 在 Playground 时，工具按钮和在“渠道”时一样，点击直接回到上次的工具；进入 Playground 不改变 `lastToolView`。
 - 有进行中的任务且当前不在 Playground 时，图标右上角显示小圆点。
-- 侧栏在“视频”下面追加“图片”，切换的是 `ui-store` 的 `playgroundSubView`（`video` / `image`），不重新进入 Playground，也不改变 `lastToolView`。
-- 后续场景（对话等）在侧栏列表追加，未实现的不放占位。
+- 侧栏依次列出“视频”“图片”“对话”，切换的是 `ui-store` 的 `playgroundSubView`（`video` / `image` / `chat`），不重新进入 Playground，也不改变 `lastToolView`。
+- 后续场景在侧栏列表追加，未实现的不放占位。
 
 ## 2. 协议
 
@@ -306,15 +315,18 @@ Responses（`/v1/responses` + `image_generation` 工具）已移除：同时支�
 ## 5. 代码结构
 
 ```
-src-tauri/crates/droidgear-core/src/playground.rs # 渠道凭据、令牌缓存、HTTP 与文件助手（两个页面共用）
+src-tauri/crates/droidgear-core/src/playground.rs # 渠道凭据、令牌缓存、HTTP 与文件助手（三个页面共用）
 src-tauri/crates/droidgear-core/src/video.rs      # 视频类型、持久化、三种协议客户端
 src-tauri/crates/droidgear-core/src/image.rs      # 图片类型、持久化、三种协议客户端
+src-tauri/crates/droidgear-core/src/chat.rs       # 对话类型、持久化、四种流式协议客户端
 src-tauri/src/commands/video.rs                   # 视频 Tauri 命令包装
 src-tauri/src/commands/image.rs                   # 图片 Tauri 命令包装
+src-tauri/src/commands/chat.rs                    # 对话 Tauri 命令包装与流式事件/取消注册表
 src/store/playground-store.ts                     # 视频模型、任务、草稿、刷新设置
 src/store/image-playground-store.ts               # 图片模型、任务、草稿、提交与持久化
+src/store/chat-playground-store.ts                # 对话模型、会话、草稿、流式事件与持久化
 src/components/playground/
-├── PlaygroundFeatureList.tsx                     # 侧栏：视频 / 图片
+├── PlaygroundFeatureList.tsx                     # 侧栏：视频 / 图片 / 对话
 ├── shared/
 │   ├── reference-images.tsx                      # 参考图宫格，URL/本地图片，两页共用
 │   ├── model-toolbar.tsx                         # 页头模型下拉（含添加）与管理
@@ -331,34 +343,47 @@ src/components/playground/
 │   ├── VideoModelDialog.tsx                      # 视频模型表单（协议、时长、分辨率）
 │   ├── VideoModelManagerDialog.tsx               # 视频模型列表
 │   └── video-protocol.ts                         # 时长/分辨率建议值、协议标签、导入映射
-└── image/
-    ├── ImagePlaygroundPage.tsx                   # 页面骨架与三栏布局
-    ├── ImageCreatePanel.tsx                      # 创建区
-    ├── ImageTaskList.tsx                         # 任务列表与筛选
-    ├── ImageTaskDetail.tsx                       # 图片预览、缩略图与参数回显
-    ├── ImageTaskStatus.tsx                       # 状态图标与徽标
-    ├── ImageModelDialog.tsx                      # 图片模型表单（协议、尺寸、质量）
-    ├── ImageModelManagerDialog.tsx               # 图片模型列表
-    └── image-protocol.ts                         # 尺寸/质量建议值、协议标签、导入映射
+├── image/
+│   ├── ImagePlaygroundPage.tsx                   # 页面骨架与三栏布局
+│   ├── ImageCreatePanel.tsx                      # 创建区
+│   ├── ImageTaskList.tsx                         # 任务列表与筛选
+│   ├── ImageTaskDetail.tsx                       # 图片预览、缩略图与参数回显
+│   ├── ImageTaskStatus.tsx                       # 状态图标与徽标
+│   ├── ImageModelDialog.tsx                      # 图片模型表单（协议、尺寸、质量）
+│   ├── ImageModelManagerDialog.tsx               # 图片模型列表
+│   └── image-protocol.ts                         # 尺寸/质量建议值、协议标签、导入映射
+└── chat/
+    ├── ChatPlaygroundPage.tsx                    # 页面骨架、流式事件监听与两栏布局
+    ├── ChatConversationList.tsx                  # 会话列表与新建/删除
+    ├── ChatThread.tsx                            # 消息区、输入框、发送/停止
+    ├── ChatMessageItem.tsx                       # 消息气泡、Markdown、思考过程与用量
+    ├── ChatConversationSettingsDialog.tsx        # 系统提示词与高级参数
+    ├── ChatModelToolbar.tsx                      # 页头模型下拉（含添加）与管理
+    ├── ChatModelDialog.tsx                       # 对话模型表单（协议、来源）
+    ├── ChatModelManagerDialog.tsx                # 对话模型列表
+    └── chat-protocol.ts                          # 协议标签与导入映射
 src/lib/playground-utils.ts                       # 参考图按行解析
 ```
 
-- 视图接入：`ui-store.ts` 的 `NavigationView` 增加 `'playground'`（不加入 `ToolView`），并用 `playgroundSubView` 区分 `video` / `image`；`LeftSideBar.tsx` 加入口按钮、侧栏功能列表和进行中任务角标；`MainWindowContent.tsx` 按子视图 lazy 加载 `VideoPlaygroundPage` 或 `ImagePlaygroundPage`。
+- 视图接入：`ui-store.ts` 的 `NavigationView` 增加 `'playground'`（不加入 `ToolView`），并用 `playgroundSubView` 区分 `video` / `image` / `chat`；`LeftSideBar.tsx` 加入口按钮、侧栏功能列表和进行中任务角标；`MainWindowContent.tsx` 按子视图 lazy 加载 `VideoPlaygroundPage`、`ImagePlaygroundPage` 或 `ChatPlaygroundPage`。
 - 状态必须放在 store：页面是 lazy 加载的，切换视图会卸载组件。草稿、任务和刷新设置放在组件 `useState` 里会在切出后丢失。
 - 自动刷新的定时器在 `VideoTaskList` 里，离开 Playground 页面后暂停，回到页面后恢复。
 
 ## 6. 持久化与媒体
 
-| 内容           | 位置                                         | 说明                                          |
-| -------------- | -------------------------------------------- | --------------------------------------------- |
-| 视频模型       | `~/.droidgear/playground/video_models.json`  | 普通 JSON；自定义来源的 API Key 会被清空      |
-| 自定义 API Key | `~/.droidgear/playground/video_secrets.json` | 0600，按模型 ID 存；读模型时合并回去          |
-| 下载的视频     | `~/.droidgear/playground/media/{taskId}.mp4` | Sora 内容；同名文件存在时直接复用             |
-| 任务           | `~/.droidgear/playground/video_tasks.json`   | 模型快照 + 参数 + 状态；自定义 API Key 不落盘 |
-| 图片模型       | `~/.droidgear/playground/image_models.json`  | 普通 JSON；自定义来源的 API Key 会被清空      |
-| 图片 API Key   | `~/.droidgear/playground/image_secrets.json` | 0600，按模型 ID 存；读模型时合并回去          |
-| 生成的图片     | `~/.droidgear/playground/media/images/`      | `{taskId}-{n}.{ext}`；同名文件存在时直接复用  |
-| 图片任务       | `~/.droidgear/playground/image_tasks.json`   | 模型快照 + 参数 + 图片路径/URL + 状态         |
+| 内容           | 位置                                              | 说明                                                                     |
+| -------------- | ------------------------------------------------- | ------------------------------------------------------------------------ |
+| 视频模型       | `~/.droidgear/playground/video_models.json`       | 普通 JSON；自定义来源的 API Key 会被清空                                 |
+| 自定义 API Key | `~/.droidgear/playground/video_secrets.json`      | 0600，按模型 ID 存；读模型时合并回去                                     |
+| 下载的视频     | `~/.droidgear/playground/media/{taskId}.mp4`      | Sora 内容；同名文件存在时直接复用                                        |
+| 任务           | `~/.droidgear/playground/video_tasks.json`        | 模型快照 + 参数 + 状态；自定义 API Key 不落盘                            |
+| 图片模型       | `~/.droidgear/playground/image_models.json`       | 普通 JSON；自定义来源的 API Key 会被清空                                 |
+| 图片 API Key   | `~/.droidgear/playground/image_secrets.json`      | 0600，按模型 ID 存；读模型时合并回去                                     |
+| 生成的图片     | `~/.droidgear/playground/media/images/`           | `{taskId}-{n}.{ext}`；同名文件存在时直接复用                             |
+| 图片任务       | `~/.droidgear/playground/image_tasks.json`        | 模型快照 + 参数 + 图片路径/URL + 状态                                    |
+| 对话模型       | `~/.droidgear/playground/chat_models.json`        | 普通 JSON；自定义来源的 API Key 会被清空                                 |
+| 对话 API Key   | `~/.droidgear/playground/chat_secrets.json`       | 0600，按模型 ID 存；读模型时合并回去                                     |
+| 会话历史       | `~/.droidgear/playground/chat_conversations.json` | 会话标题、系统提示词、高级参数、消息、模型 ID/名称、用量；不保存 API Key |
 
 - New API Sora 内容通过 asset 协议播放。`tauri.conf.json` 需要 `assetProtocol.enable = true`，scope 限定在 `$HOME/.droidgear/playground/media/**`，CSP 的 `media-src` 需要包含 `asset: http://asset.localhost`；生成的图片同样走 asset 协议，所以 `img-src` 也要包含它。
 - 模型文件里旧的 `protocol: "new-api-videos"` 读取时映射成 `sora`；下一次保存自动改写。
@@ -490,3 +515,76 @@ src/lib/playground-utils.ts                       # 参考图按行解析
 - 删除任务不会删除 `media/images/` 下的文件；媒体目录暂不自动清理。
 - 任务记录保存模型快照，但自定义端点的 API Key 不复制进任务文件；删除自定义模型后，历史任务不能再重跑（已生成的图片仍可查看）。
 - TUI 未实现图片页，与视频页一样是有意例外。
+
+## 9. 对话页
+
+对话页面向多轮聊天：模型同样从渠道导入或手填，会话按时间排列在左栏，右侧是消息区和输入框。回复通过 SSE 逐段显示，支持停止生成、思考过程、用量回显和会话级系统提示词。
+
+### 9.1 布局
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ 对话                                    [模型 ▾] [管理] │
+├────────────────────┬─────────────────────────────────────────────────┤
+│ [＋ 新对话]         │ 会话标题                              [设置]     │
+│ 会话标题            ├─────────────────────────────────────────────────┤
+│ 模型 · 时间         │ 用户消息                        右对齐气泡        │
+│ 会话标题            │ 助手消息（Markdown / 思考过程）                 │
+│ 模型 · 时间         │ 模型 · 用量 · 复制                              │
+│                    ├─────────────────────────────────────────────────┤
+│                    │ [输入消息…                                    ] │
+│                    │                                      [发送/停止] │
+└────────────────────┴─────────────────────────────────────────────────┘
+     会话列表 26%                        消息区 74%
+```
+
+| 区域     | 内容与规则                                                                |
+| -------- | ------------------------------------------------------------------------- |
+| 页头     | 标题；右上角模型下拉（末项“添加对话模型”）和管理                          |
+| 会话列表 | 新建对话；每条显示标题、模型、更新时间、生成中旋转图标和删除按钮          |
+| 消息区   | 用户气泡右对齐，助手消息渲染 Markdown、可折叠思考过程、模型/用量/复制信息 |
+| 输入区   | Enter 发送、Shift+Enter 换行（输入法组合期间不发送）；生成中改为停止按钮  |
+| 设置     | 会话级系统提示词与高级参数 JSON；保存后对下一条消息生效                   |
+
+### 9.2 四种协议
+
+| 协议        | 请求                                                              | 流式解析                                                                                 |
+| ----------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `chat`      | `POST {base}/v1/chat/completions`                                 | `choices[].delta.content`、`reasoning_content` / `reasoning`、`usage`                    |
+| `responses` | `POST {base}/v1/responses`                                        | `response.output_text.delta`、`response.reasoning_*_text.delta`、`response.completed`    |
+| `anthropic` | `POST {base}/v1/messages`                                         | `content_block_delta` 的 `text_delta` / `thinking_delta`、`message_delta` 用量与停止原因 |
+| `google`    | `POST {base}/v1beta/models/{model}:streamGenerateContent?alt=sse` | `candidates[].content.parts[].text`，`thought: true` 归入思考过程；`usageMetadata`       |
+
+- Base URL 归一化与图片页一致：Chat/Responses 自动补 `/v1`，也接受直接粘贴的端点地址；Anthropic 补 `/v1` 并接受 `/v1/messages`；Google 补 `/v1beta`，模型 ID 不接受冒号或空格。
+- 鉴权：Chat/Responses 用 `Authorization: Bearer`；Anthropic 同时发 `x-api-key` 和 Bearer、并带 `anthropic-version: 2023-06-01`；Google 同时发 `x-goog-api-key` 和 Bearer。
+- Anthropic 默认 `max_tokens: 4096`；高级参数 JSON 可以覆盖 `max_tokens`、`temperature` 等，`model`、`messages`、`stream` 由表单保护。其余协议的 `model`、消息/输入字段和 `stream: true` 同样不能被高级参数覆盖。
+- 系统提示词落到各协议的对应字段：Chat 的 `system` 消息、Responses 的 `instructions`、Anthropic 的 `system`、Google 的 `systemInstruction`。
+- 历史消息会跳过空内容并合并相邻同角色消息（Anthropic/Gemini 要求交替回合）。
+- Chat 请求默认带 `stream_options.include_usage: true`，方便读取最终用量；高级参数可以覆盖该对象。
+- 服务器忽略 `stream: true` 而直接返回 JSON 时，按各协议的非流式响应体解析；Google 也接受数组形式的多个响应片段。
+
+### 9.3 流式传输与取消
+
+- Rust 侧逐个读取响应块并解析 SSE，文本、思考过程和用量通过 `chat-stream` 事件发给前端，事件带 `requestId`。命令返回值仍携带完整结果，前端结束时用最终结果覆盖累计内容（避免断线或事件丢失导致不一致）。
+- `cancel_chat_completion(request_id)` 触发对应请求的取消信号；Rust 在等待响应、读取流时都会监听该信号，停止后返回已累计的部分内容并把 `stopped` 置为 `true`。前端把这条消息标记为完成并显示“已停止”，不再等待上游。
+- 同一会话同时只能有一个生成中的请求；不同会话可以并行。会话删除时会先发送取消信号并移除该请求，迟到的结果会被丢弃。
+- 会话在提交时先把用户消息和占位的助手消息写入文件；若应用在回复完成前退出，重新加载时 `streaming` 消息会标记为失败并提示“应用在回复完成前退出”。
+- 任务消息保留 `reasoning`、`usage`（输入/输出 token）和 `finish_reason`；助手消息附带模型 ID/名称用于展示。
+
+### 9.4 模型与会话
+
+- 对话模型字段：显示名称、模型 ID、对话协议、来源（渠道 / 自定义地址）。对话模型没有“支持参考图”开关；当前只发文本消息。
+- 渠道导入沿用三步流程：渠道 → 令牌 → 模型；导入时选择默认协议，每行可单独修改。模型只保存渠道与令牌 ID，调用时解析凭据；自定义 API Key 存在 `chat_secrets.json`。
+- 会话标题由第一条用户消息生成（单行、截断到 60 字符），为空时界面显示“新对话”。新建空会话不会立即落盘，发送第一条消息或保存会话设置时写入。
+- 会话设置包含系统提示词与高级参数 JSON；高级参数必须是 JSON 对象，提交时与请求体合并。
+- 消息区滚动到底部跟随新内容；助手回复的思考过程在流式阶段默认展开，可以折叠；完成后可以复制整条 Markdown 内容。
+- 删除模型不影响已有会话记录：历史消息仍可查看，但继续发送前要在页头重新选择模型；下一条消息会把会话模型更新为新选择。
+
+### 9.5 已知限制
+
+- 不支持图片/文件消息、工具调用和函数结果；只发送文本历史。
+- 停止只在本机取消并保留已收到的内容，不会通知上游停止计费。
+- 用量字段依赖上游返回（例如 ChatCompletions 需要网关支持 `stream_options.include_usage`）；缺失时界面不显示用量。
+- 会话记录保存模型 ID/名称但不保存模型快照；删除自定义模型后，历史会话仍可查看，重新发送需要重新添加模型。
+- 会话记录不包含 API Key；自定义端点密钥只在 `chat_secrets.json` 中，按模型 ID 解析。
+- TUI 未实现对话页，与视频页、图片页一样是有意例外。

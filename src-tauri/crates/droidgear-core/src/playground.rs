@@ -1,6 +1,6 @@
 //! Shared Playground plumbing.
 //!
-//! The Playground pages (video, image) talk to the same channel store and the
+//! The Playground pages (video, image, chat) talk to the same channel store and the
 //! same New API compatible gateways, so credential resolution and the small
 //! HTTP helpers live here instead of being copied into every protocol module.
 //!
@@ -77,7 +77,11 @@ pub(crate) fn write_secrets(
 }
 
 /// Writes any serializable value as pretty JSON through the atomic writer.
-pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T, label: &str) -> Result<(), String> {
+pub(crate) fn write_json<T: Serialize + ?Sized>(
+    path: &Path,
+    value: &T,
+    label: &str,
+) -> Result<(), String> {
     let content = serde_json::to_string_pretty(value)
         .map_err(|error| format!("Failed to serialize {label}: {error}"))?;
     crate::storage::atomic_write(path, content.as_bytes())

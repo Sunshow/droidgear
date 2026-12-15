@@ -56,7 +56,7 @@ export type DshSubView = 'desktop' | 'web' | 'sessions' | 'terminal'
 export type MinimaxSubView = 'config' | 'sessions' | 'terminal'
 export type AntigravitySubView = 'config' | 'mcp' | 'sessions' | 'terminal'
 export type ChannelsSubView = 'detail' | 'export-templates'
-export type PlaygroundSubView = 'video' | 'image'
+export type PlaygroundSubView = 'video' | 'image' | 'chat'
 
 export interface PendingUpdate {
   version: string

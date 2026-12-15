@@ -177,6 +177,11 @@ const ImagePlaygroundPage = lazy(() =>
     default: m.ImagePlaygroundPage,
   }))
 )
+const ChatPlaygroundPage = lazy(() =>
+  import('@/components/playground/chat/ChatPlaygroundPage').then(m => ({
+    default: m.ChatPlaygroundPage,
+  }))
+)
 const ExportTemplatesPage = lazy(() =>
   import('@/components/export/ExportTemplatesPage').then(m => ({
     default: m.ExportTemplatesPage,
@@ -355,11 +360,9 @@ export function MainWindowContent({
     }
 
     if (currentView === 'playground') {
-      return playgroundSubView === 'image' ? (
-        <ImagePlaygroundPage />
-      ) : (
-        <VideoPlaygroundPage />
-      )
+      if (playgroundSubView === 'image') return <ImagePlaygroundPage />
+      if (playgroundSubView === 'chat') return <ChatPlaygroundPage />
+      return <VideoPlaygroundPage />
     }
 
     // Channels view

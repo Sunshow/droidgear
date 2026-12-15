@@ -72,7 +72,9 @@ export interface ModelFormDialogProps<TDraft> {
     protocol: string
   ) => Record<string, string> | undefined
   optionsHint: string
-  supportsImageInputLabel: string
+  /** Hide the image-input switch for model types that do not use it. */
+  showSupportsImageInput?: boolean
+  supportsImageInputLabel?: string
   initial?: Partial<PlaygroundModelFormValues>
   importCopy: {
     title: string
@@ -99,6 +101,7 @@ function ModelForm<TDraft>({
   optionFields,
   optionDefaultsForProtocol,
   optionsHint,
+  showSupportsImageInput,
   supportsImageInputLabel,
   initial,
   importCopy,
@@ -332,42 +335,54 @@ function ModelForm<TDraft>({
             </div>
           )}
 
-          <div
-            className={
-              optionFields.length > 1 ? 'grid grid-cols-2 gap-3' : 'grid gap-3'
-            }
-          >
-            {optionFields.map(field => (
-              <div key={field.key} className="grid gap-2">
-                <Label htmlFor={`playground-model-option-${field.key}`}>
-                  {field.label}
-                </Label>
-                <Input
-                  id={`playground-model-option-${field.key}`}
-                  value={optionTexts[field.key] ?? ''}
-                  onChange={event =>
-                    setOptionTexts(previous => ({
-                      ...previous,
-                      [field.key]: event.target.value,
-                    }))
-                  }
-                  placeholder={field.placeholder}
-                />
+          {optionFields.length > 0 && (
+            <>
+              <div
+                className={
+                  optionFields.length > 1
+                    ? 'grid grid-cols-2 gap-3'
+                    : 'grid gap-3'
+                }
+              >
+                {optionFields.map(field => (
+                  <div key={field.key} className="grid gap-2">
+                    <Label htmlFor={`playground-model-option-${field.key}`}>
+                      {field.label}
+                    </Label>
+                    <Input
+                      id={`playground-model-option-${field.key}`}
+                      value={optionTexts[field.key] ?? ''}
+                      onChange={event =>
+                        setOptionTexts(previous => ({
+                          ...previous,
+                          [field.key]: event.target.value,
+                        }))
+                      }
+                      placeholder={field.placeholder}
+                    />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <p className="-mt-2 text-xs text-muted-foreground">{optionsHint}</p>
+              {optionsHint && (
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  {optionsHint}
+                </p>
+              )}
+            </>
+          )}
 
-          <div className="flex items-center justify-between">
-            <Label htmlFor="playground-model-image-input">
-              {supportsImageInputLabel}
-            </Label>
-            <Switch
-              id="playground-model-image-input"
-              checked={supportsImageInput}
-              onCheckedChange={setSupportsImageInput}
-            />
-          </div>
+          {showSupportsImageInput !== false && supportsImageInputLabel && (
+            <div className="flex items-center justify-between">
+              <Label htmlFor="playground-model-image-input">
+                {supportsImageInputLabel}
+              </Label>
+              <Switch
+                id="playground-model-image-input"
+                checked={supportsImageInput}
+                onCheckedChange={setSupportsImageInput}
+              />
+            </div>
+          )}
         </div>
       </ResizableDialogBody>
 
@@ -403,7 +418,7 @@ function ModelForm<TDraft>({
   )
 }
 
-/** Shared add/edit model dialog. Both Playground pages supply their protocol
+/** Shared add/edit model dialog. Playground pages supply their protocol
  * options and their own option fields. */
 export function ModelFormDialog<TDraft>(props: ModelFormDialogProps<TDraft>) {
   return (

@@ -3586,6 +3586,76 @@ async createImageTask(model: ImageModel, taskId: string, prompt: string, size: s
 }
 },
 /**
+ * Loads the chat models configured for the Playground.
+ */
+async loadChatModels() : Promise<Result<ChatModel[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_chat_models") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Persists the chat models configured for the Playground.
+ */
+async saveChatModels(models: ChatModel[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_chat_models", { models }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Loads persisted Playground chat conversations.
+ */
+async loadChatConversations() : Promise<Result<ChatConversation[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_chat_conversations") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Persists Playground chat conversations.
+ */
+async saveChatConversations(conversations: ChatConversation[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_chat_conversations", { conversations }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Streams one chat completion with the model's configured protocol.
+ * 
+ * Text, reasoning and usage deltas are emitted as `chat-stream` events keyed
+ * by `request_id`; the command returns the complete answer.
+ */
+async streamChatCompletion(model: ChatModel, requestId: string, messages: ChatRequestMessage[], systemPrompt: string, extraJson: string) : Promise<Result<ChatCompletionResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stream_chat_completion", { model, requestId, messages, systemPrompt, extraJson }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stops an in-flight chat completion. Unknown or already-finished request
+ * ids are ignored.
+ */
+async cancelChatCompletion(requestId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("cancel_chat_completion", { requestId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Saves a playground video or image wherever the user points the save dialog.
  * 
  * Returns the destination path, or `None` when the dialog was cancelled.
@@ -3826,6 +3896,76 @@ groupName: string | null }
  * Channel types supported
  */
 export type ChannelType = "new-api" | "sub-2-api" | "cli-proxy-api" | "ollama" | "general" | "deep-seek"
+/**
+ * Normalized result of one chat request.
+ */
+export type ChatCompletionResult = { content: string; reasoning: string | null; usage: ChatUsage | null; finishReason: string | null; 
+/**
+ * True when the request was stopped locally before the upstream finished.
+ */
+stopped: boolean }
+/**
+ * A persisted playground chat conversation.
+ */
+export type ChatConversation = { id: string; title: string; modelId: string; modelName: string; systemPrompt: string; extraJson: string; messages: ChatMessage[]; createdAt: number; updatedAt: number }
+/**
+ * One persisted message in a playground conversation.
+ */
+export type ChatMessage = { id: string; role: ChatMessageRole; content: string; reasoning: string | null; status: ChatMessageStatus; error: string | null; modelId: string | null; modelName: string | null; createdAt: number; completedAt: number | null; usage: ChatUsage | null; finishReason: string | null }
+/**
+ * Role of a conversation message or a request message.
+ */
+export type ChatMessageRole = "user" | "assistant"
+/**
+ * Lifecycle of one assistant answer. `streaming` only survives in a saved
+ * file when the app closed mid-response; loading marks it failed.
+ */
+export type ChatMessageStatus = "streaming" | "completed" | "failed"
+/**
+ * A chat model configured for the playground.
+ */
+export type ChatModel = { id: string; name: string; modelId: string; source: ChatSource; protocol: ChatProtocol }
+/**
+ * Chat wire protocol used by a playground model.
+ */
+export type ChatProtocol = 
+/**
+ * OpenAI ChatCompletions (`/v1/chat/completions`).
+ */
+"chat" | 
+/**
+ * OpenAI Responses (`/v1/responses`).
+ */
+"responses" | 
+/**
+ * Anthropic Messages (`/v1/messages`).
+ */
+"anthropic" | 
+/**
+ * Gemini native `:streamGenerateContent` SSE.
+ */
+"google"
+/**
+ * One message sent to the upstream.
+ */
+export type ChatRequestMessage = { role: ChatMessageRole; content: string }
+/**
+ * Where a chat model gets its endpoint and credentials.
+ */
+export type ChatSource = 
+/**
+ * Reuse an existing channel. `token_id` is the token selected when the
+ * model was imported; `None` lets the resolver pick the first active one.
+ */
+{ kind: "channel"; channelId: string; tokenId: number | null } | 
+/**
+ * A standalone endpoint with its own API key.
+ */
+{ kind: "custom"; baseUrl: string; apiKey: string }
+/**
+ * Token usage reported by the upstream.
+ */
+export type ChatUsage = { promptTokens: number; completionTokens: number; totalTokens: number }
 /**
  * Claude Code profile stored in DroidGear.
  */
