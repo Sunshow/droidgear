@@ -1203,6 +1203,38 @@ fn build_warnings(
         }
     }
 
+    if let Some(entry) = find("ui-cua") {
+        let enabled = entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .and_then(|object| object.get("enabled"))
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(true);
+        let has_explicit_enabled = |config: &Option<JsonValue>| {
+            config
+                .as_ref()
+                .and_then(JsonValue::as_object)
+                .map(|object| object.contains_key("enabled"))
+                .unwrap_or(false)
+        };
+        if !entry.disabled
+            && enabled
+            && !has_explicit_enabled(&entry.profile_config)
+            && !has_explicit_enabled(&entry.home_config)
+        {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_CUA_DEFAULT_ENABLED".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "Computer use (ui-cua) is enabled by default in DSH 0.3.0-rc.3"
+                    .to_string(),
+                hint: "Set ui-cua.enabled to false to keep Computer use off, or set it explicitly to true to confirm the new default."
+                    .to_string(),
+            });
+        }
+    }
+
     for entry in entries {
         if entry.layer != "profile" {
             continue;
@@ -2127,6 +2159,22 @@ mod tests {
                 )],
             },
         );
+        entries.insert(
+            "ui-cua".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-cua".to_string(),
+                tier: "B".to_string(),
+                description: "Computer use".to_string(),
+                fields: vec![field(
+                    "enabled",
+                    "boolean",
+                    Some(json!(true)),
+                    true,
+                    false,
+                    &[],
+                )],
+            },
+        );
 
         let mut base = SchemaBundle {
             entries: vec![
@@ -2170,6 +2218,7 @@ mod tests {
                     Some(json!({"thresholdRatio": 0.8})),
                     Some(true),
                 ),
+                row("ui-cua", "@deepseek-ai/dsh-cua", None, None),
             ],
         };
         web_app.entries[1].config = None;
@@ -2179,7 +2228,7 @@ mod tests {
         bundles.insert("@deepseek-ai/dsh-web-app".to_string(), web_app);
         SchemaDoc {
             schema_version: 1,
-            dsh_version: "0.3.0-rc.2".to_string(),
+            dsh_version: "0.3.0-rc.3".to_string(),
             bundles,
             entries,
         }
@@ -2612,6 +2661,40 @@ mod tests {
     }
 
     #[test]
+    fn warns_about_cua_default_and_respects_explicit_choice() {
+        let temp = TempDir::new().expect("temp");
+        let home = desktop_home(&temp);
+        write_patch(home, "[]\n");
+        let snapshot =
+            read_dsh_config_snapshot_with_schema(home, None, &test_schema()).expect("snapshot");
+        let codes: Vec<_> = snapshot
+            .warnings
+            .iter()
+            .map(|warning| warning.code.as_str())
+            .collect();
+        assert!(
+            codes.contains(&"DSH_CONFIG_CUA_DEFAULT_ENABLED"),
+            "{codes:?}"
+        );
+
+        write_patch(home, "- id: ui-cua\n  config:\n    enabled: false\n");
+        let snapshot =
+            read_dsh_config_snapshot_with_schema(home, None, &test_schema()).expect("snapshot");
+        assert!(!snapshot
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "DSH_CONFIG_CUA_DEFAULT_ENABLED"));
+
+        write_patch(home, "- id: ui-cua\n  config:\n    enabled: true\n");
+        let snapshot =
+            read_dsh_config_snapshot_with_schema(home, None, &test_schema()).expect("snapshot");
+        assert!(!snapshot
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "DSH_CONFIG_CUA_DEFAULT_ENABLED"));
+    }
+
+    #[test]
     fn reports_no_profile() {
         let temp = TempDir::new().expect("temp");
         let snapshot = read_dsh_config_snapshot_with_schema(home(&temp), None, &test_schema())
@@ -2678,10 +2761,29 @@ mod tests {
             .any(|field| field.name == "fetchBilling"));
         assert!(web_api.fields.iter().all(|field| field.name != "apiKeyEnv"));
         let cua = schema.entries.get("ui-cua").expect("ui-cua schema");
+        let cua_enabled = cua
+            .fields
+            .iter()
+            .find(|field| field.name == "enabled")
+            .expect("ui-cua.enabled schema");
+        assert_eq!(cua_enabled.default, Some(json!(true)));
         assert!(cua
             .fields
             .iter()
             .any(|field| field.name == "blockSystemInput"));
+        let working_directory_context = schema
+            .entries
+            .get("working-directory-context")
+            .expect("working-directory-context schema");
+        assert!(working_directory_context
+            .fields
+            .iter()
+            .any(|field| field.name == "required"));
+        let registry = schema
+            .entries
+            .get("tool-registry-native")
+            .expect("tool-registry-native schema");
+        assert!(registry.fields.iter().any(|field| field.name == "allow"));
     }
 
     #[test]

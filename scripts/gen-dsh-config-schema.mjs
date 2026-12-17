@@ -3344,9 +3344,9 @@ function validateGenerated(context, document) {
   if (entryCount < 211 || entryCount > 231) {
     problems.push(`entry metadata count ${entryCount} outside expected 221±10`)
   }
-  if (fieldCount < 510 || fieldCount > 590) {
+  if (fieldCount < 512 || fieldCount > 592) {
     problems.push(
-      `field count ${fieldCount} outside expected ~550 (0.3.0-rc.2 inventory minus nested)`
+      `field count ${fieldCount} outside expected ~552 (0.3.0-rc.3 inventory minus nested)`
     )
   }
 
@@ -3354,7 +3354,7 @@ function validateGenerated(context, document) {
   const desktopDarwin = activeByProfileOs.desktop.darwin.active.size
   if (desktopDarwin !== 220) {
     problems.push(
-      `desktop/darwin active entry count ${desktopDarwin} != 220 (0.3.0-rc.2 baseline)`
+      `desktop/darwin active entry count ${desktopDarwin} != 220 (0.3.0-rc.3 baseline)`
     )
   }
   return { problems, fieldCount, entryCount, rowsWithDisabled, desktopDarwin }
@@ -3419,8 +3419,8 @@ function runCheck(context, options) {
   let fieldCount = 0
   for (const entry of Object.values(existing.entries ?? {}))
     fieldCount += entry.fields?.length ?? 0
-  if (fieldCount < 510 || fieldCount > 590)
-    problems.push(`fields count ${fieldCount} outside expected ~550`)
+  if (fieldCount < 512 || fieldCount > 592)
+    problems.push(`fields count ${fieldCount} outside expected ~552`)
   for (const [bundleName, bundle] of Object.entries(existing.bundles ?? {})) {
     for (const row of bundle.entries ?? []) {
       if (!row.disabledByProfileOs) continue

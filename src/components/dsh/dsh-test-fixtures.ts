@@ -60,8 +60,8 @@ export function makeSnapshot(
   overrides: Partial<DshConfigSnapshot> = {}
 ): DshConfigSnapshot {
   return {
-    schemaVersion: '0.3.0-rc.2',
-    installedVersion: '0.3.0-rc.2',
+    schemaVersion: '0.3.0-rc.3',
+    installedVersion: '0.3.0-rc.3',
     profile: 'desktop',
     profilePatchPath: '/home/user/.dsh/profiles/desktop/cordis.patch.yml',
     homePatchPath: '/home/user/.dsh/cordis.patch.yml',

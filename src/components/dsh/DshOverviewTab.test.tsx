@@ -36,7 +36,7 @@ describe('DshOverviewTab', () => {
     expect(screen.getByText('Config status')).toBeInTheDocument()
     expect(screen.getByText('desktop')).toBeInTheDocument()
     expect(screen.getByText('0.2.0')).toBeInTheDocument()
-    expect(screen.getByText('0.3.0-rc.2')).toBeInTheDocument()
+    expect(screen.getByText('0.3.0-rc.3')).toBeInTheDocument()
     expect(
       screen.getByText('/home/user/.dsh/profiles/desktop/cordis.patch.yml')
     ).toBeInTheDocument()
