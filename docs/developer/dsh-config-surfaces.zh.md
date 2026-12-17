@@ -2,7 +2,7 @@
 
 这份文档回答一个问题：除了现有的「模型服务商 / API Key」，还能从 DeepSeek Harness（下称 DSH）的本地配置里扒出什么，做成 Dsh 页的可视化配置。
 
-基线版本：**DSH 0.3.0-rc.2**（源码 git tag `dsh-v0.3.0-rc.2`）。DSH 的 rc 之间会删改配置键，本文所有结论都带源码出处，升级 DSH 后需要复核。
+基线版本：**DSH 0.3.0-rc.3**（源码 git tag `dsh-v0.3.0-rc.3`）。DSH 的 rc 之间会删改配置键，本文所有结论都带源码出处，升级 DSH 后需要复核。
 
 相关文档：
 
@@ -14,7 +14,7 @@
 
 1. **写回目标只有一个**：`~/.dsh/profiles/<profile>/cordis.patch.yml`。DSH 自己的设置 UI 也是写它（经 `ctx.configEditor`）。
 2. **`settings.yaml` 已废**：DSH 0.2 起只在启动时把它一次性导入 profile patch，然后改名 `settings.yaml.imported`。DroidGear 现有的「legacy 判断」结论正确，但**无 profile 时回退写 `settings.yaml` 的代码路径应当删除**。
-3. **能扒的很多**：0.3.0-rc.2 的快照覆盖 8 个官方 bundle、221 个条目、550 个字段（desktop-darwin 220 个活动条目）；DSH 自带 UI 只覆盖其中一部分 volatile 字段与插件设置页，其余字段只能手改 YAML——这正是 Dsh 页的价值空间。
+3. **能扒的很多**：0.3.0-rc.3 的快照覆盖 8 个官方 bundle、221 个条目、552 个字段（desktop-darwin 220 个活动条目）；DSH 自带 UI 只覆盖其中一部分 volatile 字段与插件设置页，其余字段只能手改 YAML——这正是 Dsh 页的价值空间。
 4. **DSH 没有自动表单**：设置页仍是按分组/插件注册的手写界面，schema 只存在于运行时 `settings.describe()`，**文件里没有**。所以 DroidGear 不能「反射」schema，只能内置一份从 DSH 源码生成的 schema 快照。
 5. **不要调运行中的桌面实例 API**：`/api/settings/*` 用 launch-token → 签名 cookie 鉴权，桌面版 token 不落盘，外部进程无受支持凭据；自己拉 `dsh web` sidecar 抓 token 可行，但拿到的是 owner 全权限。
 6. **推荐路线**：直读/直写 profile patch + 镜像 DSH 的写入协议（同一把 `<profile>/package.json.lock`、随机临时文件、YAML Document 保注释/`!!js`、整段 config 替换、删除 config = 恢复默认、空文件必须写 `[]`）。
@@ -111,7 +111,7 @@ DroidGear 现状（`src-tauri/crates/droidgear-core/src/storage.rs:3-19`）是�
 
 ## 2. DSH 自带设置 UI 的覆盖面
 
-DSH 0.3.0-rc.2 的「设置」分为几处：
+DSH 0.3.0-rc.3 的「设置」分为几处：
 
 | 位置                                                                                     | 内容                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -119,7 +119,7 @@ DSH 0.3.0-rc.2 的「设置」分为几处：
 | 插件页 → 插件设置                                                                        | 官方插件设置页：`llm-pi-ai` 模型页、Agent 循环、子智能体（含 `defaultModel`）、终端/沙箱、网页搜索与抓取（含新 `web-deepseek-api.{searchBilling,fetchBilling,...}`）、Computer use（`ui-cua.{enabled,blockSystemInput,blockPreview,blockAnimations}`）等                                                         |
 | 设置 → 内置插件                                                                          | 0.2.2-rc.3 起已移除该 section 及 `ui-settings-plugins`；插件设置页改为出现在插件页                                                                                                                                                                                                                               |
 
-「通用设置」与插件设置覆盖的字段大部分是 volatile；`ui-cua` 在 0.3.0-rc.1 起取代退役的 `dsh-cua-bundle`，默认 `enabled: false`，`blockSystemInput` 默认 `true`。`web.searchProvider` 自 0.2.2-rc.4 起默认不设置（按模型路由自动选择：DeepSeek 路由走旧版 Messages 搜索，其余走 DeepSeek Search API），`fetchProvider` 默认 `http`。
+「通用设置」与插件设置覆盖的字段大部分是 volatile；`ui-cua` 在 0.3.0-rc.1 起取代退役的 `dsh-cua-bundle`，`enabled` 自 0.3.0-rc.3 起默认 `true`（此前为 `false`），`blockSystemInput` 默认 `true`。`web.searchProvider` 自 0.2.2-rc.4 起默认不设置（按模型路由自动选择：DeepSeek 路由走旧版 Messages 搜索，其余走 DeepSeek Search API），`fetchProvider` 默认 `http`。
 
 模型页覆盖 `llm-pi-ai.providers.<id>`（以及 `@deepseek-ai/dsh-llm-pi-ai/provider` 提供方行）、`llm-deepseek.*`、`llm-deepseek-account.*`（key 走 credentials）。`llm-pi-ai` 路由的 `api` 在 0.3 的 schema 只接受 `openai-completions` / `openai-responses` / `anthropic-messages` / `google-generative-ai`。
 
@@ -138,7 +138,7 @@ DSH 0.3.0-rc.2 的「设置」分为几处：
 | `web-search-deepseek`                        | `apiKeyEnv`、`baseURL`、`model`（默认 `deepseek-v4-flash`）、`maxUses`（默认 5）、`apiVersion`、`maxTokens`、`apiKey`（secret）                                                                                                       | Text / Number / Select                         | key 走 credentials，配置只写 `apiKeyEnv`                                                      |
 | `web-deepseek-api`                           | `searchBilling`/`fetchBilling`（auto/account/api-key，默认 auto）、`count`（1..50，默认 10）、`searchRequestsPerSecond`、`sendOriginalQuestion`、`searchBaseURL`/`searchApiKeyEnv`、`fetchBaseURL`/`fetchApiKeyEnv`                   | Select + Number + Text                         | 0.2.2-rc.2 起旧的 `apiKey`/`apiKeyEnv`/`baseURL` 被忽略；按能力独立计费/端点                  |
 | `sandbox-policy` + `permission` + `approval` | `mode`（read-only/workspace-write/danger-full-access）、`workspaceRoot`、`additionalWritableRoots`、`defaultPreset`、`policy`（ask/never）                                                                                            | 三选一分段 + 二次确认                          | 安全边界；`mode` 当前是 `!!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'`，不要写死 |
-| `ui-cua`                                     | `enabled`（默认 false）、`blockSystemInput`（默认 true）、`blockPreview`、`blockAnimations`                                                                                                                                           | Switch                                         | 0.3.0-rc.1 起取代 `dsh-cua-bundle`，是内置 profile 开关                                       |
+| `ui-cua`                                     | `enabled`（0.3.0-rc.3 起默认 true）、`blockSystemInput`（默认 true）、`blockPreview`、`blockAnimations`                                                                                                                               | Switch                                         | 0.3.0-rc.1 起取代 `dsh-cua-bundle`，是内置 profile 开关                                       |
 | `action-cards`                               | `enabled`（默认 true）                                                                                                                                                                                                                | Switch                                         | 个性化推荐开关；`queuedMessageLimit` 自 0.2.2-rc.3 起移除                                     |
 | `locale`                                     | `preference`（zh/en 等）                                                                                                                                                                                                              | Select                                         | volatile，即时生效                                                                            |
 | `ui-theme`                                   | `preference`（light/dark/system，默认 system）、`fontSize`（14，10-22）、`codeFontSize`（11，10-16）、`terminalFontSize`（13，10-20）、三个字体族                                                                                     | 主题卡 + 步进 + 文本                           | 全部 volatile                                                                                 |
@@ -219,6 +219,12 @@ DSH 0.3.0-rc.2 的「设置」分为几处：
 - **DeepSeek 文件与搜索抓取**：`attachment-local` 新增 `requestImageMinShrinkFactor`/`requestImageByteHeadroom`，`llm-deepseek*` 新增 `fileUploadConcurrency`/`fileUploadMaxRetries`/`fileUploadRetryDelayMs`，模型图片字段 `imageMaxBytes` 改名 `imageTargetBytes`（旧字段被拒绝）；`web-deepseek-api` 的 `baseURL`/`apiKeyEnv` 不再作用于模型端点的 `web-search-deepseek`（Messages 搜索仍有自己的 `baseURL`/`apiKeyEnv`）。
 - **会话与投影缓存**：磁盘 Session 格式仍为 v4（DroidGear 会话读取器继续兼容 `session[.vN].jsonl[.zstd]` 与 `session_projcache`），但 SQLite 会话存储改为每事件一行（仅影响启用 SQLite 存储的 profile，DroidGear 不读 SQLite 会话）。
 
+  0.3.0-rc.2 → 0.3.0-rc.3 的变化（DroidGear 已对齐并在概览页告警）：
+
+- **Computer use 默认开启**：`ui-cua.enabled` 默认值由 `false` 改为 `true`（macOS / Windows 生效）；未显式设置 `ui-cua` 的 profile 启动后会加载 `cua` / `cua_run_code` 工具与窗口预览。DroidGear 在概览页提示 `DSH_CONFIG_CUA_DEFAULT_ENABLED`，通用设置页的 `ui-cua` 开关也标注了默认开启；显式写入 `enabled: false` 或 `enabled: true` 后不再告警。原生 CUA 提供方（`cua-macos` / `cua-windows`，位于 `cua-runtime` group 行内）的 `offerSkill` 默认值改为 `true`，新增 `approvalTimeoutMs`（默认 30000，`false` 表示无限等待）；这些字段在快照中作为 `cua-runtime` 的只读 group 配置保留。
+- **聊天预设工具与工作目录**：内置 `chat` 预设（Web / Desktop / `sdk-preset`）通过 `tool-registry-native.allow: [web_search, web_fetch]` 只开放网页工具，并新增 `optional-working-directory-context`（`working-directory-context.required: false`）省略工作目录提示；调用被排除的工具返回 `UNKNOWN_TOOL`。profile 若用自定义插件列表覆盖 `preset-chat.config.plugins`，仍会沿用自定义列表，需要自行加入这两行才能与内置行为一致。
+- **新配置字段**：`working-directory-context` 新增 `required`（默认 `true`），`tool-registry-native` 新增 `allow`（`string[]`，省略 = 全部可用，空数组 = 全部禁用）；两者均为 C 档只读字段，快照字段总数由 550 增至 552。
+
 ## 6. 实现方案
 
 ### 6.1 后端
@@ -287,7 +293,7 @@ Dsh 页保持现有 profile 维度（desktop/web），每个 profile 下分栏�
   - `set_dsh_config_entry_disabled(profile, entry_id, disabled, expected_hash)`。
   - 写入协议：`<profile>/package.json.lock`（与 DSH 同名、2s 等待、30s 陈旧接管）→ YAML Document 级编辑（注释保留）→ 随机后缀临时文件 + 0600 + rename；`!!js` 表达式按 `$js` 标记往返；其他自定义 tag 拒绝重写；home patch 遮蔽拒绝；`expected_hash` 冲突返回 `DSH_CONFIG_CONFLICT`。
   - secret：snapshot 里 top-level secret 字段替换为 `{"$secret": true}`；保存时该标记表示「保持继承值」，明文 secret 拒绝写入。
-  - 0.3 迁移告警：`web-deepseek-api` 旧字段、`action-cards.queuedMessageLimit`、`agent-loop.agents`、`exec-host` 旧 id 改名、移除条目、退役/未知 bundle；未知 bundle 不会静默丢失，会显示在概览页。`PRESET_ONLY_ENTRIES` 与 0.3 `web-app` 禁用的宿主行保持同步（含 `tool-session-control`、`workspace-dependencies`，移除 `tool-subagent-list-agents`）。
+  - 0.3 迁移告警：`web-deepseek-api` 旧字段、`action-cards.queuedMessageLimit`、`agent-loop.agents`、`ui-cua` 未显式配置却默认开启、`exec-host` 旧 id 改名、移除条目、退役/未知 bundle；未知 bundle 不会静默丢失，会显示在概览页。`PRESET_ONLY_ENTRIES` 与 0.3 `web-app` 禁用的宿主行保持同步（含 `tool-session-control`、`workspace-dependencies`，移除 `tool-subagent-list-agents`）。
 - `src-tauri/src/commands/dsh_config.rs` + `src/lib/bindings.ts`：三个 Tauri 命令。
 - `DshProviderConfig.reasoning`（pi-ai 路由默认思考强度，`off/minimal/low/medium/high/xhigh/max`，空 = 跟随 provider 默认；后端 normalize + 校验）。这是 DSH 生成 `defaultEffort` 的唯一来源：不写它，模型选择器就显示「Default」。
 - `DshModel.input`（`text` / `image`）：保存时按 model id/alias 从 DroidGear registry 自动填充（如 `deepseek-flash`→text+image、`deepseek-v4-pro`→text），非法值拒绝。自定义 pi-ai 路由没有 installed catalog 可继承，DSH 会把未声明的模型当成 route `defaultInput` = 仅 `text`，所以不写它图像请求会被拒（`UNSUPPORTED_CONTENT`）。
@@ -302,11 +308,11 @@ node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness>            # 重
 node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness> --check   # 校验已提交文件与源一致（DSH 升级后跑）
 ```
 
-快照包含：内置 bundle（0.3.0-rc.2 为 `dsh-base`、`dsh-web-app`、`dsh-desktop-host`、`dsh-experimental-auto-review`、`dsh-experimental-plugin-market-bundle`、`dsh-experimental-forge-bundle`、`dsh-subagent-codex`、`dsh-subagent-claude-code`）的 entry/config/disabled（按 profile × OS 求值）、每个 config entry 的顶层字段（kind/default/enum/volatile/secret/tier/description）。0.3.0-rc.2 快照为 221 条目 / 550 字段 / 220 个 desktop-darwin 生效项。升级 DSH 后必须重跑并提交新快照，否则 UI 字段与 schema 校验会落后于运行时。生成器已适配 0.3 的 catalog 无行号格式、`interface/type Config extends ...` 链与 `type Config = ...` 别名，以及 `group: true` 行跳过嵌套 schema。
+快照包含：内置 bundle（0.3.0-rc.3 为 `dsh-base`、`dsh-web-app`、`dsh-desktop-host`、`dsh-experimental-auto-review`、`dsh-experimental-plugin-market-bundle`、`dsh-experimental-forge-bundle`、`dsh-subagent-codex`、`dsh-subagent-claude-code`）的 entry/config/disabled（按 profile × OS 求值）、每个 config entry 的顶层字段（kind/default/enum/volatile/secret/tier/description）。0.3.0-rc.3 快照为 221 条目 / 552 字段 / 220 个 desktop-darwin 生效项。升级 DSH 后必须重跑并提交新快照，否则 UI 字段与 schema 校验会落后于运行时。生成器已适配 0.3 的 catalog 无行号格式、`interface/type Config extends ...` 链与 `type Config = ...` 别名，以及 `group: true` 行跳过嵌套 schema。
 
 ### 9.3 前端
 
-- `DshConfigPage`：在现有 desktop/web profile 维度内增加 7 个 tab：概览、模型、通用、Agent、网络、高级、诊断。0.3 更新：通用页加入 `ui-chat.foldedReplies`、`ui-cua`（Computer use）与 `action-cards`（个性化推荐）；网络页 `web-deepseek-api` 改为新计费/独立端点字段；模型页协议选项对齐 DSH 0.3 的 4 种内置协议，模型拉取对齐 DSH 0.3 的 OpenAI/Anthropic `/v1/models?limit=1000` 与 Gemini `x-goog-api-key` + `pageSize=1000` 语义。
+- `DshConfigPage`：在现有 desktop/web profile 维度内增加 7 个 tab：概览、模型、通用、Agent、网络、高级、诊断。0.3 更新：通用页加入 `ui-chat.foldedReplies`、`ui-cua`（Computer use，0.3.0-rc.3 起默认开启并在开关下显示提示）与 `action-cards`（个性化推荐）；网络页 `web-deepseek-api` 改为新计费/独立端点字段；模型页协议选项对齐 DSH 0.3 的 4 种内置协议，模型拉取对齐 DSH 0.3 的 OpenAI/Anthropic `/v1/models?limit=1000` 与 Gemini `x-goog-api-key` + `pageSize=1000` 语义。
 - `src/components/dsh/config/`：通用表单组件（SettingsSection/SettingsRow/EnumField/NumberField/SwitchField/TextField/徽标/PageHeader）。
 - `EntrySettingsCard`：按 entry 渲染字段并 staged 保存；`$js`/secret/json/C 档只读，非 volatile 显示「重启后生效」。
 - Models tab 的 ProviderDialog：新增「默认思考强度」Select（新建/未显式设置时，若该路由所有模型已知支持 `high` 则自动建议 `high`，与官方 DeepSeek 行为对齐；部分模型不支持时显示警告），以及模型行的「设为默认模型」星标——保存时把 `{provider, model, reasoningEffort}` 写入 `agent-default-model` 条目（复用通用 `saveEntry`，带 patch hash 乐观锁）。
@@ -329,7 +335,7 @@ cd src-tauri && cargo test -p droidgear-tui
 
 ## 10. 数据来源与再生成
 
-Schema 快照与文档结论来自 DSH 0.3.0-rc.2 源码（`docs/config-catalog.zh.md` 的生成式 TS 声明、八个 bundle 的 patch 文件、各包的 schemastery 定义与 JSDoc）；本机 profile 实测只用于验证行为，不参与生成。
+Schema 快照与文档结论来自 DSH 0.3.0-rc.3 源码（`docs/config-catalog.zh.md` 的生成式 TS 声明、八个 bundle 的 patch 文件、各包的 schemastery 定义与 JSDoc）；本机 profile 实测只用于验证行为，不参与生成。
 
 升级 DSH 后：
 

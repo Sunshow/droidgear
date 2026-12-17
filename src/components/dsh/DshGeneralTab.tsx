@@ -101,6 +101,7 @@ export function DshGeneralTab() {
             blockAnimations: t('dsh.field.label.ui-cua.blockAnimations'),
           },
           hints: {
+            enabled: t('dsh.field.hint.ui-cua.enabled'),
             blockSystemInput: t('dsh.field.hint.ui-cua.blockSystemInput'),
           },
         }

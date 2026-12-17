@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "dshVersion": "0.3.0-rc.2",
-  "generatedAt": "2026-12-14",
-  "source": "deepseek-ai/deepseek-harness@dsh-v0.3.0-rc.2",
-  "generator": "node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness-checkout> --version 0.3.0-rc.2  (reads DSH bundle patches + docs/config-catalog.zh.md + schemastery sources; never hand-edit the output)",
+  "dshVersion": "0.3.0-rc.3",
+  "generatedAt": "2026-12-17",
+  "source": "deepseek-ai/deepseek-harness@dsh-v0.3.0-rc.3",
+  "generator": "node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness-checkout> --version 0.3.0-rc.3  (reads DSH bundle patches + docs/config-catalog.zh.md + schemastery sources; never hand-edit the output)",
   "bundles": {
     "@deepseek-ai/dsh-base": {
       "entries": [
@@ -2046,8 +2046,25 @@
                 }
               },
               {
+                "id": "optional-working-directory-context",
+                "name": "@deepseek-ai/dsh-working-directory-context",
+                "config": {
+                  "required": false
+                }
+              },
+              {
                 "id": "latest-reminder",
                 "name": "@deepseek-ai/dsh-latest-reminder"
+              },
+              {
+                "id": "tool-registry-native",
+                "name": "@deepseek-ai/dsh-tool-registry-native",
+                "config": {
+                  "allow": [
+                    "web_search",
+                    "web_fetch"
+                  ]
+                }
               },
               {
                 "id": "tool-web",
@@ -3997,8 +4014,20 @@
     "working-directory-context": {
       "package": "@deepseek-ai/dsh-working-directory-context",
       "tier": "C",
-      "description": "Required runtime context naming the Session's current working directory",
-      "fields": []
+      "description": "Visibility of the directory in model requests.",
+      "fields": [
+        {
+          "name": "required",
+          "kind": "boolean",
+          "default": true,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Keep the directory when optional runtime context is suppressed. Defaults to true."
+        }
+      ]
     },
     "session-projection": {
       "package": "@deepseek-ai/dsh-session-projection",
@@ -5446,8 +5475,20 @@
     "tool-registry-native": {
       "package": "@deepseek-ai/dsh-tool-registry-native",
       "tier": "C",
-      "description": "Native tool registry plugin",
-      "fields": []
+      "description": "Limits on the tools offered by this root.",
+      "fields": [
+        {
+          "name": "allow",
+          "kind": "json",
+          "default": null,
+          "nullable": false,
+          "enumValues": [],
+          "volatile": false,
+          "secret": false,
+          "tier": "C",
+          "description": "Names this root may declare and execute. Omit to offer all visible tools or pass an empty list to offer none."
+        }
+      ]
     },
     "system-prompt": {
       "package": "@deepseek-ai/dsh-system-prompt",
@@ -8855,7 +8896,7 @@
         {
           "name": "enabled",
           "kind": "boolean",
-          "default": false,
+          "default": true,
           "nullable": false,
           "enumValues": [],
           "volatile": true,
