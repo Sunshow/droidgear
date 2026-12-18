@@ -191,10 +191,11 @@ GUI 的 MCP「快速添加」卡片或 TUI MCP 列表的 `b` 键会打开百智�
 - **视频生成** - 顶级视图，选一个视频模型发一次真实请求并预览结果；支持 New API Sora / OpenAI Videos、New API 原生与 Doubao / Ark 三种协议，每个模型独立选择
 - **图片生成** - 同一视图下的图片页，支持 OpenAI ChatCompletions、OpenAI Images（`/v1/images/generations`）与 Google Gemini（`generateContent` / `imagen: predict`）三种协议；同步生成、多图缩略图切换，结果保存到本地。此前保存的 Responses 模型按 Images 加载
 - **对话** - 同一视图下的对话页，支持 ChatCompletions、OpenAI Responses、Anthropic Messages 与 Google Gemini 四种流式协议；多会话历史、思考过程、用量回显、停止生成与会话级系统提示词/高级参数
+- **音频生成** - 同一视图下的音频页，支持 Seed Audio（Ark）协议，可生成音频、分离音轨与视频配音；支持参考音频 / 视频 / 图片、输出格式、采样率、语速 / 响度 / 音调、附带产物、水印与高级参数，结果多音轨可保存、重跑与载入参数
 - **模型来源** - 从渠道三步导入（渠道、令牌、模型），或手填模型 ID 并配置自定义地址与 API Key；条目只保存渠道与令牌 ID，换令牌或改 Base URL 无需重新导入，密钥单独存放且仅所有者可读写
 - **任务管理** - 视频任务可创建、查询、取消与重跑，图片任务可重跑与载入参数；任务列表支持状态筛选，视频可自动刷新，完成后分别在 HTML5 播放器或图片预览区展示
 - **参考图** - 宫格添加，支持批量粘贴 URL 与本地图片（单张上限 20 MB）；视频按协议映射为 `image` / `images` / Ark `reference_image`，图片以 chat 图片块或 Gemini inlineData 发送。OpenAI Images 不接受参考图
-- **持久化** - 模型、密钥、任务记录与对话历史保存在 `~/.droidgear/playground/`，重启后恢复任务列表、会话并继续轮询进行中的视频任务；生成的图片写入 `media/images/`
+- **持久化** - 模型、密钥、任务记录、对话历史与音频任务保存在 `~/.droidgear/playground/`，重启后恢复任务列表、会话并继续轮询进行中的视频任务；生成的图片写入 `media/images/`
 - **只读渠道** - 仅读取渠道，不写任何工具的配置文件；暂不支持 TUI
 
 ### 其他功能
