@@ -2,7 +2,7 @@
 
 这份文档回答一个问题：除了现有的「模型服务商 / API Key」，还能从 DeepSeek Harness（下称 DSH）的本地配置里扒出什么，做成 Dsh 页的可视化配置。
 
-基线版本：**DSH 0.3.0-rc.3**（源码 git tag `dsh-v0.3.0-rc.3`）。DSH 的 rc 之间会删改配置键，本文所有结论都带源码出处，升级 DSH 后需要复核。
+基线版本：**DSH 0.3.0-rc.4**（源码 git tag `dsh-v0.3.0-rc.4`）。DSH 的 rc 之间会删改配置键，本文所有结论都带源码出处，升级 DSH 后需要复核。
 
 相关文档：
 
@@ -14,7 +14,7 @@
 
 1. **写回目标只有一个**：`~/.dsh/profiles/<profile>/cordis.patch.yml`。DSH 自己的设置 UI 也是写它（经 `ctx.configEditor`）。
 2. **`settings.yaml` 已废**：DSH 0.2 起只在启动时把它一次性导入 profile patch，然后改名 `settings.yaml.imported`。DroidGear 现有的「legacy 判断」结论正确，但**无 profile 时回退写 `settings.yaml` 的代码路径应当删除**。
-3. **能扒的很多**：0.3.0-rc.3 的快照覆盖 8 个官方 bundle、221 个条目、552 个字段（desktop-darwin 220 个活动条目）；DSH 自带 UI 只覆盖其中一部分 volatile 字段与插件设置页，其余字段只能手改 YAML——这正是 Dsh 页的价值空间。
+3. **能扒的很多**：0.3.0-rc.4 的快照覆盖 8 个官方 bundle、221 个条目、552 个字段（desktop-darwin 220 个活动条目）；DSH 自带 UI 只覆盖其中一部分 volatile 字段与插件设置页，其余字段只能手改 YAML——这正是 Dsh 页的价值空间。
 4. **DSH 没有自动表单**：设置页仍是按分组/插件注册的手写界面，schema 只存在于运行时 `settings.describe()`，**文件里没有**。所以 DroidGear 不能「反射」schema，只能内置一份从 DSH 源码生成的 schema 快照。
 5. **不要调运行中的桌面实例 API**：`/api/settings/*` 用 launch-token → 签名 cookie 鉴权，桌面版 token 不落盘，外部进程无受支持凭据；自己拉 `dsh web` sidecar 抓 token 可行，但拿到的是 owner 全权限。
 6. **推荐路线**：直读/直写 profile patch + 镜像 DSH 的写入协议（同一把 `<profile>/package.json.lock`、随机临时文件、YAML Document 保注释/`!!js`、整段 config 替换、删除 config = 恢复默认、空文件必须写 `[]`）。
@@ -111,7 +111,7 @@ DroidGear 现状（`src-tauri/crates/droidgear-core/src/storage.rs:3-19`）是�
 
 ## 2. DSH 自带设置 UI 的覆盖面
 
-DSH 0.3.0-rc.3 的「设置」分为几处：
+DSH 0.3.0-rc.4 的「设置」分为几处：
 
 | 位置                                                                                     | 内容                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -225,6 +225,10 @@ DSH 0.3.0-rc.3 的「设置」分为几处：
 - **聊天预设工具与工作目录**：内置 `chat` 预设（Web / Desktop / `sdk-preset`）通过 `tool-registry-native.allow: [web_search, web_fetch]` 只开放网页工具，并新增 `optional-working-directory-context`（`working-directory-context.required: false`）省略工作目录提示；调用被排除的工具返回 `UNKNOWN_TOOL`。profile 若用自定义插件列表覆盖 `preset-chat.config.plugins`，仍会沿用自定义列表，需要自行加入这两行才能与内置行为一致。
 - **新配置字段**：`working-directory-context` 新增 `required`（默认 `true`），`tool-registry-native` 新增 `allow`（`string[]`，省略 = 全部可用，空数组 = 全部禁用）；两者均为 C 档只读字段，快照字段总数由 550 增至 552。
 
+  0.3.0-rc.3 → 0.3.0-rc.4 的变化（DroidGear 已对齐）：
+
+- **无配置面与会话格式变化**：0.3.0-rc.4 仅回移了 `tool-bash` 执行/重放时允许省略 `description` 及 `ui-tool` 终端卡片展示修复，未增删任何 bundle、配置条目或字段，Session v4 JSONL 格式不变；Schema 快照基线版本更新为 `0.3.0-rc.4`（221 条目 / 552 字段 / 220 个 desktop-darwin 活动条目），避免已升级桌面端误报版本不匹配。
+
 ## 6. 实现方案
 
 ### 6.1 后端
@@ -308,7 +312,7 @@ node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness>            # 重
 node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness> --check   # 校验已提交文件与源一致（DSH 升级后跑）
 ```
 
-快照包含：内置 bundle（0.3.0-rc.3 为 `dsh-base`、`dsh-web-app`、`dsh-desktop-host`、`dsh-experimental-auto-review`、`dsh-experimental-plugin-market-bundle`、`dsh-experimental-forge-bundle`、`dsh-subagent-codex`、`dsh-subagent-claude-code`）的 entry/config/disabled（按 profile × OS 求值）、每个 config entry 的顶层字段（kind/default/enum/volatile/secret/tier/description）。0.3.0-rc.3 快照为 221 条目 / 552 字段 / 220 个 desktop-darwin 生效项。升级 DSH 后必须重跑并提交新快照，否则 UI 字段与 schema 校验会落后于运行时。生成器已适配 0.3 的 catalog 无行号格式、`interface/type Config extends ...` 链与 `type Config = ...` 别名，以及 `group: true` 行跳过嵌套 schema。
+快照包含：内置 bundle（0.3.0-rc.4 为 `dsh-base`、`dsh-web-app`、`dsh-desktop-host`、`dsh-experimental-auto-review`、`dsh-experimental-plugin-market-bundle`、`dsh-experimental-forge-bundle`、`dsh-subagent-codex`、`dsh-subagent-claude-code`）的 entry/config/disabled（按 profile × OS 求值）、每个 config entry 的顶层字段（kind/default/enum/volatile/secret/tier/description）。0.3.0-rc.4 快照为 221 条目 / 552 字段 / 220 个 desktop-darwin 生效项。升级 DSH 后必须重跑并提交新快照，否则 UI 字段与 schema 校验会落后于运行时。生成器已适配 0.3 的 catalog 无行号格式、`interface/type Config extends ...` 链与 `type Config = ...` 别名，以及 `group: true` 行跳过嵌套 schema。
 
 ### 9.3 前端
 
@@ -335,7 +339,7 @@ cd src-tauri && cargo test -p droidgear-tui
 
 ## 10. 数据来源与再生成
 
-Schema 快照与文档结论来自 DSH 0.3.0-rc.3 源码（`docs/config-catalog.zh.md` 的生成式 TS 声明、八个 bundle 的 patch 文件、各包的 schemastery 定义与 JSDoc）；本机 profile 实测只用于验证行为，不参与生成。
+Schema 快照与文档结论来自 DSH 0.3.0-rc.4 源码（`docs/config-catalog.zh.md` 的生成式 TS 声明、八个 bundle 的 patch 文件、各包的 schemastery 定义与 JSDoc）；本机 profile 实测只用于验证行为，不参与生成。
 
 升级 DSH 后：
 

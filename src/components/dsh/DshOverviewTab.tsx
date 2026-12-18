@@ -49,6 +49,8 @@ export function DshOverviewTab() {
         return t('dsh.warning.DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD.title')
       case 'DSH_CONFIG_AGENT_LOOP_AGENTS':
         return t('dsh.warning.DSH_CONFIG_AGENT_LOOP_AGENTS.title')
+      case 'DSH_CONFIG_CUA_DEFAULT_ENABLED':
+        return t('dsh.warning.DSH_CONFIG_CUA_DEFAULT_ENABLED.title')
       case 'DSH_CONFIG_RENAMED_ENTRY':
         return t('dsh.warning.DSH_CONFIG_RENAMED_ENTRY.title')
       case 'DSH_CONFIG_REMOVED_ENTRY':
@@ -90,6 +92,8 @@ export function DshOverviewTab() {
         return t('dsh.warning.DSH_CONFIG_ACTION_CARDS_LEGACY_FIELD.hint')
       case 'DSH_CONFIG_AGENT_LOOP_AGENTS':
         return t('dsh.warning.DSH_CONFIG_AGENT_LOOP_AGENTS.hint')
+      case 'DSH_CONFIG_CUA_DEFAULT_ENABLED':
+        return t('dsh.warning.DSH_CONFIG_CUA_DEFAULT_ENABLED.hint')
       case 'DSH_CONFIG_RENAMED_ENTRY':
         return t('dsh.warning.DSH_CONFIG_RENAMED_ENTRY.hint')
       case 'DSH_CONFIG_REMOVED_ENTRY':

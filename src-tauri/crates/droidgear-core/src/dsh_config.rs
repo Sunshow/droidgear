@@ -2228,7 +2228,7 @@ mod tests {
         bundles.insert("@deepseek-ai/dsh-web-app".to_string(), web_app);
         SchemaDoc {
             schema_version: 1,
-            dsh_version: "0.3.0-rc.3".to_string(),
+            dsh_version: "0.3.0-rc.4".to_string(),
             bundles,
             entries,
         }
@@ -2723,6 +2723,7 @@ mod tests {
     #[test]
     fn embedded_schema_covers_the_shipped_bundles() {
         let schema = schema();
+        assert_eq!(schema.dsh_version, "0.3.0-rc.4");
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-base"));
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-web-app"));
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-desktop-host"));
