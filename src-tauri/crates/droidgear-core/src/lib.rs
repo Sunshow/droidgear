@@ -2,6 +2,7 @@ pub mod antigravity;
 pub mod antigravity_cli;
 pub mod antigravity_mcp;
 pub mod antigravity_sessions;
+pub mod audio;
 pub mod channel;
 pub mod channel_export;
 pub mod channel_import;

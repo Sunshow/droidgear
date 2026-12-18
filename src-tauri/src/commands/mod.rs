@@ -5,6 +5,7 @@
 
 pub mod antigravity;
 pub mod antigravity_sessions;
+pub mod audio;
 pub mod channel;
 pub mod channel_export;
 pub mod chat;

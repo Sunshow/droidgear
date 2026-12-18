@@ -61,6 +61,10 @@ import {
   isRunningImageTask,
   useImagePlaygroundStore,
 } from '@/store/image-playground-store'
+import {
+  isRunningAudioTask,
+  useAudioPlaygroundStore,
+} from '@/store/audio-playground-store'
 import { useChatPlaygroundStore } from '@/store/chat-playground-store'
 import type { Channel } from '@/lib/bindings'
 import { saveChannelAuth } from '@/lib/channel-utils'
@@ -102,12 +106,16 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
   const imagePlaygroundActiveCount = useImagePlaygroundStore(
     state => state.imageTasks.filter(isRunningImageTask).length
   )
+  const audioPlaygroundActiveCount = useAudioPlaygroundStore(
+    state => state.audioTasks.filter(isRunningAudioTask).length
+  )
   const chatPlaygroundActiveCount = useChatPlaygroundStore(
     state => Object.keys(state.activeRequests).length
   )
   const playgroundActiveCount =
     videoPlaygroundActiveCount +
     imagePlaygroundActiveCount +
+    audioPlaygroundActiveCount +
     chatPlaygroundActiveCount
 
   const [channelDialogOpen, setChannelDialogOpen] = useState(false)
