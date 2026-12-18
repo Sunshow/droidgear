@@ -177,6 +177,11 @@ const ImagePlaygroundPage = lazy(() =>
     default: m.ImagePlaygroundPage,
   }))
 )
+const AudioPlaygroundPage = lazy(() =>
+  import('@/components/playground/audio/AudioPlaygroundPage').then(m => ({
+    default: m.AudioPlaygroundPage,
+  }))
+)
 const ChatPlaygroundPage = lazy(() =>
   import('@/components/playground/chat/ChatPlaygroundPage').then(m => ({
     default: m.ChatPlaygroundPage,
@@ -361,6 +366,7 @@ export function MainWindowContent({
 
     if (currentView === 'playground') {
       if (playgroundSubView === 'image') return <ImagePlaygroundPage />
+      if (playgroundSubView === 'audio') return <AudioPlaygroundPage />
       if (playgroundSubView === 'chat') return <ChatPlaygroundPage />
       return <VideoPlaygroundPage />
     }

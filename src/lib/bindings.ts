@@ -3586,6 +3586,61 @@ async createImageTask(model: ImageModel, taskId: string, prompt: string, size: s
 }
 },
 /**
+ * Loads the audio models configured for the Playground.
+ */
+async loadAudioModels() : Promise<Result<AudioModel[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_audio_models") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Persists the audio models configured for the Playground.
+ */
+async saveAudioModels(models: AudioModel[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_audio_models", { models }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Loads persisted Playground audio tasks.
+ */
+async loadAudioTasks() : Promise<Result<AudioTaskRecord[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_audio_tasks") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Persists Playground audio tasks.
+ */
+async saveAudioTasks(tasks: AudioTaskRecord[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_audio_tasks", { tasks }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Generates, separates or dubs audio with Seed Audio 1.5.
+ */
+async createAudioTask(model: AudioModel, taskId: string, params: AudioTaskParams) : Promise<Result<AudioTaskSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_audio_task", { model, taskId, params }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Loads the chat models configured for the Playground.
  */
 async loadChatModels() : Promise<Result<ChatModel[], string>> {
@@ -3794,6 +3849,109 @@ preferred_terminal?: string | null;
  * Droid launch runtime policy (env hygiene for launched droid sessions).
  */
 droid_run?: DroidRunPreferences | null }
+/**
+ * One generated audio track, surfaced to the UI and stored with the task.
+ */
+export type AudioAsset = { 
+/**
+ * Absolute path of the downloaded file under the playground media
+ * directory. Absent when the upstream only returned a link that could not
+ * be saved.
+ */
+localPath: string | null; 
+/**
+ * Remote URL, kept so the audio can still be played or re-downloaded.
+ */
+url: string | null; mimeType: string; 
+/**
+ * Label returned by the upstream for separation stems, e.g. `vocals`.
+ */
+trackType: string | null; description: string | null }
+/**
+ * Which Seed Audio 1.5 module the form is using.
+ */
+export type AudioMode = 
+/**
+ * Text-to-audio with optional reference audio/video/image.
+ */
+"generate" | 
+/**
+ * Split one source audio into labeled stems.
+ */
+"separate" | 
+/**
+ * Dub a source video into a target language.
+ */
+"dub"
+/**
+ * An audio model configured for the playground.
+ */
+export type AudioModel = { id: string; name: string; modelId: string; source: AudioSource; protocol: AudioProtocol; 
+/**
+ * Editable suggestion lists. Older files may predate them; defaulting
+ * keeps the rest of the file loadable instead of failing the whole list.
+ */
+outputFormats?: string[]; sampleRates?: number[]; targetLanguages?: string[] }
+/**
+ * Audio wire protocol used by a playground model.
+ */
+export type AudioProtocol = 
+/**
+ * Ark Seed Audio 1.5 (`/api/v3/contents/generations`).
+ */
+"seed-audio"
+/**
+ * Where an audio model gets its endpoint and credentials.
+ */
+export type AudioSource = 
+/**
+ * Reuse an existing channel. `token_id` is the token selected when the
+ * model was imported; `None` lets the resolver pick the first active one.
+ */
+{ kind: "channel"; channelId: string; tokenId: number | null } | 
+/**
+ * A standalone endpoint with its own API key.
+ */
+{ kind: "custom"; baseUrl: string; apiKey: string }
+/**
+ * Form values captured when an audio task was submitted.
+ */
+export type AudioTaskParams = { mode: AudioMode; prompt: string; 
+/**
+ * One reference audio per line (URLs or `speaker://` IDs), up to six.
+ */
+referenceAudios: string; referenceVideo: string; referenceImage: string; separateAudio: string; dubVideo: string; targetLanguage: string; outputFormat: string; sampleRate: string; speechRate: string; loudnessRate: string; pitchRate: string; include: string; 
+/**
+ * Empty means default, otherwise `true` or `false`.
+ */
+watermark: string; extraJson: string }
+/**
+ * A playground audio task persisted under
+ * `~/.droidgear/playground/audio_tasks.json`.
+ */
+export type AudioTaskRecord = { id: string; modelId: string; modelName: string; 
+/**
+ * Snapshot of the model at submit time. Custom API keys are stripped on
+ * disk and merged back from `audio_secrets.json` on load.
+ */
+model: AudioModel; params: AudioTaskParams; status: AudioTaskStatus; tracks: AudioAsset[]; 
+/**
+ * Text returned with the audio, e.g. a translation note or warning.
+ */
+responseText: string | null; createdAt: number; completedAt: number | null; error: string | null }
+/**
+ * One protocol result, normalized for the playground UI.
+ */
+export type AudioTaskSnapshot = { tracks: AudioAsset[]; responseText: string | null; 
+/**
+ * Milliseconds since the Unix epoch.
+ */
+completedAt: number }
+/**
+ * Lifecycle of one playground audio task. Generation is a single request, so
+ * a task only stays `running` while the request is in flight.
+ */
+export type AudioTaskStatus = "running" | "completed" | "failed"
 export type AuthProfile = { name: string; label: string; createdAt: string }
 export type AuthProfileState = { active: string | null; profiles: AuthProfile[] }
 /**

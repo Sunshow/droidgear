@@ -2,11 +2,12 @@ use tauri_specta::{collect_commands, Builder};
 
 pub fn generate_bindings() -> Builder<tauri::Wry> {
     use crate::commands::{
-        antigravity, antigravity_sessions, channel, channel_export, chat, claude, claude_settings,
-        codex, codex_auth_profiles, codex_sessions, config, connectivity, copilot, droid_settings,
-        dsh, dsh_config, dsh_sessions, env, factory_auth_profiles, hermes, hermes_sessions, image,
-        mcp, minimax, notifications, omp, omp_sessions, openclaw, opencode, paths, pi, pi_sessions,
-        playground, preferences, recovery, sessions, specs, updater, video, window,
+        antigravity, antigravity_sessions, audio, channel, channel_export, chat, claude,
+        claude_settings, codex, codex_auth_profiles, codex_sessions, config, connectivity, copilot,
+        droid_settings, dsh, dsh_config, dsh_sessions, env, factory_auth_profiles, hermes,
+        hermes_sessions, image, mcp, minimax, notifications, omp, omp_sessions, openclaw, opencode,
+        paths, pi, pi_sessions, playground, preferences, recovery, sessions, specs, updater, video,
+        window,
     };
 
     Builder::<tauri::Wry>::new().commands(collect_commands![
@@ -350,6 +351,11 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         image::load_image_tasks,
         image::save_image_tasks,
         image::create_image_task,
+        audio::load_audio_models,
+        audio::save_audio_models,
+        audio::load_audio_tasks,
+        audio::save_audio_tasks,
+        audio::create_audio_task,
         chat::load_chat_models,
         chat::save_chat_models,
         chat::load_chat_conversations,

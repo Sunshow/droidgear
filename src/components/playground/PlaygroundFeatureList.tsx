@@ -1,11 +1,20 @@
 import { useTranslation } from 'react-i18next'
-import { Clapperboard, ImageIcon, MessageSquare } from 'lucide-react'
+import {
+  AudioLines,
+  Clapperboard,
+  ImageIcon,
+  MessageSquare,
+} from 'lucide-react'
 import { ActionButton } from '@/components/ui/action-button'
 import { isActiveVideoTask, usePlaygroundStore } from '@/store/playground-store'
 import {
   isRunningImageTask,
   useImagePlaygroundStore,
 } from '@/store/image-playground-store'
+import {
+  isRunningAudioTask,
+  useAudioPlaygroundStore,
+} from '@/store/audio-playground-store'
 import { useChatPlaygroundStore } from '@/store/chat-playground-store'
 import { useUIStore } from '@/store/ui-store'
 import { cn } from '@/lib/utils'
@@ -51,6 +60,9 @@ export function PlaygroundFeatureList() {
   const runningImageCount = useImagePlaygroundStore(
     state => state.imageTasks.filter(isRunningImageTask).length
   )
+  const runningAudioCount = useAudioPlaygroundStore(
+    state => state.audioTasks.filter(isRunningAudioTask).length
+  )
   const activeChatCount = useChatPlaygroundStore(
     state => Object.keys(state.activeRequests).length
   )
@@ -71,6 +83,13 @@ export function PlaygroundFeatureList() {
           label={t('playground.features.image')}
           count={runningImageCount}
           onClick={() => setPlaygroundSubView('image')}
+        />
+        <FeatureRow
+          active={playgroundSubView === 'audio'}
+          icon={<AudioLines className="mr-2 h-4 w-4" />}
+          label={t('playground.features.audio')}
+          count={runningAudioCount}
+          onClick={() => setPlaygroundSubView('audio')}
         />
         <FeatureRow
           active={playgroundSubView === 'chat'}
