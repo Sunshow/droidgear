@@ -3346,7 +3346,7 @@ function validateGenerated(context, document) {
   }
   if (fieldCount < 512 || fieldCount > 592) {
     problems.push(
-      `field count ${fieldCount} outside expected ~552 (0.3.0-rc.3 inventory minus nested)`
+      `field count ${fieldCount} outside expected ~552 (0.3.0-rc.4 inventory minus nested)`
     )
   }
 
@@ -3354,7 +3354,7 @@ function validateGenerated(context, document) {
   const desktopDarwin = activeByProfileOs.desktop.darwin.active.size
   if (desktopDarwin !== 220) {
     problems.push(
-      `desktop/darwin active entry count ${desktopDarwin} != 220 (0.3.0-rc.3 baseline)`
+      `desktop/darwin active entry count ${desktopDarwin} != 220 (0.3.0-rc.4 baseline)`
     )
   }
   return { problems, fieldCount, entryCount, rowsWithDisabled, desktopDarwin }

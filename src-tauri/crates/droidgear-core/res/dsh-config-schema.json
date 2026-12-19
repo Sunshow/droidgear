@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "dshVersion": "0.3.0-rc.3",
-  "generatedAt": "2026-12-17",
-  "source": "deepseek-ai/deepseek-harness@dsh-v0.3.0-rc.3",
-  "generator": "node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness-checkout> --version 0.3.0-rc.3  (reads DSH bundle patches + docs/config-catalog.zh.md + schemastery sources; never hand-edit the output)",
+  "dshVersion": "0.3.0-rc.4",
+  "generatedAt": "2026-12-18",
+  "source": "deepseek-ai/deepseek-harness@dsh-v0.3.0-rc.4",
+  "generator": "node scripts/gen-dsh-config-schema.mjs --dsh <deepseek-harness-checkout> --version 0.3.0-rc.4  (reads DSH bundle patches + docs/config-catalog.zh.md + schemastery sources; never hand-edit the output)",
   "bundles": {
     "@deepseek-ai/dsh-base": {
       "entries": [
