@@ -41,6 +41,13 @@ const platformOptions: PlatformOption[] = [
     ext: '',
   },
   {
+    value: 'linux-arm64',
+    label: 'Linux (ARM64)',
+    os: 'linux',
+    arch: 'arm64',
+    ext: '',
+  },
+  {
     value: 'linux-x64',
     label: 'Linux (x64)',
     os: 'linux',
@@ -64,7 +71,7 @@ function getDefaultPlatformValue(
     return systemArch === 'aarch64' ? 'darwin-arm64' : 'darwin-x64'
   }
   if (appPlatform === 'windows') return 'windows-x64'
-  return 'linux-x64'
+  return systemArch === 'aarch64' ? 'linux-arm64' : 'linux-x64'
 }
 
 function buildDownloadUrl(option: PlatformOption, version: string): string {

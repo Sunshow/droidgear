@@ -291,11 +291,12 @@ npm run build
 
 The GitHub Actions release workflow builds for all platforms:
 
-| Platform | Runner           | Output      |
-| -------- | ---------------- | ----------- |
-| macOS    | `macos-latest`   | `.dmg`      |
-| Windows  | `windows-latest` | `.msi`      |
-| Linux    | `ubuntu-22.04`   | `.AppImage` |
+| Platform      | Runner             | Output               |
+| ------------- | ------------------ | -------------------- |
+| macOS         | `macos-latest`     | `.dmg`               |
+| Windows       | `windows-latest`   | `.exe` (NSIS)        |
+| Linux (x64)   | `ubuntu-22.04`     | `.deb` + `.AppImage` |
+| Linux (ARM64) | `ubuntu-22.04-arm` | `.deb` + `.AppImage` |
 
 See `.github/workflows/release.yml` for the full configuration.
 
@@ -310,6 +311,7 @@ workflow does not touch the main tauri/npm pipeline.
 
 ```bash
 just tui-linux           # x86_64-unknown-linux-musl, statically linked, ~7MB
+just tui-linux-arm64     # aarch64-unknown-linux-musl, statically linked, ~7MB
 just tui-windows         # native MSVC
 ```
 
@@ -346,9 +348,11 @@ Linux builds require additional system libraries:
 sudo apt-get update
 sudo apt-get install -y \
   libwebkit2gtk-4.1-dev \
-  libappindicator3-dev \
+  libayatana-appindicator3-dev \
   librsvg2-dev \
-  patchelf
+  patchelf \
+  xdg-utils \
+  file
 ```
 
 ## CSS Considerations

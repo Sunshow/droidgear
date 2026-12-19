@@ -70,8 +70,11 @@ jobs:
             args: '--bundles nsis --target x86_64-pc-windows-msvc --config src-tauri/tauri.windows.conf.json'
             target: 'x86_64-pc-windows-msvc'
           - platform: 'ubuntu-22.04'
-            args: '--bundles appimage --target x86_64-unknown-linux-gnu'
+            args: '--bundles deb,appimage --target x86_64-unknown-linux-gnu'
             target: 'x86_64-unknown-linux-gnu'
+          - platform: 'ubuntu-22.04-arm'
+            args: '--bundles deb,appimage --target aarch64-unknown-linux-gnu'
+            target: 'aarch64-unknown-linux-gnu'
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -94,10 +97,10 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils file
 
       - name: Install frontend dependencies
         run: npm ci
@@ -108,6 +111,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          NO_STRIP: 'true'
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           includeUpdaterJson: false
@@ -243,10 +248,13 @@ jobs:
           PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           declare -A PLATFORM_MAP=(
-            ["_aarch64.app.tar.gz.sig"]="darwin-aarch64"
-            ["_x64.app.tar.gz.sig"]="darwin-x86_64"
-            ["_amd64.AppImage.tar.gz.sig"]="linux-x86_64"
-            ["_x64-setup.msi.zip.sig"]="windows-x86_64"
+            ["_aarch64.app.tar.gz.sig"]="darwin-aarch64 darwin-aarch64-app"
+            ["_x64.app.tar.gz.sig"]="darwin-x86_64 darwin-x86_64-app"
+            ["_amd64.AppImage.sig"]="linux-x86_64 linux-x86_64-appimage"
+            ["_amd64.deb.sig"]="linux-x86_64-deb"
+            ["_aarch64.AppImage.sig"]="linux-aarch64 linux-aarch64-appimage"
+            ["_arm64.deb.sig"]="linux-aarch64-deb"
+            ["_x64-setup.exe.sig"]="windows-x86_64 windows-x86_64-nsis"
           )
 
           ASSETS_JSON=$(gh api "repos/${REPO}/releases/${RELEASE_ID}/assets" --paginate)
@@ -254,14 +262,14 @@ jobs:
           PLATFORMS_JSON="{}"
 
           for pattern in "${!PLATFORM_MAP[@]}"; do
-            platform="${PLATFORM_MAP[$pattern]}"
+            platforms_list="${PLATFORM_MAP[$pattern]}"
 
             sig_entry=$(echo "$ASSETS_JSON" | jq -r \
               --arg pat "$pattern" \
               '.[] | select(.name | endswith($pat)) | "\(.id) \(.name)"' | head -1)
 
             if [ -z "$sig_entry" ]; then
-              echo "Warning: no sig file for pattern $pattern ($platform), skipping"
+              echo "Warning: no sig file for pattern $pattern ($platforms_list), skipping"
               continue
             fi
 
@@ -273,11 +281,13 @@ jobs:
               -H "Accept: application/octet-stream" > "/tmp/${sig_file}"
             SIGNATURE=$(cat "/tmp/${sig_file}")
 
-            PLATFORMS_JSON=$(echo "$PLATFORMS_JSON" | jq \
-              --arg platform "$platform" \
-              --arg url "${BASE_URL}/${updater_file}" \
-              --arg signature "$SIGNATURE" \
-              '. + {($platform): {"url": $url, "signature": $signature}}')
+            for platform in $platforms_list; do
+              PLATFORMS_JSON=$(echo "$PLATFORMS_JSON" | jq \
+                --arg platform "$platform" \
+                --arg url "${BASE_URL}/${updater_file}" \
+                --arg signature "$SIGNATURE" \
+                '. + {($platform): {"url": $url, "signature": $signature}}')
+            done
           done
 
           jq -n \

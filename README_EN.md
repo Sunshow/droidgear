@@ -16,9 +16,18 @@ Downloaded apps may be blocked by Gatekeeper since they are not signed by Apple.
 xattr -cr /Applications/DroidGear.app
 ```
 
-### Windows / Linux
+### Windows
 
 Run the installer directly.
+
+### Linux (x86_64 / ARM64)
+
+Available as `.deb` (recommended for Ubuntu / Debian) and `.AppImage`:
+
+```bash
+# Ubuntu / Debian (_amd64.deb for x64, _arm64.deb for ARM64)
+sudo apt install ./DroidGear_*_arm64.deb
+```
 
 ## Features
 
@@ -215,8 +224,8 @@ Download the `droidgear-tui` binary for your platform from [Releases](https://gi
 
 - macOS (Apple Silicon): `droidgear-tui-*-aarch64-apple-darwin.tar.gz`
 - macOS (Intel): `droidgear-tui-*-x86_64-apple-darwin.tar.gz`
-- Linux: `droidgear-tui-*-x86_64-unknown-linux-gnu.tar.gz`
-- Windows: `droidgear-tui-*-x86_64-pc-windows-msvc.zip`
+- Linux (ARM64): `droidgear-tui-*-aarch64-unknown-linux-gnu.tar.gz`
+- Linux (x64): `droidgear-tui-*-x86_64-unknown-linux-gnu.tar.gz`
 - Windows: `droidgear-tui-*-x86_64-pc-windows-msvc.zip`
 
 Extract and place the binary in your PATH (e.g., `/usr/local/bin`).

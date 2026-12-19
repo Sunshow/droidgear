@@ -16,9 +16,18 @@
 xattr -cr /Applications/DroidGear.app
 ```
 
-### Windows / Linux
+### Windows
 
 直接运行安装程序即可。
+
+### Linux（x86_64 / ARM64）
+
+支持 `.deb`（Ubuntu / Debian 推荐）和 `.AppImage` 两种包格式：
+
+```bash
+# Ubuntu / Debian（x64 用 _amd64.deb，ARM64 用 _arm64.deb）
+sudo apt install ./DroidGear_*_arm64.deb
+```
 
 ## 功能特性
 
@@ -215,7 +224,8 @@ DroidGear TUI 是专为 SSH 和无桌面环境设计的终端界面版本，与�
 
 - macOS (Apple Silicon): `droidgear-tui-*-aarch64-apple-darwin.tar.gz`
 - macOS (Intel): `droidgear-tui-*-x86_64-apple-darwin.tar.gz`
-- Linux: `droidgear-tui-*-x86_64-unknown-linux-gnu.tar.gz`
+- Linux (ARM64): `droidgear-tui-*-aarch64-unknown-linux-gnu.tar.gz`
+- Linux (x64): `droidgear-tui-*-x86_64-unknown-linux-gnu.tar.gz`
 - Windows: `droidgear-tui-*-x86_64-pc-windows-msvc.zip`
 
 解压后将二进制文件放到 PATH 路径下（如 `/usr/local/bin`）。

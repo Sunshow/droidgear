@@ -11,14 +11,20 @@ tui-windows:
     mkdir -p dist/tui/x86_64-pc-windows-msvc
     cp src-tauri/target/release/droidgear-tui.exe dist/tui/x86_64-pc-windows-msvc/
 
-# Static musl build via cargo-zigbuild (no Linux machine needed)
+# Static musl x86_64 build via cargo-zigbuild (no Linux machine needed)
 tui-linux:
     cd src-tauri && cargo zigbuild -p droidgear-tui --target x86_64-unknown-linux-musl --release
     mkdir -p dist/tui/x86_64-unknown-linux-musl
     cp src-tauri/target/x86_64-unknown-linux-musl/release/droidgear-tui dist/tui/x86_64-unknown-linux-musl/
 
+# Static musl ARM64 build via cargo-zigbuild (no Linux machine needed)
+tui-linux-arm64:
+    cd src-tauri && cargo zigbuild -p droidgear-tui --target aarch64-unknown-linux-musl --release
+    mkdir -p dist/tui/aarch64-unknown-linux-musl
+    cp src-tauri/target/aarch64-unknown-linux-musl/release/droidgear-tui dist/tui/aarch64-unknown-linux-musl/
+
 # Everything buildable from the current host (macOS excluded: needs Apple SDK)
-tui-all: tui-windows tui-linux
+tui-all: tui-windows tui-linux tui-linux-arm64
     @echo "--- built ---"
     @ls -lh dist/tui/*/droidgear-tui*
 

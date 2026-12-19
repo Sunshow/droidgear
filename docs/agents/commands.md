@@ -65,6 +65,7 @@ optional (faster rebuilds only) — see below.
 ```bash
 just                     # List available recipes
 just tui-linux           # Static musl single binary (x86_64-unknown-linux-musl)
+just tui-linux-arm64     # Static musl single binary (aarch64-unknown-linux-musl)
 just tui-windows         # Native MSVC build
 just tui-all             # Everything buildable from current host
 just tui-clean           # Remove dist/tui/ artifacts only
@@ -115,7 +116,8 @@ npm run rust:bindings    # Regenerate tauri-specta TypeScript bindings
 | Build | `npm run build` | TypeScript check + Vite build |
 | Build | `npm run tauri:build` | Tauri production build |
 | Build | `npm run tui:build` | TUI release build |
-| Build | `just tui-linux` | TUI static musl binary via zig |
+| Build | `just tui-linux` | TUI static musl x86_64 binary via zig |
+| Build | `just tui-linux-arm64` | TUI static musl ARM64 binary via zig |
 | Check | `npm run tui:check` | TUI compile check |
 | Run | `npm run tui` | Run TUI |
 | Quality | `npm run check:all` | Full check suite |
