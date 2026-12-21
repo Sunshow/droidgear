@@ -50,6 +50,20 @@ pub async fn save_model_favorites(favorites: Vec<String>) -> Result<(), String> 
     droidgear_core::factory_settings::save_model_favorites(favorites)
 }
 
+/// Loads favoriteAgents from ~/.droidgear/settings.json.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_favorite_agents() -> Result<Vec<String>, String> {
+    droidgear_core::agent_favorites::get_favorite_agents()
+}
+
+/// Saves favoriteAgents to ~/.droidgear/settings.json (preserves other fields).
+#[tauri::command]
+#[specta::specta]
+pub async fn save_favorite_agents(favorites: Vec<String>) -> Result<(), String> {
+    droidgear_core::agent_favorites::save_favorite_agents(favorites)
+}
+
 /// Checks if legacy config.json exists and settings.json has customModels
 #[tauri::command]
 #[specta::specta]

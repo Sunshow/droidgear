@@ -342,7 +342,7 @@ pub(super) fn run_select_action(
                 return Ok(());
             };
             if let Some((_, screen)) = app::App::nav_targets().iter().find(|(l, _)| *l == label) {
-                app.nav_index = app::App::group_of_screen(*screen).unwrap_or(0);
+                app.nav_index = app.ordered_group_of_screen(*screen).unwrap_or(0);
                 app.screen = *screen;
                 app.clear_toast();
                 refresh_screen_data(app);

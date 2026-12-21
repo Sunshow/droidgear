@@ -1,3 +1,4 @@
+pub mod agent_favorites;
 pub mod antigravity;
 pub mod antigravity_cli;
 pub mod antigravity_mcp;

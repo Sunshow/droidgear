@@ -1,22 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Server,
-  Bot,
-  Terminal,
-  Code,
-  Feather,
-  ChevronDown,
-  Check,
-  Cog,
-  Cpu,
-  CircuitBoard,
-  BotMessageSquare,
-  FlaskConical,
-  Sparkles,
-  Orbit,
-} from 'lucide-react'
+import { Server, ChevronDown, Check, FlaskConical, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import {
+  getCodingAgentMeta,
+  partitionCodingAgents,
+  type CodingAgentMeta,
+} from '@/lib/coding-agents'
+import { AgentIcon } from '@/components/icons/AgentIcon'
 import { ActionButton } from '@/components/ui/action-button'
 import { ActionDropdownMenuItem } from '@/components/ui/action-dropdown-menu-item'
 import {
@@ -32,6 +23,8 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 // Import directly from individual files (not barrel indexes) so that page
@@ -123,76 +116,104 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
   const [pendingView, setPendingView] = useState<NavigationView | null>(null)
   const [dropdownOpen, setDropdownOpen] = useState(false)
 
-  // Get lastToolView from store (automatically updated when switching to droid/opencode)
+  // Get lastToolView & favoriteAgents from store
   const lastToolView = useUIStore(state => state.lastToolView)
+  const favoriteAgents = useUIStore(state => state.favoriteAgents)
+  const loadFavoriteAgents = useUIStore(state => state.loadFavoriteAgents)
+  const toggleFavoriteAgent = useUIStore(state => state.toggleFavoriteAgent)
+
+  useEffect(() => {
+    void loadFavoriteAgents()
+  }, [loadFavoriteAgents])
+
+  const activeAgent = getCodingAgentMeta(lastToolView)
+  const { favorites: favoriteAgentItems, others: otherAgentItems } =
+    partitionCodingAgents(favoriteAgents)
 
   // Shared content for tool button
   const toolButtonContent = (
     <>
-      {lastToolView === 'opencode' ? (
-        <>
-          <Terminal className="h-4 w-4 mr-2" />
-          {t('sidebar.opencode')}
-        </>
-      ) : lastToolView === 'codex' ? (
-        <>
-          <Code className="h-4 w-4 mr-2" />
-          {t('sidebar.codex')}
-        </>
-      ) : lastToolView === 'claude' ? (
-        <>
-          <Feather className="h-4 w-4 mr-2" />
-          {t('sidebar.claude')}
-        </>
-      ) : lastToolView === 'openclaw' ? (
-        <>
-          <Cog className="h-4 w-4 mr-2" />
-          {t('sidebar.openclaw')}
-        </>
-      ) : lastToolView === 'hermes' ? (
-        <>
-          <Cpu className="h-4 w-4 mr-2" />
-          {t('sidebar.hermes')}
-        </>
-      ) : lastToolView === 'pi' ? (
-        <>
-          <CircuitBoard className="h-4 w-4 mr-2" />
-          {t('sidebar.pi')}
-        </>
-      ) : lastToolView === 'omp' ? (
-        <>
-          <CircuitBoard className="h-4 w-4 mr-2" />
-          {t('sidebar.omp')}
-        </>
-      ) : lastToolView === 'copilot' ? (
-        <>
-          <BotMessageSquare className="h-4 w-4 mr-2" />
-          {t('sidebar.copilot')}
-        </>
-      ) : lastToolView === 'dsh' ? (
-        <>
-          <CircuitBoard className="h-4 w-4 mr-2" />
-          {t('sidebar.dsh')}
-        </>
-      ) : lastToolView === 'minimax' ? (
-        <>
-          <Sparkles className="h-4 w-4 mr-2" />
-          {t('sidebar.minimax')}
-        </>
-      ) : lastToolView === 'antigravity' ? (
-        <>
-          <Orbit className="h-4 w-4 mr-2" />
-          {t('sidebar.antigravity')}
-        </>
-      ) : (
-        <>
-          <Bot className="h-4 w-4 mr-2" />
-          {t('sidebar.droid')}
-        </>
-      )}
-      <ChevronDown className="h-3 w-3 ml-1" />
+      <AgentIcon agent={activeAgent.id} className="mr-2 size-4" />
+      <span className="truncate">{t(activeAgent.labelKey)}</span>
+      <ChevronDown className="ml-1 size-3 shrink-0 opacity-70" />
     </>
   )
+
+  const renderAgentMenuItem = (agent: CodingAgentMeta, isFavorite: boolean) => {
+    const isSelected = lastToolView === agent.id
+    const agentLabel = t(agent.labelKey)
+    const starLabel = t(
+      isFavorite ? 'sidebar.unfavoriteAgent' : 'sidebar.favoriteAgent',
+      { name: agentLabel }
+    )
+
+    return (
+      <ActionDropdownMenuItem
+        key={agent.id}
+        onClick={() => {
+          handleViewChange(agent.id)
+          setDropdownOpen(false)
+        }}
+        onSelect={() => {
+          handleViewChange(agent.id)
+          setDropdownOpen(false)
+        }}
+        className={cn(
+          'group/agent flex items-center gap-2.5 rounded-md px-2 py-1.5',
+          isSelected && 'bg-accent/50 font-medium text-foreground'
+        )}
+      >
+        <AgentIcon agent={agent.id} />
+        <span className="flex-1 truncate">{agentLabel}</span>
+        <span className="ml-auto flex items-center gap-1">
+          {isSelected && <Check className="size-3.5 shrink-0 text-primary" />}
+          <button
+            type="button"
+            aria-label={starLabel}
+            title={starLabel}
+            aria-pressed={isFavorite}
+            onPointerDown={e => {
+              e.stopPropagation()
+            }}
+            onPointerUp={e => {
+              e.stopPropagation()
+            }}
+            onMouseDown={e => {
+              e.preventDefault()
+              e.stopPropagation()
+              void toggleFavoriteAgent(agent.id)
+            }}
+            onClick={e => {
+              e.preventDefault()
+              e.stopPropagation()
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                e.stopPropagation()
+                void toggleFavoriteAgent(agent.id)
+              }
+            }}
+            className={cn(
+              'pointer-events-auto -mr-0.5 flex size-5 shrink-0 items-center justify-center rounded transition-all',
+              isFavorite
+                ? 'text-amber-500 opacity-100 hover:bg-amber-500/15 dark:text-amber-400'
+                : 'text-muted-foreground/50 opacity-0 group-hover/agent:opacity-100 group-data-[highlighted]/agent:opacity-100 focus-visible:opacity-100 hover:bg-muted hover:text-amber-500'
+            )}
+          >
+            <Star
+              className={cn(
+                'size-3.5',
+                isFavorite
+                  ? 'fill-current text-amber-500 dark:text-amber-400'
+                  : 'text-current'
+              )}
+            />
+          </button>
+        </span>
+      </ActionDropdownMenuItem>
+    )
+  }
 
   const handleViewChange = (view: NavigationView) => {
     if (view === currentView) return
@@ -302,149 +323,34 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
                 {toolButtonContent}
               </ActionButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('droid')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Bot className="h-4 w-4 mr-2" />
-                {t('sidebar.droid')}
-                {lastToolView === 'droid' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('opencode')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Terminal className="h-4 w-4 mr-2" />
-                {t('sidebar.opencode')}
-                {lastToolView === 'opencode' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('codex')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Code className="h-4 w-4 mr-2" />
-                {t('sidebar.codex')}
-                {lastToolView === 'codex' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('claude')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Feather className="h-4 w-4 mr-2" />
-                {t('sidebar.claude')}
-                {lastToolView === 'claude' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('openclaw')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Cog className="h-4 w-4 mr-2" />
-                {t('sidebar.openclaw')}
-                {lastToolView === 'openclaw' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('hermes')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Cpu className="h-4 w-4 mr-2" />
-                {t('sidebar.hermes')}
-                {lastToolView === 'hermes' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('pi')
-                  setDropdownOpen(false)
-                }}
-              >
-                <CircuitBoard className="h-4 w-4 mr-2" />
-                {t('sidebar.pi')}
-                {lastToolView === 'pi' && <Check className="h-4 w-4 ml-auto" />}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('omp')
-                  setDropdownOpen(false)
-                }}
-              >
-                <CircuitBoard className="h-4 w-4 mr-2" />
-                {t('sidebar.omp')}
-                {lastToolView === 'omp' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('copilot')
-                  setDropdownOpen(false)
-                }}
-              >
-                <BotMessageSquare className="mr-2 h-4 w-4" />
-                {t('sidebar.copilot')}
-                {lastToolView === 'copilot' && (
-                  <Check className="ml-auto h-4 w-4" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('dsh')
-                  setDropdownOpen(false)
-                }}
-              >
-                <CircuitBoard className="h-4 w-4 mr-2" />
-                {t('sidebar.dsh')}
-                {lastToolView === 'dsh' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('minimax')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Sparkles className="h-4 w-4 mr-2" />
-                {t('sidebar.minimax')}
-                {lastToolView === 'minimax' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
-              <ActionDropdownMenuItem
-                onClick={() => {
-                  handleViewChange('antigravity')
-                  setDropdownOpen(false)
-                }}
-              >
-                <Orbit className="h-4 w-4 mr-2" />
-                {t('sidebar.antigravity')}
-                {lastToolView === 'antigravity' && (
-                  <Check className="h-4 w-4 ml-auto" />
-                )}
-              </ActionDropdownMenuItem>
+            <DropdownMenuContent
+              align="start"
+              className="w-52 p-1.5"
+              onCloseAutoFocus={e => e.preventDefault()}
+            >
+              {favoriteAgentItems.length > 0 ? (
+                <>
+                  <DropdownMenuLabel className="px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80">
+                    {t('sidebar.favoritesSection')}
+                  </DropdownMenuLabel>
+                  {favoriteAgentItems.map(agent =>
+                    renderAgentMenuItem(agent, true)
+                  )}
+                  {otherAgentItems.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator className="my-1" />
+                      <DropdownMenuLabel className="px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80">
+                        {t('sidebar.otherAgentsSection')}
+                      </DropdownMenuLabel>
+                      {otherAgentItems.map(agent =>
+                        renderAgentMenuItem(agent, false)
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                otherAgentItems.map(agent => renderAgentMenuItem(agent, false))
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

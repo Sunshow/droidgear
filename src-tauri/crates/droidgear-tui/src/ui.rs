@@ -359,12 +359,23 @@ pub fn draw(frame: &mut Frame, app: &app::App) {
 
 fn draw_nav(frame: &mut Frame, app: &app::App, area: Rect) {
     let t = theme();
-    let groups = app::App::nav_groups();
+    let groups = app.ordered_nav_groups();
     let mut items: Vec<ListItem> = Vec::new();
     // Rendered list row for each group: separators shift rows, but the
     // selection (nav_index) indexes groups, so map group -> rendered row.
     let mut rendered: Vec<usize> = Vec::with_capacity(groups.len());
     for (i, group) in groups.iter().enumerate() {
+        let is_fav = !group.system && app.is_favorite_agent(group.id);
+        let prev_is_fav = i > 0 && !groups[i - 1].system && app.is_favorite_agent(groups[i - 1].id);
+
+        // Subtle divider between pinned favorite coding agents and the rest.
+        if !group.system && !is_fav && prev_is_fav {
+            items.push(ListItem::new(Line::from(Span::styled(
+                "┄".repeat(area.width.saturating_sub(2) as usize),
+                t.dim_style(),
+            ))));
+        }
+
         // Separator before the first system group (global features such as
         // Channels and Paths, set apart from the tool groups).
         if group.system && i > 0 && !groups[i - 1].system {
@@ -379,7 +390,15 @@ fn draw_nav(frame: &mut Frame, app: &app::App, area: Rect) {
         } else {
             group.label.to_string()
         };
-        items.push(ListItem::new(Line::from(label)));
+        let line = if is_fav {
+            Line::from(vec![
+                Span::styled("★ ", t.warning_fg_style()),
+                Span::raw(label),
+            ])
+        } else {
+            Line::from(label)
+        };
+        items.push(ListItem::new(line));
     }
 
     let on_nav = app.screen == app::Screen::Main || app.screen == app::Screen::FeatureList;
@@ -466,6 +485,7 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
 fn draw_home(frame: &mut Frame, area: Rect) {
     let text = vec![
         help_line("Enter: open group"),
+        help_line("f: toggle favorite"),
         help_line("s: module picker"),
         help_line("Up/Down: navigate"),
         help_line("q: quit"),
@@ -483,7 +503,8 @@ fn draw_feature_list(frame: &mut Frame, app: &app::App, area: Rect) {
         .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
         .split(area);
 
-    let Some(group) = app::App::nav_groups().get(app.nav_index) else {
+    let ordered_groups = app.ordered_nav_groups();
+    let Some(group) = ordered_groups.get(app.nav_index).copied() else {
         let p = Paragraph::new(vec![Line::from(Span::styled(
             "No group selected",
             t.warning_style(),

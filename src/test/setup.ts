@@ -262,6 +262,8 @@ vi.mock('@/lib/tauri-bindings', () => ({
     removeDroidTrustedFolders: vi
       .fn()
       .mockResolvedValue({ status: 'ok', data: null }),
+    getFavoriteAgents: vi.fn().mockResolvedValue({ status: 'ok', data: [] }),
+    saveFavoriteAgents: vi.fn().mockResolvedValue({ status: 'ok', data: null }),
   },
   unwrapResult: vi.fn((result: { status: string; data?: unknown }) => {
     if (result.status === 'ok') return result.data

@@ -1,34 +1,16 @@
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
+import {
+  isCodingAgentId,
+  normalizeFavoriteAgentIds,
+  type ToolView,
+} from '@/lib/coding-agents'
+import { logger } from '@/lib/logger'
+import { commands } from '@/lib/tauri-bindings'
 
-type NavigationView =
-  | 'droid'
-  | 'channels'
-  | 'opencode'
-  | 'codex'
-  | 'claude'
-  | 'openclaw'
-  | 'hermes'
-  | 'pi'
-  | 'omp'
-  | 'copilot'
-  | 'dsh'
-  | 'minimax'
-  | 'antigravity'
-  | 'playground'
-type ToolView =
-  | 'droid'
-  | 'opencode'
-  | 'codex'
-  | 'claude'
-  | 'openclaw'
-  | 'hermes'
-  | 'pi'
-  | 'omp'
-  | 'copilot'
-  | 'dsh'
-  | 'minimax'
-  | 'antigravity'
+export type { ToolView } from '@/lib/coding-agents'
+
+type NavigationView = ToolView | 'channels' | 'playground'
 export type DroidSubView =
   | 'models'
   | 'settings'
@@ -71,6 +53,7 @@ interface UIState {
   preferencesOpen: boolean
   currentView: NavigationView
   lastToolView: ToolView
+  favoriteAgents: ToolView[]
   droidSubView: DroidSubView
   codexSubView: CodexSubView
   opencodeSubView: OpenCodeSubView
@@ -99,6 +82,8 @@ interface UIState {
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
   setCurrentView: (view: NavigationView) => void
+  loadFavoriteAgents: () => Promise<void>
+  toggleFavoriteAgent: (agent: ToolView) => Promise<void>
   setDroidSubView: (view: DroidSubView) => void
   setCodexSubView: (view: CodexSubView) => void
   setOpenCodeSubView: (view: OpenCodeSubView) => void
@@ -125,12 +110,13 @@ interface UIState {
 export const useUIStore = create<UIState>()(
   devtools(
     persist(
-      set => ({
+      (set, get) => ({
         leftSidebarVisible: true,
         commandPaletteOpen: false,
         preferencesOpen: false,
         currentView: 'droid',
         lastToolView: 'droid',
+        favoriteAgents: [],
         droidSubView: 'models',
         codexSubView: 'providers',
         opencodeSubView: 'providers',
@@ -194,25 +180,41 @@ export const useUIStore = create<UIState>()(
               channelsSubView:
                 view === 'channels' ? state.channelsSubView : 'detail',
               // Update lastToolView when switching tools
-              lastToolView:
-                view === 'droid' ||
-                view === 'opencode' ||
-                view === 'codex' ||
-                view === 'claude' ||
-                view === 'openclaw' ||
-                view === 'hermes' ||
-                view === 'pi' ||
-                view === 'omp' ||
-                view === 'copilot' ||
-                view === 'dsh' ||
-                view === 'minimax' ||
-                view === 'antigravity'
-                  ? view
-                  : state.lastToolView,
+              lastToolView: isCodingAgentId(view) ? view : state.lastToolView,
             }),
             undefined,
             'setCurrentView'
           ),
+
+        loadFavoriteAgents: async () => {
+          const result = await commands.getFavoriteAgents()
+          if (result.status === 'ok') {
+            set(
+              { favoriteAgents: normalizeFavoriteAgentIds(result.data) },
+              undefined,
+              'loadFavoriteAgents'
+            )
+          } else {
+            logger.warn('Failed to load favorite agents', {
+              error: result.error,
+            })
+          }
+        },
+
+        toggleFavoriteAgent: async agent => {
+          const current = get().favoriteAgents
+          const next = current.includes(agent)
+            ? current.filter(item => item !== agent)
+            : [...current, agent]
+          set({ favoriteAgents: next }, undefined, 'toggleFavoriteAgent')
+
+          const result = await commands.saveFavoriteAgents(next)
+          if (result.status === 'error') {
+            logger.error('Failed to save favorite agents', {
+              error: result.error,
+            })
+          }
+        },
 
         setDroidSubView: view =>
           set({ droidSubView: view }, undefined, 'setDroidSubView'),
@@ -295,6 +297,7 @@ export const useUIStore = create<UIState>()(
           lastSpecExportPath: state.lastSpecExportPath,
           currentView: state.currentView,
           lastToolView: state.lastToolView,
+          favoriteAgents: state.favoriteAgents,
           leftSidebarVisible: state.leftSidebarVisible,
         }),
       }

@@ -164,6 +164,28 @@ async saveModelFavorites(favorites: string[]) : Promise<Result<null, string>> {
 }
 },
 /**
+ * Loads favoriteAgents from ~/.droidgear/settings.json.
+ */
+async getFavoriteAgents() : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_favorite_agents") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves favoriteAgents to ~/.droidgear/settings.json (preserves other fields).
+ */
+async saveFavoriteAgents(favorites: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_favorite_agents", { favorites }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Checks if legacy config.json exists and settings.json has customModels
  */
 async checkLegacyConfig() : Promise<Result<boolean, string>> {
