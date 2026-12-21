@@ -160,13 +160,13 @@ export function FactoryAuthPage() {
         </div>
 
         {/* Profile List */}
-        <Card>
-          <CardHeader className="pb-3">
+        <Card className="py-3.5 gap-2.5">
+          <CardHeader className="px-4 pb-0">
             <CardTitle className="text-base">
               {t('factoryAuth.profiles.title')}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4">
             {!state?.profiles?.length ? (
               <p className="text-sm text-muted-foreground py-4 text-center">
                 {t('factoryAuth.profiles.empty')}

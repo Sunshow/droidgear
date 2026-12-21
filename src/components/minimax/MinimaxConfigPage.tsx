@@ -288,13 +288,13 @@ export function MinimaxConfigPage() {
       <div className="flex-1 overflow-auto p-4 space-y-4">
         <ConfigStatus status={configStatus} />
         {/* Runtime settings */}
-        <Card>
-          <CardHeader className="pb-3">
+        <Card className="py-3.5 gap-2.5">
+          <CardHeader className="px-4 pb-0">
             <CardTitle className="text-base">
               {t('minimax.runtime.title')}
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="px-4 space-y-3">
             <div className="space-y-1">
               <div
                 role="group"
@@ -460,8 +460,8 @@ export function MinimaxConfigPage() {
           </CardContent>
         </Card>
         {/* Providers */}
-        <Card>
-          <CardHeader className="pb-3">
+        <Card className="py-3.5 gap-2.5">
+          <CardHeader className="px-4 pb-0">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">
                 {t('minimax.providers.title')}
@@ -482,7 +482,7 @@ export function MinimaxConfigPage() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="px-4 space-y-2">
             <TooltipProvider>
               {providers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
@@ -508,8 +508,8 @@ export function MinimaxConfigPage() {
         </Card>
 
         {/* mcode CLI */}
-        <Card>
-          <CardHeader className="pb-3">
+        <Card className="py-3.5 gap-2.5">
+          <CardHeader className="px-4 pb-0">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">
                 {t('minimax.cli.title')}
@@ -525,7 +525,7 @@ export function MinimaxConfigPage() {
               </Button>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="px-4 space-y-3">
             <div className="flex items-center gap-2 text-sm">
               {cliStatus?.installed ? (
                 <Check className="h-4 w-4 text-green-600 dark:text-green-400" />

@@ -165,7 +165,7 @@ export function ConnectivityPanel({
   }
 
   return (
-    <Card className="h-full flex flex-col border-0 rounded-none">
+    <Card className="h-full flex flex-col border-0 rounded-none py-0 gap-0">
       <div className="flex items-center justify-between p-4 border-b">
         <div className="flex items-center gap-2">
           <Wifi className="h-5 w-5" />

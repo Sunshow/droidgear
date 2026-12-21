@@ -849,8 +849,8 @@ export function OmpConfigPage() {
 
         {/* Model Roles */}
         {currentProfile && (
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="py-3.5 gap-2.5">
+            <CardHeader className="px-4 pb-0">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base">
                   {t('omp.modelRoles.title')}
@@ -866,7 +866,7 @@ export function OmpConfigPage() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="px-4 space-y-3">
               <p className="text-xs text-muted-foreground">
                 {t('omp.roles.hint')}
               </p>
@@ -932,8 +932,8 @@ export function OmpConfigPage() {
         )}
 
         {/* Providers */}
-        <Card>
-          <CardHeader className="pb-3">
+        <Card className="py-3.5 gap-2.5">
+          <CardHeader className="px-4 pb-0">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">
                 {t('omp.providers.title')}
@@ -954,7 +954,7 @@ export function OmpConfigPage() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="px-4 space-y-2">
             <TooltipProvider>
               {customProviders.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
@@ -979,13 +979,13 @@ export function OmpConfigPage() {
 
         {/* Live Config Preview */}
         {liveConfig && (
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="py-3.5 gap-2.5">
+            <CardHeader className="px-4 pb-0">
               <CardTitle className="text-base">
                 {t('omp.liveConfig.title')}
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2 text-sm">
+            <CardContent className="px-4 space-y-2 text-sm">
               {liveConfig.agentConfig?.modelRoles && (
                 <div>
                   <span className="font-medium">

@@ -242,7 +242,7 @@ function ModelSelect({
   const grouped = groupModelOptions(models)
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">
         {label}
       </Label>
@@ -252,7 +252,7 @@ function ModelSelect({
           onChange(next === UNSET_VALUE ? undefined : next)
         }
       >
-        <SelectTrigger id={id} aria-label={label} className="w-full h-9">
+        <SelectTrigger id={id} aria-label={label} size="sm" className="w-full">
           <SelectValue
             placeholder={
               loading
@@ -859,10 +859,10 @@ export function AntigravityConfigPage() {
             </div>
 
             {/* Tab 1: CLI Settings */}
-            <TabsContent value="cli" className="space-y-4 mt-0">
+            <TabsContent value="cli" className="space-y-3 mt-0">
               {/* Models & Orchestrator */}
-              <Card>
-                <CardHeader className="py-3 px-4 flex flex-row items-center justify-between space-y-0">
+              <Card className="py-0 gap-0">
+                <CardHeader className="px-3.5 pt-2.5 pb-2 flex flex-row items-center justify-between space-y-0">
                   <div className="flex items-center gap-2">
                     <Cpu className="h-4 w-4 text-muted-foreground" />
                     <CardTitle className="text-sm font-medium">
@@ -900,8 +900,8 @@ export function AntigravityConfigPage() {
                     </TooltipContent>
                   </Tooltip>
                 </CardHeader>
-                <CardContent className="px-4 pb-4 pt-1">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <CardContent className="px-3.5 pb-3 pt-0">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <ModelSelect
                       id="agy-model"
                       label={t('antigravity.cli.defaultModel')}
@@ -940,16 +940,16 @@ export function AntigravityConfigPage() {
               </Card>
 
               {/* Safety & Execution */}
-              <Card>
-                <CardHeader className="py-3 px-4 flex flex-row items-center gap-2 space-y-0">
+              <Card className="py-0 gap-0">
+                <CardHeader className="px-3.5 pt-2.5 pb-2 flex flex-row items-center gap-2 space-y-0">
                   <Shield className="h-4 w-4 text-muted-foreground" />
                   <CardTitle className="text-sm font-medium">
                     {t('antigravity.cli.safetySection')}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="px-4 pb-4 pt-1 space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="space-y-1.5">
+                <CardContent className="px-3.5 pb-3 pt-0 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="space-y-1">
                       <Label className="text-xs font-medium text-muted-foreground">
                         {t('antigravity.cli.agentMode')}
                       </Label>
@@ -967,7 +967,7 @@ export function AntigravityConfigPage() {
                           })
                         }
                       >
-                        <SelectTrigger className="w-full h-9">
+                        <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -980,7 +980,7 @@ export function AntigravityConfigPage() {
                       </Select>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <Label className="text-xs font-medium text-muted-foreground">
                         {t('antigravity.cli.toolPermission')}
                       </Label>
@@ -990,7 +990,7 @@ export function AntigravityConfigPage() {
                           setCliDraft({ ...cliDraft, toolPermission: val })
                         }
                       >
-                        <SelectTrigger className="w-full h-9">
+                        <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1003,7 +1003,7 @@ export function AntigravityConfigPage() {
                       </Select>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <Label className="text-xs font-medium text-muted-foreground">
                         {t('antigravity.cli.artifactReviewPolicy')}
                       </Label>
@@ -1018,7 +1018,7 @@ export function AntigravityConfigPage() {
                           })
                         }
                       >
-                        <SelectTrigger className="w-full h-9">
+                        <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1068,18 +1068,18 @@ export function AntigravityConfigPage() {
               </Card>
 
               {/* Display & Behavior */}
-              <Card>
-                <CardHeader className="py-3 px-4 flex flex-row items-center gap-2 space-y-0">
+              <Card className="py-0 gap-0">
+                <CardHeader className="px-3.5 pt-2.5 pb-2 flex flex-row items-center gap-2 space-y-0">
                   <Palette className="h-4 w-4 text-muted-foreground" />
                   <CardTitle className="text-sm font-medium">
                     {t('antigravity.cli.displaySection')}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="px-4 pb-4 pt-1">
-                  <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
-                    <div className="space-y-4 min-w-0">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
+                <CardContent className="px-3.5 pb-3 pt-0">
+                  <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start">
+                    <div className="space-y-3 min-w-0">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.colorScheme')}
                           </Label>
@@ -1089,7 +1089,7 @@ export function AntigravityConfigPage() {
                               setCliDraft({ ...cliDraft, colorScheme: val })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1108,7 +1108,7 @@ export function AntigravityConfigPage() {
                           </Select>
                         </div>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.altScreenMode')}
                           </Label>
@@ -1118,7 +1118,7 @@ export function AntigravityConfigPage() {
                               setCliDraft({ ...cliDraft, altScreenMode: val })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1133,7 +1133,7 @@ export function AntigravityConfigPage() {
 
                         {cliDraft.colorScheme === 'adaptive' && (
                           <>
-                            <div className="space-y-1.5">
+                            <div className="space-y-1">
                               <Label className="text-xs font-medium text-muted-foreground">
                                 {t('antigravity.cli.lightColorScheme')}
                               </Label>
@@ -1146,7 +1146,7 @@ export function AntigravityConfigPage() {
                                   })
                                 }
                               >
-                                <SelectTrigger className="w-full h-9">
+                                <SelectTrigger size="sm" className="w-full">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1164,7 +1164,7 @@ export function AntigravityConfigPage() {
                                 </SelectContent>
                               </Select>
                             </div>
-                            <div className="space-y-1.5">
+                            <div className="space-y-1">
                               <Label className="text-xs font-medium text-muted-foreground">
                                 {t('antigravity.cli.darkColorScheme')}
                               </Label>
@@ -1177,7 +1177,7 @@ export function AntigravityConfigPage() {
                                   })
                                 }
                               >
-                                <SelectTrigger className="w-full h-9">
+                                <SelectTrigger size="sm" className="w-full">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1198,7 +1198,7 @@ export function AntigravityConfigPage() {
                           </>
                         )}
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.verbosity')}
                           </Label>
@@ -1208,7 +1208,7 @@ export function AntigravityConfigPage() {
                               setCliDraft({ ...cliDraft, verbosity: val })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1221,7 +1221,7 @@ export function AntigravityConfigPage() {
                           </Select>
                         </div>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.runningLightSpeed')}
                           </Label>
@@ -1234,7 +1234,7 @@ export function AntigravityConfigPage() {
                               })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1247,7 +1247,7 @@ export function AntigravityConfigPage() {
                           </Select>
                         </div>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.queuedMessages')}
                           </Label>
@@ -1257,7 +1257,7 @@ export function AntigravityConfigPage() {
                               setCliDraft({ ...cliDraft, queuedMessages: val })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1270,7 +1270,7 @@ export function AntigravityConfigPage() {
                           </Select>
                         </div>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.pickerGrouping')}
                           </Label>
@@ -1280,7 +1280,7 @@ export function AntigravityConfigPage() {
                               setCliDraft({ ...cliDraft, pickerGrouping: val })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1293,7 +1293,7 @@ export function AntigravityConfigPage() {
                           </Select>
                         </div>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1">
                           <Label className="text-xs font-medium text-muted-foreground">
                             {t('antigravity.cli.editorMode')}
                           </Label>
@@ -1303,7 +1303,7 @@ export function AntigravityConfigPage() {
                               setCliDraft({ ...cliDraft, editorMode: val })
                             }
                           >
-                            <SelectTrigger className="w-full h-9">
+                            <SelectTrigger size="sm" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1458,8 +1458,8 @@ export function AntigravityConfigPage() {
                 const style = PERMISSION_BUCKET_STYLE[bucket]
                 const rules = cliDraft.permissions?.[bucket] ?? []
                 return (
-                  <Card key={bucket} className={style.card}>
-                    <CardHeader className="py-2.5 px-4 flex flex-row items-center gap-2 space-y-0">
+                  <Card key={bucket} className={cn('py-0 gap-0', style.card)}>
+                    <CardHeader className="px-3.5 pt-2.5 pb-1.5 flex flex-row items-center gap-2 space-y-0">
                       <span className={cn('h-2 w-2 rounded-full', style.dot)} />
                       <CardTitle className="text-xs font-semibold uppercase tracking-wider">
                         {bucket}
@@ -1471,7 +1471,7 @@ export function AntigravityConfigPage() {
                         {rules.length}
                       </Badge>
                     </CardHeader>
-                    <CardContent className="px-4 pb-3 pt-0 space-y-2.5">
+                    <CardContent className="px-3.5 pb-3 pt-0 space-y-2">
                       <div className="flex gap-2">
                         <Input
                           value={newRuleInputs[bucket]}
@@ -1534,8 +1534,8 @@ export function AntigravityConfigPage() {
 
             {/* Tab 3: Trusted Workspaces */}
             <TabsContent value="workspaces" className="space-y-3 mt-0">
-              <Card>
-                <CardContent className="p-4 space-y-3">
+              <Card className="py-0 gap-0">
+                <CardContent className="p-3.5 space-y-2.5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <div className="relative">
                       <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1607,17 +1607,17 @@ export function AntigravityConfigPage() {
             </TabsContent>
 
             {/* Tab 4: Desktop & Shared Config */}
-            <TabsContent value="desktop" className="space-y-4 mt-0">
-              <Card>
-                <CardHeader className="py-3 px-4 flex flex-row items-center gap-2 space-y-0">
+            <TabsContent value="desktop" className="space-y-3 mt-0">
+              <Card className="py-0 gap-0">
+                <CardHeader className="px-3.5 pt-2.5 pb-2 flex flex-row items-center gap-2 space-y-0">
                   <Monitor className="h-4 w-4 text-muted-foreground" />
                   <CardTitle className="text-sm font-medium">
                     {t('antigravity.desktop.title')}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="px-4 pb-4 pt-1 space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="space-y-1.5">
+                <CardContent className="px-3.5 pb-3 pt-0 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="space-y-1">
                       <Label className="text-xs font-medium text-muted-foreground">
                         {t('antigravity.desktop.permissionPreset')}
                       </Label>
@@ -1631,7 +1631,7 @@ export function AntigravityConfigPage() {
                           })
                         }
                       >
-                        <SelectTrigger className="w-full h-9">
+                        <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1644,7 +1644,7 @@ export function AntigravityConfigPage() {
                       </Select>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <Label className="text-xs font-medium text-muted-foreground">
                         {t('antigravity.desktop.autoExecutionPolicy')}
                       </Label>
@@ -1658,7 +1658,7 @@ export function AntigravityConfigPage() {
                           })
                         }
                       >
-                        <SelectTrigger className="w-full h-9">
+                        <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1671,7 +1671,7 @@ export function AntigravityConfigPage() {
                       </Select>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <Label className="text-xs font-medium text-muted-foreground">
                         {t('antigravity.desktop.nonWorkspaceFileAccess')}
                       </Label>
@@ -1688,7 +1688,7 @@ export function AntigravityConfigPage() {
                           })
                         }
                       >
-                        <SelectTrigger className="w-full h-9">
+                        <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1735,7 +1735,7 @@ export function AntigravityConfigPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <Label
                       htmlFor="agy-remote-host"
                       className="text-xs font-medium text-muted-foreground"
@@ -1752,14 +1752,14 @@ export function AntigravityConfigPage() {
                         })
                       }
                       placeholder="my-macbook"
-                      className="h-9"
+                      className="h-8"
                     />
                   </div>
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader className="py-3 px-4 flex flex-row items-center justify-between space-y-0">
+              <Card className="py-0 gap-0">
+                <CardHeader className="px-3.5 pt-2.5 pb-2 flex flex-row items-center justify-between space-y-0">
                   <CardTitle className="text-sm font-medium">
                     {t('antigravity.desktop.pluginsTitle')}
                   </CardTitle>
@@ -1770,7 +1770,7 @@ export function AntigravityConfigPage() {
                     {config?.plugins.length ?? 0}
                   </Badge>
                 </CardHeader>
-                <CardContent className="px-4 pb-4 pt-1">
+                <CardContent className="px-3.5 pb-3 pt-0">
                   {!config || config.plugins.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       {t('antigravity.desktop.noPlugins')}

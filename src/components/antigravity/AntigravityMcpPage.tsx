@@ -120,8 +120,8 @@ export function AntigravityMcpPage() {
         )}
 
         {mcpServers.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
+          <Card className="py-0 gap-0">
+            <CardContent className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
               <Plug className="h-8 w-8 mb-3 opacity-50" />
               <p className="text-sm font-medium">
                 {t('antigravity.mcp.empty')}
@@ -141,8 +141,8 @@ export function AntigravityMcpPage() {
                 : (server.config.url ?? '')
 
             return (
-              <Card key={server.name}>
-                <CardContent className="flex items-center justify-between gap-4 p-4">
+              <Card key={server.name} className="py-0 gap-0">
+                <CardContent className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm">{server.name}</span>
