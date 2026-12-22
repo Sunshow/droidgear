@@ -181,8 +181,22 @@ describe('getSupportedEfforts', () => {
     ])
   })
 
-  it('returns the official Claude 5.5 efforts', () => {
+  it('returns the official Claude 5.5 and 5.6 efforts', () => {
     expect(getSupportedEfforts('claude-opus-5.5', 'anthropic')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
+    expect(getSupportedEfforts('claude-opus-5-6', 'anthropic')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
+    expect(getSupportedEfforts('claude-sonnet-5-6', 'anthropic')).toEqual([
       'low',
       'medium',
       'high',
@@ -230,11 +244,36 @@ describe('getSupportedEfforts', () => {
     ])
   })
 
-  it('returns kimi-k3 efforts with max but no medium or none', () => {
+  it('returns kimi-k3 and mistral-5 efforts with max but no medium or none', () => {
     expect(getSupportedEfforts('kimi-k3', 'openai')).toEqual([
       'low',
       'high',
       'max',
+    ])
+    expect(getSupportedEfforts('mistral-5-flash', 'openai')).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+    expect(getSupportedEfforts('mistral-5-nano', 'openai')).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+  })
+
+  it('returns gemini-helium efforts including xhigh', () => {
+    expect(getSupportedEfforts('gemini-helium', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ])
+    expect(getSupportedEfforts('gemini-4-helium', 'openai')).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
     ])
   })
 
@@ -573,7 +612,7 @@ describe('aliases resolve reasoning config', () => {
     expect(getModelReasoningConfig('grok-4-5')?.efforts).toContain('high')
   })
 
-  it('resolves dotted Claude 5.5 aliases', () => {
+  it('resolves dotted Claude 5.5 and 5.6 aliases', () => {
     expect(findModelByIdOrAlias('claude-opus-5.5')?.id).toBe('claude-opus-5-5')
     expect(findModelByIdOrAlias('claude-sonnet-5.5')?.id).toBe(
       'claude-sonnet-5-5'
@@ -581,9 +620,21 @@ describe('aliases resolve reasoning config', () => {
     expect(findModelByIdOrAlias('claude-haiku-5.5')?.id).toBe(
       'claude-haiku-5-5'
     )
+    expect(findModelByIdOrAlias('claude-opus-5.6')?.id).toBe('claude-opus-5-6')
+    expect(findModelByIdOrAlias('claude-sonnet-5.6')?.id).toBe(
+      'claude-sonnet-5-6'
+    )
     expect(getEffortEncoding('claude-opus-5.5', 'anthropic', 'xhigh')).toEqual({
       thinking: { type: 'adaptive' },
       output_config: { effort: 'xhigh' },
+    })
+    expect(getEffortEncoding('claude-opus-5.6', 'anthropic', 'xhigh')).toEqual({
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'xhigh' },
+    })
+    expect(getEffortEncoding('claude-sonnet-5.6', 'anthropic', 'max')).toEqual({
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'max' },
     })
   })
 
@@ -610,11 +661,23 @@ describe('aliases resolve reasoning config', () => {
     })
   })
 
-  it('resolves MiniMax-M4 alias to minimax-m4', () => {
+  it('resolves MiniMax-M4 and MiniMax-M4-Highspeed aliases', () => {
     const entry = findModelByIdOrAlias('MiniMax-M4')
     expect(entry?.id).toBe('minimax-m4')
     expect(entry).toMatchObject({
       name: 'MiniMax M4',
+      platform: 'openai-completions',
+      reasoning: true,
+      input: ['text', 'image'],
+      contextWindow: 1000000,
+      maxOutputTokens: 262144,
+      strictSampling: true,
+    })
+
+    const hsEntry = findModelByIdOrAlias('MiniMax-M4-Highspeed')
+    expect(hsEntry?.id).toBe('minimax-m4-highspeed')
+    expect(hsEntry).toMatchObject({
+      name: 'MiniMax M4 Highspeed',
       platform: 'openai-completions',
       reasoning: true,
       input: ['text', 'image'],

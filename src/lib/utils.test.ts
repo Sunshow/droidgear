@@ -26,6 +26,10 @@ describe('isStrictSamplingModel', () => {
     expect(isStrictSamplingModel('claude-opus-5.5')).toBe(true)
     expect(isStrictSamplingModel('claude-sonnet-5.5')).toBe(true)
     expect(isStrictSamplingModel('claude-haiku-5.5')).toBe(true)
+    expect(isStrictSamplingModel('claude-opus-5-6')).toBe(true)
+    expect(isStrictSamplingModel('claude-opus-5.6')).toBe(true)
+    expect(isStrictSamplingModel('claude-sonnet-5-6')).toBe(true)
+    expect(isStrictSamplingModel('claude-sonnet-5.6')).toBe(true)
   })
 
   it('flags GPT-5/o-series and Kimi models that reject sampling params', () => {
@@ -45,6 +49,8 @@ describe('isStrictSamplingModel', () => {
     expect(isStrictSamplingModel('kimi-k3.1-pro')).toBe(true)
     expect(isStrictSamplingModel('minimax-m4')).toBe(true)
     expect(isStrictSamplingModel('MiniMax-M4')).toBe(true)
+    expect(isStrictSamplingModel('minimax-m4-highspeed')).toBe(true)
+    expect(isStrictSamplingModel('MiniMax-M4-Highspeed')).toBe(true)
   })
 
   it('does not flag other models', () => {
@@ -70,6 +76,8 @@ describe('isStrictSamplingModel', () => {
     expect(isStrictSamplingModel('gemini-4-carbon')).toBe(false)
     expect(isStrictSamplingModel('gemini-4-hydrogen')).toBe(false)
     expect(isStrictSamplingModel('gemini-4-neon')).toBe(false)
+    expect(isStrictSamplingModel('gemini-helium')).toBe(false)
+    expect(isStrictSamplingModel('gemini-4-helium')).toBe(false)
     expect(isStrictSamplingModel('glm-5.3')).toBe(false)
     expect(isStrictSamplingModel('glm-5.3-flash')).toBe(false)
     expect(isStrictSamplingModel('glm-5.3-flashx')).toBe(false)
@@ -78,6 +86,8 @@ describe('isStrictSamplingModel', () => {
     expect(isStrictSamplingModel('minimax-m3')).toBe(false)
     expect(isStrictSamplingModel('minimax-m3.1-flash')).toBe(false)
     expect(isStrictSamplingModel('mistral-large-4')).toBe(false)
+    expect(isStrictSamplingModel('mistral-5-flash')).toBe(false)
+    expect(isStrictSamplingModel('mistral-5-nano')).toBe(false)
     expect(isStrictSamplingModel('qwen4-35b-a3b')).toBe(false)
     expect(isStrictSamplingModel('qwen4-max')).toBe(false)
   })
@@ -102,6 +112,10 @@ describe('isAnthropicAdaptiveThinkingModel', () => {
     expect(isAnthropicAdaptiveThinkingModel('claude-opus-5.5')).toBe(true)
     expect(isAnthropicAdaptiveThinkingModel('claude-sonnet-5.5')).toBe(true)
     expect(isAnthropicAdaptiveThinkingModel('claude-haiku-5.5')).toBe(true)
+    expect(isAnthropicAdaptiveThinkingModel('claude-opus-5-6')).toBe(true)
+    expect(isAnthropicAdaptiveThinkingModel('claude-opus-5.6')).toBe(true)
+    expect(isAnthropicAdaptiveThinkingModel('claude-sonnet-5-6')).toBe(true)
+    expect(isAnthropicAdaptiveThinkingModel('claude-sonnet-5.6')).toBe(true)
   })
 
   it('rejects older claude models and unregistered IDs', () => {
@@ -132,6 +146,10 @@ describe('supportsMaxEffort', () => {
     expect(supportsMaxEffort('claude-opus-5.5')).toBe(true)
     expect(supportsMaxEffort('claude-sonnet-5.5')).toBe(true)
     expect(supportsMaxEffort('claude-haiku-5.5')).toBe(true)
+    expect(supportsMaxEffort('claude-opus-5-6')).toBe(true)
+    expect(supportsMaxEffort('claude-opus-5.6')).toBe(true)
+    expect(supportsMaxEffort('claude-sonnet-5-6')).toBe(true)
+    expect(supportsMaxEffort('claude-sonnet-5.6')).toBe(true)
   })
 
   it('applies to registry whitelist models with max effort', () => {
@@ -161,6 +179,10 @@ describe('supportsMaxEffort', () => {
     expect(supportsMaxEffort('minimax-m3.1-flash')).toBe(true)
     expect(supportsMaxEffort('minimax-m4')).toBe(true)
     expect(supportsMaxEffort('MiniMax-M4')).toBe(true)
+    expect(supportsMaxEffort('minimax-m4-highspeed')).toBe(true)
+    expect(supportsMaxEffort('MiniMax-M4-Highspeed')).toBe(true)
+    expect(supportsMaxEffort('mistral-5-flash')).toBe(true)
+    expect(supportsMaxEffort('mistral-5-nano')).toBe(true)
   })
 
   it('does not apply to older openai models without max', () => {
@@ -171,6 +193,8 @@ describe('supportsMaxEffort', () => {
     expect(supportsMaxEffort('gemini-4-carbon')).toBe(false)
     expect(supportsMaxEffort('gemini-4-hydrogen')).toBe(false)
     expect(supportsMaxEffort('gemini-4-neon')).toBe(false)
+    expect(supportsMaxEffort('gemini-helium')).toBe(false)
+    expect(supportsMaxEffort('gemini-4-helium')).toBe(false)
     expect(supportsMaxEffort('grok-4.7')).toBe(false)
     expect(supportsMaxEffort('minimax-m3')).toBe(false)
     expect(supportsMaxEffort('mistral-large-4')).toBe(false)
@@ -211,17 +235,25 @@ describe('supportsXhighEffort', () => {
     expect(supportsXhighEffort('claude-haiku-5.5')).toBe(true)
     expect(supportsXhighEffort('claude-fable-5-1')).toBe(true)
     expect(supportsXhighEffort('claude-fable-5-2')).toBe(true)
-    // Gemini 4 Hydrogen and Neon advertise xhigh alongside low / medium / high.
+    // Gemini 4 Hydrogen, Neon, and Helium advertise xhigh alongside low / medium / high.
     expect(supportsXhighEffort('gemini-4-hydrogen')).toBe(true)
     expect(supportsXhighEffort('gemini-4-neon')).toBe(true)
-    // GPT-6.1 Terra and MiniMax M3.1 Flash / M4 expose xhigh as well.
+    expect(supportsXhighEffort('gemini-helium')).toBe(true)
+    expect(supportsXhighEffort('gemini-4-helium')).toBe(true)
+    // GPT-6.1 Terra and MiniMax M3.1 Flash / M4 / M4 Highspeed expose xhigh as well.
     expect(supportsXhighEffort('gpt-6.1-terra')).toBe(true)
     expect(supportsXhighEffort('minimax-m3.1-flash')).toBe(true)
     expect(supportsXhighEffort('minimax-m4')).toBe(true)
     expect(supportsXhighEffort('MiniMax-M4')).toBe(true)
+    expect(supportsXhighEffort('minimax-m4-highspeed')).toBe(true)
+    expect(supportsXhighEffort('MiniMax-M4-Highspeed')).toBe(true)
     expect(supportsXhighEffort('claude-opus-5-5')).toBe(true)
     expect(supportsXhighEffort('claude-sonnet-5-5')).toBe(true)
     expect(supportsXhighEffort('claude-haiku-5-5')).toBe(true)
+    expect(supportsXhighEffort('claude-opus-5-6')).toBe(true)
+    expect(supportsXhighEffort('claude-opus-5.6')).toBe(true)
+    expect(supportsXhighEffort('claude-sonnet-5-6')).toBe(true)
+    expect(supportsXhighEffort('claude-sonnet-5.6')).toBe(true)
     expect(supportsXhighEffort('qwen3.8-max')).toBe(true)
     expect(supportsXhighEffort('qwen4-35b-a3b')).toBe(true)
     expect(supportsXhighEffort('qwen4-max')).toBe(true)
@@ -237,11 +269,13 @@ describe('supportsXhighEffort', () => {
     expect(supportsXhighEffort('deepseek-flash')).toBe(false)
     // kimi-k3 whitelist: ["low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('kimi-k3')).toBe(false)
-    // glm-5.3 / 5.4 family whitelist: ["low", "high", "max"] — no xhigh
+    // glm-5.3 / 5.4 and mistral-5 family whitelist: ["low", "high", "max"] — no xhigh
     expect(supportsXhighEffort('glm-5.3')).toBe(false)
     expect(supportsXhighEffort('glm-5.3-flash')).toBe(false)
     expect(supportsXhighEffort('glm-5.3-flashx')).toBe(false)
     expect(supportsXhighEffort('glm-5.4')).toBe(false)
+    expect(supportsXhighEffort('mistral-5-flash')).toBe(false)
+    expect(supportsXhighEffort('mistral-5-nano')).toBe(false)
   })
 
   it('rejects xhigh on non-reasoning registry models', () => {
@@ -289,6 +323,8 @@ describe('getDefaultMaxOutputTokens', () => {
     expect(getDefaultMaxOutputTokens('claude-opus-5')).toBe(128000)
     expect(getDefaultMaxOutputTokens('claude-opus-4-8')).toBe(128000)
     expect(getDefaultMaxOutputTokens('claude-opus-5-5')).toBe(128000)
+    expect(getDefaultMaxOutputTokens('claude-opus-5-6')).toBe(128000)
+    expect(getDefaultMaxOutputTokens('claude-opus-5.6')).toBe(128000)
   })
 
   it('uses registry values for other claude models', () => {
@@ -296,6 +332,8 @@ describe('getDefaultMaxOutputTokens', () => {
     expect(getDefaultMaxOutputTokens('claude-sonnet-4.5')).toBe(64000)
     expect(getDefaultMaxOutputTokens('claude-sonnet-5')).toBe(128000)
     expect(getDefaultMaxOutputTokens('claude-sonnet-5-5')).toBe(128000)
+    expect(getDefaultMaxOutputTokens('claude-sonnet-5-6')).toBe(128000)
+    expect(getDefaultMaxOutputTokens('claude-sonnet-5.6')).toBe(128000)
     expect(getDefaultMaxOutputTokens('claude-haiku-5-5')).toBe(128000)
     expect(getDefaultMaxOutputTokens('claude-opus-5.5')).toBe(128000)
     expect(getDefaultMaxOutputTokens('claude-sonnet-5.5')).toBe(128000)
@@ -331,6 +369,8 @@ describe('getDefaultMaxOutputTokens', () => {
     expect(getDefaultMaxOutputTokens('gemini-4-carbon')).toBe(65536)
     expect(getDefaultMaxOutputTokens('gemini-4-hydrogen')).toBe(65536)
     expect(getDefaultMaxOutputTokens('gemini-4-neon')).toBe(65536)
+    expect(getDefaultMaxOutputTokens('gemini-helium')).toBe(65536)
+    expect(getDefaultMaxOutputTokens('gemini-4-helium')).toBe(65536)
     expect(getDefaultMaxOutputTokens('glm-5.3')).toBe(131072)
     expect(getDefaultMaxOutputTokens('glm-5.3-flash')).toBe(131072)
     expect(getDefaultMaxOutputTokens('glm-5.3-flashx')).toBe(131072)
@@ -341,6 +381,10 @@ describe('getDefaultMaxOutputTokens', () => {
     expect(getDefaultMaxOutputTokens('minimax-m3.1-flash')).toBe(524288)
     expect(getDefaultMaxOutputTokens('minimax-m4')).toBe(262144)
     expect(getDefaultMaxOutputTokens('MiniMax-M4')).toBe(262144)
+    expect(getDefaultMaxOutputTokens('minimax-m4-highspeed')).toBe(262144)
+    expect(getDefaultMaxOutputTokens('MiniMax-M4-Highspeed')).toBe(262144)
+    expect(getDefaultMaxOutputTokens('mistral-5-flash')).toBe(256000)
+    expect(getDefaultMaxOutputTokens('mistral-5-nano')).toBe(256000)
     expect(getDefaultMaxOutputTokens('mistral-large-4')).toBe(262144)
     expect(getDefaultMaxOutputTokens('qwen4-35b-a3b')).toBe(262144)
     expect(getDefaultMaxOutputTokens('qwen4-max')).toBe(262144)
