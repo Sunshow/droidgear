@@ -201,8 +201,8 @@ export function ExportTemplatesPage() {
         ) : (
           <div className="grid gap-3">
             {templates.map(template => (
-              <Card key={template.name}>
-                <CardHeader className="pb-3">
+              <Card key={template.name} className="py-3.5 gap-2.5">
+                <CardHeader className="px-4 pb-0">
                   <div className="flex items-start justify-between">
                     <div>
                       <CardTitle className="text-base flex items-center gap-2">
@@ -247,7 +247,7 @@ export function ExportTemplatesPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="px-4">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant="outline" className="text-xs">
                       {formatFormat(template.format)}

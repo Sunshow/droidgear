@@ -25,6 +25,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         config::save_custom_models,
         config::get_model_favorites,
         config::save_model_favorites,
+        config::get_favorite_agents,
+        config::save_favorite_agents,
         config::check_legacy_config,
         config::delete_legacy_config,
         config::fetch_models,

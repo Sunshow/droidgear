@@ -1057,6 +1057,7 @@ pub struct App {
 
     pub nav_index: usize,
     pub feature_index: usize,
+    pub favorite_agents: Vec<String>,
     pub modal_filter: String,
 
     pub toast: Option<Toast>,
@@ -1324,6 +1325,7 @@ pub struct App {
 /// separator.
 #[derive(Debug, Clone, Copy)]
 pub struct NavGroup {
+    pub id: &'static str,
     pub label: &'static str,
     pub items: &'static [(&'static str, Screen)],
     pub system: bool,
@@ -1331,12 +1333,16 @@ pub struct NavGroup {
 
 impl App {
     pub fn new(home_dir: PathBuf) -> Self {
+        let favorite_agents =
+            droidgear_core::agent_favorites::get_favorite_agents_for_home(&home_dir)
+                .unwrap_or_default();
         Self {
             home_dir,
             screen: Screen::Main,
             should_quit: false,
             nav_index: 0,
             feature_index: 0,
+            favorite_agents,
             modal_filter: String::new(),
             toast: None,
             modal: None,
@@ -1560,6 +1566,7 @@ impl App {
     pub fn nav_groups() -> &'static [NavGroup] {
         &[
             NavGroup {
+                id: "droid",
                 label: "Droid",
                 items: &[
                     ("Models", Screen::Factory),
@@ -1576,11 +1583,13 @@ impl App {
             // Harness order below mirrors the GUI sidebar tool switcher
             // (`src/components/layout/LeftSideBar.tsx`), which is authoritative.
             NavGroup {
+                id: "opencode",
                 label: "OpenCode",
                 items: &[("Providers", Screen::OpenCode)],
                 system: false,
             },
             NavGroup {
+                id: "codex",
                 label: "Codex",
                 items: &[
                     ("Providers", Screen::Codex),
@@ -1590,11 +1599,13 @@ impl App {
                 system: false,
             },
             NavGroup {
+                id: "claude",
                 label: "Claude",
                 items: &[("Settings", Screen::ClaudeSettings)],
                 system: false,
             },
             NavGroup {
+                id: "openclaw",
                 label: "OpenClaw",
                 items: &[
                     ("Providers", Screen::OpenClaw),
@@ -1604,6 +1615,7 @@ impl App {
                 system: false,
             },
             NavGroup {
+                id: "hermes",
                 label: "Hermes",
                 items: &[
                     ("Profiles", Screen::Hermes),
@@ -1612,21 +1624,25 @@ impl App {
                 system: false,
             },
             NavGroup {
+                id: "pi",
                 label: "Pi",
                 items: &[("Providers", Screen::Pi), ("Sessions", Screen::PiSessions)],
                 system: false,
             },
             NavGroup {
+                id: "omp",
                 label: "OMP",
                 items: &[("Profiles", Screen::Omp)],
                 system: false,
             },
             NavGroup {
+                id: "copilot",
                 label: "Copilot",
                 items: &[("Profiles", Screen::Copilot)],
                 system: false,
             },
             NavGroup {
+                id: "dsh",
                 label: "Dsh",
                 items: &[
                     ("Desktop", Screen::DshDesktop),
@@ -1636,6 +1652,7 @@ impl App {
                 system: false,
             },
             NavGroup {
+                id: "minimax",
                 label: "MiniMax",
                 items: &[
                     ("Providers", Screen::Minimax),
@@ -1646,6 +1663,7 @@ impl App {
                 system: false,
             },
             NavGroup {
+                id: "antigravity",
                 label: "Antigravity",
                 items: &[
                     ("CLI Settings", Screen::AntigravityConfig),
@@ -1659,16 +1677,104 @@ impl App {
                 system: false,
             },
             NavGroup {
+                id: "channels",
                 label: "Channels",
                 items: &[("Channels", Screen::Channels)],
                 system: true,
             },
             NavGroup {
+                id: "paths",
                 label: "Paths",
                 items: &[("Paths", Screen::Paths)],
                 system: true,
             },
         ]
+    }
+
+    pub fn is_favorite_agent(&self, id: &str) -> bool {
+        self.favorite_agents.iter().any(|fav| fav == id)
+    }
+
+    /// Navigation groups with pinned favorite coding agents placed first (in
+    /// FIFO pin order), followed by remaining coding agents in canonical order,
+    /// and global system groups at the bottom.
+    pub fn ordered_nav_groups(&self) -> Vec<&'static NavGroup> {
+        let base = Self::nav_groups();
+        let mut ordered: Vec<&'static NavGroup> = Vec::with_capacity(base.len());
+
+        for fav_id in &self.favorite_agents {
+            if let Some(group) = base.iter().find(|g| !g.system && g.id == fav_id) {
+                if !ordered.iter().any(|existing| existing.id == group.id) {
+                    ordered.push(group);
+                }
+            }
+        }
+
+        for group in base.iter().filter(|g| !g.system) {
+            if !ordered.iter().any(|existing| existing.id == group.id) {
+                ordered.push(group);
+            }
+        }
+
+        for group in base.iter().filter(|g| g.system) {
+            ordered.push(group);
+        }
+
+        ordered
+    }
+
+    pub fn ordered_group_of_screen(&self, screen: Screen) -> Option<usize> {
+        self.ordered_nav_groups()
+            .iter()
+            .position(|group| group.items.iter().any(|(_, s)| *s == screen))
+    }
+
+    /// Toggle favorite status for the currently highlighted coding agent group
+    /// and keep `nav_index` tracking that group at its new position.
+    pub fn toggle_selected_agent_favorite(&mut self) {
+        let ordered = self.ordered_nav_groups();
+        let Some(group) = ordered.get(self.nav_index).copied() else {
+            return;
+        };
+        if group.system {
+            return;
+        }
+
+        let target_id = group.id.to_string();
+        let mut next = self.favorite_agents.clone();
+        let pinned = if let Some(pos) = next.iter().position(|item| item == &target_id) {
+            next.remove(pos);
+            false
+        } else {
+            next.push(target_id.clone());
+            true
+        };
+
+        match droidgear_core::agent_favorites::save_favorite_agents_for_home(
+            &self.home_dir,
+            next.clone(),
+        ) {
+            Ok(()) => {
+                self.favorite_agents =
+                    droidgear_core::agent_favorites::normalize_favorite_agents(next);
+                if let Some(new_idx) = self
+                    .ordered_nav_groups()
+                    .iter()
+                    .position(|g| g.id == target_id)
+                {
+                    self.nav_index = new_idx;
+                }
+                let msg = if pinned {
+                    format!("Pinned {} to favorites", group.label)
+                } else {
+                    format!("Unpinned {}", group.label)
+                };
+                self.set_toast(msg, false);
+            }
+            Err(err) => {
+                self.set_toast(format!("Failed to save favorite agents: {err}"), true);
+            }
+        }
     }
 
     /// Flat list of reachable screens for the module picker. Multi-item
@@ -1728,9 +1834,10 @@ impl App {
             Screen::Main => {}
             Screen::FeatureList => self.screen = Screen::Main,
             _ => {
-                if let Some(group) = Self::group_of_screen(self.screen) {
+                if let Some(group) = self.ordered_group_of_screen(self.screen) {
+                    let ordered = self.ordered_nav_groups();
                     self.nav_index = group;
-                    self.screen = if Self::nav_groups()[group].items.len() > 1 {
+                    self.screen = if ordered[group].items.len() > 1 {
                         Screen::FeatureList
                     } else {
                         Screen::Main
@@ -1888,11 +1995,12 @@ impl App {
     }
 
     pub fn clamp_indices(&mut self) {
-        if self.nav_index >= Self::nav_groups().len() {
-            self.nav_index = Self::nav_groups().len().saturating_sub(1);
+        let ordered_groups = self.ordered_nav_groups();
+        if self.nav_index >= ordered_groups.len() {
+            self.nav_index = ordered_groups.len().saturating_sub(1);
         }
         if self.screen == Screen::FeatureList {
-            let count = Self::nav_groups()[self.nav_index].items.len();
+            let count = ordered_groups[self.nav_index].items.len();
             if self.feature_index >= count {
                 self.feature_index = count.saturating_sub(1);
             }

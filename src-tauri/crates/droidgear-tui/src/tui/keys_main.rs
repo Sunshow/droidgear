@@ -99,7 +99,8 @@ fn open_nav_picker(app: &mut app::App) {
 /// Enter on the selected nav group: multi-item groups open the feature
 /// list, single-item groups open their screen directly.
 fn open_selected_group(app: &mut app::App) {
-    let Some(group) = app::App::nav_groups().get(app.nav_index) else {
+    let ordered = app.ordered_nav_groups();
+    let Some(group) = ordered.get(app.nav_index).copied() else {
         return;
     };
     if group.items.len() > 1 {
@@ -124,7 +125,8 @@ fn set_dsh_profile_for_screen(app: &mut app::App) {
 }
 
 fn open_selected_feature(app: &mut app::App) {
-    let Some(group) = app::App::nav_groups().get(app.nav_index) else {
+    let ordered = app.ordered_nav_groups();
+    let Some(group) = ordered.get(app.nav_index).copied() else {
         return;
     };
     let Some((_, screen)) = group.items.get(app.feature_index) else {
@@ -145,6 +147,7 @@ pub(super) fn handle_main_key(app: &mut app::App, code: KeyCode) -> Option<Actio
             })
         }
         KeyCode::Char('s') => open_nav_picker(app),
+        KeyCode::Char('f') => app.toggle_selected_agent_favorite(),
         KeyCode::Down => app.nav_index = app.nav_index.saturating_add(1),
         KeyCode::Up => app.nav_index = app.nav_index.saturating_sub(1),
         KeyCode::Enter => open_selected_group(app),

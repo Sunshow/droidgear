@@ -3713,3 +3713,63 @@ fn pi_subscriptions_screen_navigation_actions_and_rendering() {
         }) if provider_id == "zai"
     ));
 }
+
+#[test]
+fn main_favorite_key_pins_coding_agents_in_fifo_order_and_persists() {
+    let home = TempDir::new().unwrap();
+    let mut app = app::App::new(home.path().to_path_buf());
+    assert!(app.favorite_agents.is_empty());
+
+    // Select Antigravity and press 'f' -> pins to index 0, cursor follows it
+    let agy_idx = app
+        .ordered_nav_groups()
+        .iter()
+        .position(|g| g.id == "antigravity")
+        .unwrap();
+    app.nav_index = agy_idx;
+    super::keys_main::handle_main_key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.favorite_agents, vec!["antigravity"]);
+    assert_eq!(app.nav_index, 0);
+    assert_eq!(app.ordered_nav_groups()[0].id, "antigravity");
+
+    // Select Claude and press 'f' -> pins to index 1 (FIFO), cursor follows to index 1
+    let claude_idx = app
+        .ordered_nav_groups()
+        .iter()
+        .position(|g| g.id == "claude")
+        .unwrap();
+    app.nav_index = claude_idx;
+    super::keys_main::handle_main_key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.favorite_agents, vec!["antigravity", "claude"]);
+    assert_eq!(app.nav_index, 1);
+    assert_eq!(app.ordered_nav_groups()[0].id, "antigravity");
+    assert_eq!(app.ordered_nav_groups()[1].id, "claude");
+    assert_eq!(app.ordered_nav_groups()[2].id, "droid");
+
+    // System groups (Channels, Paths) cannot be favorited
+    let channels_idx = app
+        .ordered_nav_groups()
+        .iter()
+        .position(|g| g.id == "channels")
+        .unwrap();
+    app.nav_index = channels_idx;
+    super::keys_main::handle_main_key(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.favorite_agents, vec!["antigravity", "claude"]);
+    assert_eq!(app.nav_index, channels_idx);
+
+    // Reload App from the same home dir -> favorites persist in ~/.droidgear/settings.json
+    let mut reloaded = app::App::new(home.path().to_path_buf());
+    assert_eq!(reloaded.favorite_agents, vec!["antigravity", "claude"]);
+    assert_eq!(reloaded.ordered_nav_groups()[0].id, "antigravity");
+    assert_eq!(reloaded.ordered_nav_groups()[1].id, "claude");
+
+    // Unpin Antigravity -> Claude becomes index 0 and cursor follows Antigravity back
+    reloaded.nav_index = 0;
+    super::keys_main::handle_main_key(&mut reloaded, KeyCode::Char('f'));
+    assert_eq!(reloaded.favorite_agents, vec!["claude"]);
+    assert_eq!(reloaded.ordered_nav_groups()[0].id, "claude");
+    assert_eq!(
+        reloaded.ordered_nav_groups()[reloaded.nav_index].id,
+        "antigravity"
+    );
+}
