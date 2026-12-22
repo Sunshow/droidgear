@@ -73,8 +73,7 @@ Then GitHub Actions will:
 2. Create a draft release
 3. Generate `latest.json` for auto-updates
 4. Upload all installers and signatures
-
-Finally, manually publish the draft release on GitHub.
+5. Automatically publish the release once every job succeeds (if any build fails, the release stays a draft)
 
 ### Windows portable 自定义更新链路
 

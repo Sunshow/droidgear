@@ -30,7 +30,7 @@ The script will:
 4. Update lock files
 5. Prompt to execute git commands (commit, tag, push)
 
-After push, GitHub Actions will build and create a draft release. You need to manually publish the draft release on GitHub.
+After push, GitHub Actions will build and upload all assets, then automatically publish the release once every job succeeds. If any build fails, the release stays as a draft.
 
 ## Local Status
 

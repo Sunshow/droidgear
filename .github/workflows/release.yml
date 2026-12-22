@@ -300,3 +300,14 @@ jobs:
           cat latest.json
 
           gh release upload "$TAG" latest.json --clobber --repo "${REPO}"
+
+  publish-release:
+    needs: [create-release, publish-tauri, generate-updater-json]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${RELEASE_TAG}" --draft=false --repo "${{ github.repository }}"
