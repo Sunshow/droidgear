@@ -341,6 +341,31 @@
     }
   },
   {
+    "id": "claude-opus-5-6",
+    "name": "Claude Opus 5.6",
+    "aliases": ["claude-opus-5.6"],
+    "platform": "anthropic-messages",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "xhigh": "xhigh",
+      "max": "max"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "strictSampling": true,
+    "reasoningConfig": {
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "profiles": {
+        "anthropic": "anthropic-adaptive",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
     "id": "claude-sonnet-4",
     "name": "Claude Sonnet 4",
     "aliases": ["claude-sonnet-4-20250514"],
@@ -436,6 +461,31 @@
     "reasoning": true,
     "input": ["text", "image"],
     "thinkingLevelMap": {
+      "minimal": null,
+      "xhigh": "xhigh",
+      "max": "max"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "strictSampling": true,
+    "reasoningConfig": {
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "profiles": {
+        "anthropic": "anthropic-adaptive",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "claude-sonnet-5-6",
+    "name": "Claude Sonnet 5.6",
+    "aliases": ["claude-sonnet-5.6"],
+    "platform": "anthropic-messages",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
       "minimal": null,
       "xhigh": "xhigh",
       "max": "max"
@@ -1331,6 +1381,28 @@
     "thinkingLevelMap": {
       "off": null,
       "minimal": null,
+      "xhigh": "xhigh"
+    },
+    "contextWindow": 1048576,
+    "maxOutputTokens": 65536,
+    "reasoningConfig": {
+      "efforts": ["low", "medium", "high", "xhigh"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "gemini-helium",
+    "name": "Gemini Helium",
+    "aliases": ["gemini-4-helium"],
+    "platform": "gemini",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
       "xhigh": "xhigh"
     },
     "contextWindow": 1048576,
@@ -2993,6 +3065,79 @@
     "strictSampling": true,
     "reasoningConfig": {
       "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "minimax-m4-highspeed",
+    "name": "MiniMax M4 Highspeed",
+    "aliases": ["MiniMax-M4-Highspeed"],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "xhigh": "xhigh",
+      "max": "max"
+    },
+    "contextWindow": 1000000,
+    "maxOutputTokens": 262144,
+    "strictSampling": true,
+    "reasoningConfig": {
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "mistral-5-flash",
+    "name": "Mistral 5 Flash",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "medium": null,
+      "max": "max"
+    },
+    "contextWindow": 1048576,
+    "maxOutputTokens": 256000,
+    "reasoningConfig": {
+      "efforts": ["low", "high", "max"],
+      "profiles": {
+        "anthropic": "anthropic-output-config",
+        "openai": "openai-reasoning",
+        "generic-chat-completion-api": "openai-reasoning"
+      }
+    }
+  },
+  {
+    "id": "mistral-5-nano",
+    "name": "Mistral 5 Nano",
+    "aliases": [],
+    "platform": "openai-completions",
+    "reasoning": true,
+    "input": ["text", "image"],
+    "thinkingLevelMap": {
+      "off": null,
+      "minimal": null,
+      "medium": null,
+      "max": "max"
+    },
+    "contextWindow": 1048576,
+    "maxOutputTokens": 256000,
+    "reasoningConfig": {
+      "efforts": ["low", "high", "max"],
       "profiles": {
         "anthropic": "anthropic-output-config",
         "openai": "openai-reasoning",
