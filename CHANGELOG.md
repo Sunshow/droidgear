@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.5.3
+
+**New Features / 新功能**
+
+- Model registry: add Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) (1M context / 128K output, also added to Droid official model names), Gemini Helium (`gemini-helium`, 1M context / 64K output), MiniMax M4 Highspeed (`minimax-m4-highspeed`, 1M context / 256K output), and Mistral 5 Flash / Nano (`mistral-5-flash`, `mistral-5-nano`, 1M context / 256K output) / 模型注册表：新增 Claude Opus 5.6（`claude-opus-5-6`）与 Claude Sonnet 5.6（`claude-sonnet-5-6`）（1M 上下文 / 128K 输出，并加入 Droid 官方模型名列表）、Gemini Helium（`gemini-helium`，1M 上下文 / 64K 输出）、MiniMax M4 Highspeed（`minimax-m4-highspeed`，1M 上下文 / 256K 输出）与 Mistral 5 Flash / Nano（`mistral-5-flash`、`mistral-5-nano`，1M 上下文 / 256K 输出）
+- Coding agent switcher (GUI + TUI): official brand icons for coding agents, favorites pinned in a dedicated top "Favorites" section with the rest grouped under "Others", persisted in `~/.droidgear/settings.json` (`favoriteAgents`) in FIFO order and shared between GUI and TUI (TUI: press `f` to toggle favorite on the selected group), plus tighter card padding for higher information density / 编码 Agent 切换器（GUI + TUI）：使用各编码 Agent 的官方品牌图标，收藏项置顶到独立的「常用」分组、其余归入「其他」分组，按首次添加顺序保存在 `~/.droidgear/settings.json`（`favoriteAgents`）并在 GUI 与 TUI 之间同步（TUI 在选中的分组按 `f` 切换收藏），并收紧卡片垂直内边距以提升信息密度
+- Linux ARM64 desktop build and `.deb` bundle: the release workflow now also publishes Linux ARM64 desktop/TUI artifacts and `.deb` packages alongside the x86_64 `.deb` / `.AppImage`, with updated install docs in both READMEs / Linux ARM64 桌面构建与 `.deb` 安装包：发布流程在 x86_64 的 `.deb` / `.AppImage` 之外新增 Linux ARM64 桌面/TUI 产物与 `.deb` 包，并同步更新中英文 README 安装说明
+- DSH 0.3.0-rc.4 support (GUI + TUI): regenerate the config schema snapshot for DSH 0.3.0-rc.4 (8 bundles / 221 entries / 552 fields / 220 desktop-darwin active; rc.4 only backports an optional `description` for `tool-bash` and a `ui-tool` terminal card fix with no config surface changes) and pin the embedded schema version so upgraded DSH desktops do not report a version mismatch / DSH 0.3.0-rc.4 支持（GUI + TUI）：按 DSH 0.3.0-rc.4 重新生成配置 Schema 快照（8 个 bundle / 221 条目 / 552 字段 / 220 个 desktop-darwin 生效项；rc.4 仅回移 `tool-bash` 可省略 `description` 与 `ui-tool` 终端卡片修复，无配置面变化），并固定内置 Schema 版本，避免已升级的 DSH 桌面端误报版本不匹配
+
 ## v1.5.2
 
 **New Features / 新功能**
