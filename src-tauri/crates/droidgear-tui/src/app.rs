@@ -1244,10 +1244,7 @@ impl TuiSessionBatchExportState {
                         return false;
                     }
                 }
-                if !needle.is_empty() && !item.search_text.contains(&needle) {
-                    return false;
-                }
-                true
+                needle.is_empty() || item.search_text.contains(&needle)
             })
             .collect()
     }
