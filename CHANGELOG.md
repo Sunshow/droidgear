@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.6.0
+
+**New Features / 新功能**
+
+- Session Markdown export across all clients (GUI + TUI): export any supported client's session (Droid, Codex, Dsh, Pi, OMP, Hermes, MiniMax, Antigravity) as Markdown. Single-session export offers keyword/role filtering, oldest/newest ordering, message selection (all/none/invert/select filtered, last N turns or messages, Shift+Click range), content toggles (metadata & tokens, thinking, tool calls & outputs, timestamps), exclusion of inactive/compacted messages, and live Markdown preview (split/rendered/source) before copying to clipboard or saving a `.md` file. Batch export filters sessions by title, project, model, or ID (plus source and hide-empty for multi-source clients), applies a shared message scope (all matching / latest N turns / latest N messages) and keyword filter, and writes separate `.md` files to a chosen folder with per-session export results. TUI provides matching single and batch export dialogs / 全客户端会话 Markdown 导出（GUI + TUI）：支持将 Droid、Codex、Dsh、Pi、OMP、Hermes、MiniMax、Antigravity 等客户端的会话导出为 Markdown。单会话导出支持关键词/角色筛选、正序/倒序、消息选择（全选/全不选/反选/选择筛选结果、最近 N 轮或 N 条、Shift+点击范围选择）、内容开关（元数据与 Token、思考过程、工具调用与输出、时间戳）、排除未激活/已压缩消息，以及复制或保存 `.md` 前的实时 Markdown 预览（分栏/渲染/源码）。批量导出支持按标题、项目、模型或 ID 筛选会话（多来源客户端还支持来源与隐藏空会话）、统一的消息范围（全部匹配 / 最近 N 轮 / 最近 N 条）与关键词过滤，并将独立 `.md` 文件写入指定文件夹并展示每个会话的导出结果。TUI 提供对等的单会话与批量导出对话框
+
+**Improvements / 改进**
+
+- CI auto-publish: the release workflow now automatically publishes the GitHub release after all jobs succeed / CI 自动发布：发布流程在所有任务成功后自动发布 GitHub Release
+
 ## v1.5.3
 
 **New Features / 新功能**

@@ -59,6 +59,7 @@ sudo apt install ./DroidGear_*_arm64.deb
 - **Multiple Views** - Toggle between list/grouped view, hide empty sessions
 - **Follow Mode** - Session follow mode with thinking expansion toggle
 - **Cloud Sync** - Cloud session sync toggle
+- **Markdown Export** - Export sessions to Markdown for all supported clients (GUI + TUI): single-session export with message filtering, content toggles and live preview, plus batch export of filtered sessions to separate `.md` files
 
 ### Droid Configuration Management
 
