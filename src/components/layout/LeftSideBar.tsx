@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Server, ChevronDown, Check, FlaskConical, Star } from 'lucide-react'
+import {
+  Server,
+  ChevronDown,
+  Check,
+  FlaskConical,
+  Search,
+  Star,
+  X,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   getCodingAgentMeta,
@@ -115,6 +123,9 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
   const [editingChannel, setEditingChannel] = useState<Channel | undefined>()
   const [pendingView, setPendingView] = useState<NavigationView | null>(null)
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [agentQuery, setAgentQuery] = useState('')
+  const dropdownContentRef = useRef<HTMLDivElement>(null)
+  const agentSearchInputRef = useRef<HTMLInputElement>(null)
 
   // Get lastToolView & favoriteAgents from store
   const lastToolView = useUIStore(state => state.lastToolView)
@@ -126,9 +137,45 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
     void loadFavoriteAgents()
   }, [loadFavoriteAgents])
 
+  // Focus search input after Radix's internal onOpenAutoFocus focuses content
+  useEffect(() => {
+    if (!dropdownOpen) return
+    const frameId = requestAnimationFrame(() => {
+      agentSearchInputRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [dropdownOpen])
+
   const activeAgent = getCodingAgentMeta(lastToolView)
   const { favorites: favoriteAgentItems, others: otherAgentItems } =
     partitionCodingAgents(favoriteAgents)
+
+  const normalizedQuery = agentQuery.trim().toLowerCase()
+  const matchesAgentQuery = (agent: CodingAgentMeta) =>
+    !normalizedQuery ||
+    t(agent.labelKey).toLowerCase().includes(normalizedQuery) ||
+    agent.id.toLowerCase().includes(normalizedQuery)
+
+  const filteredFavoriteItems = favoriteAgentItems.filter(matchesAgentQuery)
+  const filteredOtherItems = otherAgentItems.filter(matchesAgentQuery)
+  const hasFilteredAgents =
+    filteredFavoriteItems.length > 0 || filteredOtherItems.length > 0
+
+  const handleDropdownOpenChange = (open: boolean) => {
+    setDropdownOpen(open)
+    if (!open) {
+      setAgentQuery('')
+    }
+  }
+
+  const focusMenuItem = (position: 'first' | 'last') => {
+    const items =
+      dropdownContentRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]'
+      )
+    const item = position === 'first' ? items?.[0] : items?.[items.length - 1]
+    item?.focus()
+  }
 
   // Shared content for tool button
   const toolButtonContent = (
@@ -150,16 +197,12 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
     return (
       <ActionDropdownMenuItem
         key={agent.id}
-        onClick={() => {
-          handleViewChange(agent.id)
-          setDropdownOpen(false)
-        }}
         onSelect={() => {
           handleViewChange(agent.id)
-          setDropdownOpen(false)
+          handleDropdownOpenChange(false)
         }}
         className={cn(
-          'group/agent flex items-center gap-2.5 rounded-md px-2 py-1.5',
+          'group/agent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5',
           isSelected && 'bg-accent/50 font-medium text-foreground'
         )}
       >
@@ -317,40 +360,131 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
           </ActionButton>
         ) : (
           // Dropdown menu when in Droid/OpenCode - allow switching between tools
-          <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
+          <DropdownMenu
+            open={dropdownOpen}
+            onOpenChange={handleDropdownOpenChange}
+          >
             <DropdownMenuTrigger asChild>
               <ActionButton variant="secondary" size="sm" className="flex-1">
                 {toolButtonContent}
               </ActionButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
+              ref={dropdownContentRef}
               align="start"
-              className="w-52 p-1.5"
+              className="w-56 p-1.5"
               onCloseAutoFocus={e => e.preventDefault()}
+              onEscapeKeyDown={e => {
+                if (agentQuery && !e.isComposing) {
+                  e.preventDefault()
+                  setAgentQuery('')
+                }
+              }}
+              onKeyDown={e => {
+                // When focus is on a menu item and user starts typing printable
+                // characters, move focus to the search input and seed the query.
+                if (e.target === agentSearchInputRef.current) return
+                if (
+                  e.key.length === 1 &&
+                  !e.ctrlKey &&
+                  !e.altKey &&
+                  !e.metaKey
+                ) {
+                  e.preventDefault()
+                  agentSearchInputRef.current?.focus()
+                  setAgentQuery(prev => prev + e.key)
+                }
+              }}
             >
-              {favoriteAgentItems.length > 0 ? (
-                <>
-                  <DropdownMenuLabel className="px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80">
-                    {t('sidebar.favoritesSection')}
-                  </DropdownMenuLabel>
-                  {favoriteAgentItems.map(agent =>
-                    renderAgentMenuItem(agent, true)
-                  )}
-                  {otherAgentItems.length > 0 && (
-                    <>
-                      <DropdownMenuSeparator className="my-1" />
-                      <DropdownMenuLabel className="px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80">
-                        {t('sidebar.otherAgentsSection')}
-                      </DropdownMenuLabel>
-                      {otherAgentItems.map(agent =>
-                        renderAgentMenuItem(agent, false)
-                      )}
-                    </>
-                  )}
-                </>
-              ) : (
-                otherAgentItems.map(agent => renderAgentMenuItem(agent, false))
-              )}
+              <div
+                className="mb-1 flex items-center gap-1.5 rounded-md border bg-background px-2 py-1"
+                onKeyDownCapture={e => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    focusMenuItem('first')
+                    return
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    focusMenuItem('last')
+                    return
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    dropdownContentRef.current
+                      ?.querySelector<HTMLElement>('[role="menuitem"]')
+                      ?.click()
+                    return
+                  }
+                  // Keep printable keys / Backspace / IME events from reaching
+                  // Radix's typeahead handler on DropdownMenuContent while
+                  // preserving native input & IME behavior.
+                  if (!e.nativeEvent.isComposing && e.key !== 'Tab') {
+                    e.stopPropagation()
+                  }
+                }}
+              >
+                <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                <input
+                  ref={agentSearchInputRef}
+                  type="text"
+                  value={agentQuery}
+                  onChange={e => setAgentQuery(e.target.value)}
+                  placeholder={t('sidebar.searchAgentsPlaceholder')}
+                  aria-label={t('sidebar.searchAgentsPlaceholder')}
+                  className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/60"
+                />
+                {agentQuery && (
+                  <button
+                    type="button"
+                    aria-label={t('sidebar.clearSearch')}
+                    onClick={() => {
+                      setAgentQuery('')
+                      agentSearchInputRef.current?.focus()
+                    }}
+                    className="shrink-0 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-72 overflow-y-auto overscroll-contain">
+                {!hasFilteredAgents ? (
+                  <p className="py-4 text-center text-xs text-muted-foreground">
+                    {t('sidebar.noMatchingAgents')}
+                  </p>
+                ) : filteredFavoriteItems.length > 0 ? (
+                  <>
+                    <DropdownMenuLabel className="px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80">
+                      {t('sidebar.favoritesSection')}
+                    </DropdownMenuLabel>
+                    {filteredFavoriteItems.map(agent =>
+                      renderAgentMenuItem(agent, true)
+                    )}
+                    {filteredOtherItems.length > 0 && (
+                      <>
+                        <DropdownMenuSeparator className="my-1" />
+                        <DropdownMenuLabel className="px-2 pt-1 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80">
+                          {normalizedQuery
+                            ? t('sidebar.allAgentsSection')
+                            : t('sidebar.otherAgentsSection')}
+                        </DropdownMenuLabel>
+                        {filteredOtherItems.map(agent =>
+                          renderAgentMenuItem(agent, false)
+                        )}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  filteredOtherItems.map(agent =>
+                    renderAgentMenuItem(agent, false)
+                  )
+                )}
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

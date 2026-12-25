@@ -375,7 +375,7 @@ import { ActionButton } from '@/components/ui/action-button'
 
 ### Implementation
 
-Both components wrap their base components and move the `onClick` execution to `onMouseDown`:
+`ActionButton` executes `onClick` on `onMouseDown` with `preventDefault()`:
 
 ```tsx
 export function ActionButton({ onClick, ...props }) {
@@ -390,6 +390,14 @@ export function ActionButton({ onClick, ...props }) {
   )
 }
 ```
+
+`ActionDropdownMenuItem` is different: **never** fire the action on `onMouseDown`.
+It only calls `e.preventDefault()` on `onMouseDown` (to avoid IME blur) and runs
+the action via Radix's `onSelect` (or falls back to `onClick`). Triggering on
+`mousedown` while also passing `onSelect` caused a double selection: the menu
+began its `zoom-out` exit animation on mousedown, then the mouseup/click landed
+on the shifted next item. `DropdownMenuContent` also sets
+`data-[state=closed]:pointer-events-none` so closing menus ignore release clicks.
 
 ## Best Practices
 
