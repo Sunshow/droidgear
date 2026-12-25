@@ -447,6 +447,7 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
         app::Screen::OmpProfile => draw_omp_profile(frame, app, area),
         app::Screen::OmpProviders => draw_omp_providers(frame, app, area),
         app::Screen::OmpProvider => draw_omp_provider(frame, app, area),
+        app::Screen::OmpSessions => draw_omp_sessions(frame, app, area),
         app::Screen::DshDesktop | app::Screen::DshWeb => draw_dsh_providers(frame, app, area),
         app::Screen::DshProvider => draw_dsh_provider(frame, app, area),
         app::Screen::DshModel => draw_dsh_model(frame, app, area),
@@ -479,6 +480,8 @@ fn draw_main(frame: &mut Frame, app: &app::App, area: Rect) {
         app::Screen::Missions => draw_missions(frame, app, area),
         app::Screen::FactoryAuth => draw_factory_auth(frame, app, area),
         app::Screen::CodexAuth => draw_codex_auth(frame, app, area),
+        app::Screen::SessionExport => draw_session_export(frame, app, area),
+        app::Screen::SessionBatchExport => draw_session_batch_export(frame, app, area),
     }
 }
 
@@ -2684,7 +2687,9 @@ fn draw_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
         .highlight_style(t.selected_row_style());
     render_list(frame, list, chunks[0], selected);
 
-    let help = help_paragraph("Up/Down: select  Enter/v: view  d: delete  r: refresh  q/Esc: back");
+    let help = help_paragraph(
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  d: delete  r: refresh  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
 }
 
@@ -2743,7 +2748,7 @@ fn draw_codex_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
     render_list(frame, list, chunks[0], selected);
 
     let help = help_paragraph(
-        "Up/Down: select  Enter/v: view  p: switch provider  d: delete  r: refresh  q/Esc: back",
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  p: switch provider  d: delete  r: refresh  q/Esc: back",
     );
     frame.render_widget(help, chunks[1]);
 }
@@ -2802,7 +2807,9 @@ fn draw_pi_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
         .highlight_style(t.selected_row_style());
     render_list(frame, list, chunks[0], selected);
 
-    let help = help_paragraph("Up/Down: select  Enter/v: view  d: delete  r: refresh  q/Esc: back");
+    let help = help_paragraph(
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  d: delete  r: refresh  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
 }
 
@@ -2863,7 +2870,9 @@ fn draw_hermes_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
     render_list(frame, list, chunks[0], selected);
 
     // Read-only on purpose: `hermes sessions` owns deletion.
-    let help = help_paragraph("Up/Down: select  Enter/v: view  r: refresh  q/Esc: back");
+    let help = help_paragraph(
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  r: refresh  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
 }
 
@@ -2920,8 +2929,363 @@ fn draw_dsh_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
         .highlight_style(t.selected_row_style());
     render_list(frame, list, chunks[0], selected);
 
-    let help = help_paragraph("Up/Down: select  Enter/v: view  d: delete  r: refresh  q/Esc: back");
+    let help = help_paragraph(
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  d: delete  r: refresh  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
+}
+
+fn draw_omp_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
+    let t = theme();
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(2)].as_ref())
+        .split(area);
+
+    let mut items: Vec<ListItem> = Vec::new();
+    for (i, session) in app.omp_sessions.iter().enumerate() {
+        let selected = i == app.omp_sessions_index;
+        let project = session
+            .project
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|part| !part.is_empty())
+            .unwrap_or("unknown");
+        let model = if session.model_provider.is_empty() {
+            session.model.clone()
+        } else {
+            format!("{}/{}", session.model_provider, session.model)
+        };
+        let mut spans = vec![
+            Span::raw(session.title.clone()),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("[{project}]"))
+            } else {
+                Span::styled(format!("[{project}]"), t.dim_style())
+            },
+            Span::raw("  "),
+            Span::styled(model, t.key_style()),
+            Span::raw("  "),
+            if selected {
+                Span::raw(format!("{} messages", session.message_count))
+            } else {
+                Span::styled(format!("{} messages", session.message_count), t.dim_style())
+            },
+        ];
+        append_session_token_spans(
+            &mut spans,
+            &session.token_usage.to_token_usage(),
+            selected,
+            t,
+        );
+        items.push(ListItem::new(Line::from(spans)));
+    }
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No OMP sessions",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!app.omp_sessions.is_empty()).then_some(app.omp_sessions_index);
+    let list = List::new(items)
+        .block(block(crumb_title(app, "OMP Sessions")))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[0], selected);
+
+    let help = help_paragraph(
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  d: delete  r: refresh  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[1]);
+}
+
+fn draw_session_export(frame: &mut Frame, app: &app::App, area: Rect) {
+    use droidgear_core::session_export::{SessionExportRole, SessionExportSortOrder};
+
+    let t = theme();
+    let Some(ref state) = app.session_export else {
+        return;
+    };
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Length(4),
+                Constraint::Min(0),
+                Constraint::Length(3),
+            ]
+            .as_ref(),
+        )
+        .split(area);
+
+    let sort_str = match state.sort_order {
+        SessionExportSortOrder::Asc => "Oldest->Newest",
+        SessionExportSortOrder::Desc => "Newest->Oldest",
+    };
+    let role_str = match state.role_filter {
+        None => "All",
+        Some(SessionExportRole::User) => "User",
+        Some(SessionExportRole::Assistant) => "Assistant",
+        Some(SessionExportRole::Tool) => "Tool",
+        Some(SessionExportRole::System) => "System",
+    };
+    let kw_str = if state.keyword.trim().is_empty() {
+        "(none)"
+    } else {
+        state.keyword.trim()
+    };
+    let flag = |b: bool| if b { "on" } else { "off" };
+
+    let summary_lines = vec![
+        Line::from(vec![
+            Span::styled("Filter [/]: ", t.dim_style()),
+            Span::styled(kw_str.to_string(), t.key_style()),
+            Span::raw("   "),
+            Span::styled("Role [f]: ", t.dim_style()),
+            Span::styled(role_str, t.key_style()),
+            Span::raw("   "),
+            Span::styled("Order [o]: ", t.dim_style()),
+            Span::styled(sort_str, t.key_style()),
+        ]),
+        Line::from(vec![
+            Span::styled("Meta [m]: ", t.dim_style()),
+            Span::raw(flag(state.include_metadata)),
+            Span::raw("   "),
+            Span::styled("Thinking [t]: ", t.dim_style()),
+            Span::raw(flag(state.include_thinking)),
+            Span::raw("   "),
+            Span::styled("Tools [w]: ", t.dim_style()),
+            Span::raw(flag(state.include_tools)),
+            Span::raw("   "),
+            Span::styled("Active-only [b]: ", t.dim_style()),
+            Span::raw(flag(state.only_active)),
+        ]),
+    ];
+
+    let header_title = format!(
+        "Export {} Session · {} ({}/{} msgs, {} turns)",
+        state.session.tool.display_name(),
+        state.session.title,
+        state.exported_count(),
+        state.session.messages.len(),
+        state.session.total_turns
+    );
+    let summary_widget = Paragraph::new(summary_lines).block(block(header_title));
+    frame.render_widget(summary_widget, chunks[0]);
+
+    let displayed = state.displayed_messages();
+    let mut items: Vec<ListItem> = Vec::with_capacity(displayed.len().max(1));
+    for (pos, msg) in displayed.iter().enumerate() {
+        let is_cursor = pos == state.cursor;
+        let is_checked = state.selected_indices.contains(&msg.index);
+        let mark = if is_checked { "[x] " } else { "[ ] " };
+        let role_label = msg.role.label(&msg.raw_role);
+        let preview = msg.preview_line(72);
+
+        let mut spans = vec![
+            Span::styled(
+                mark,
+                if is_checked {
+                    t.success_fg_style()
+                } else {
+                    t.dim_style()
+                },
+            ),
+            Span::styled(format!("#{:<3} ", msg.index + 1), t.dim_style()),
+            Span::styled(format!("[T{}] ", msg.turn_index), t.key_style()),
+            Span::styled(
+                format!("{:<11} ", role_label),
+                if is_cursor {
+                    Style::default().add_modifier(Modifier::BOLD)
+                } else {
+                    t.key_style()
+                },
+            ),
+            Span::raw(preview),
+        ];
+        if !msg.is_active {
+            spans.push(Span::styled("  (inactive)", t.warning_fg_style()));
+        }
+        items.push(ListItem::new(Line::from(spans)));
+    }
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No messages match current filters",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!displayed.is_empty()).then_some(state.cursor);
+    let list = List::new(items)
+        .block(block(format!("Messages ({} shown)", displayed.len())))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[1], selected);
+
+    let help = help_paragraph(
+        "Space: toggle  a/x/i: all/none/invert  F: select filtered  1/3/5/0: last 1/3/5/10 turns  n/N: custom turns/msgs\n/: search  f: role  o: sort  m/t/w/b: meta/think/tools/active  p: preview  Enter/s: export .md  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[2]);
+}
+
+fn draw_session_batch_export(frame: &mut Frame, app: &app::App, area: Rect) {
+    use droidgear_core::session_export::{SessionExportRole, SessionExportSortOrder};
+
+    let t = theme();
+    let Some(ref state) = app.session_batch_export else {
+        return;
+    };
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(
+            [
+                Constraint::Length(4),
+                Constraint::Min(0),
+                Constraint::Length(3),
+            ]
+            .as_ref(),
+        )
+        .split(area);
+
+    let sort_str = match state.sort_order {
+        SessionExportSortOrder::Asc => "Oldest->Newest",
+        SessionExportSortOrder::Desc => "Newest->Oldest",
+    };
+    let role_str = match state.role_filter {
+        None => "All",
+        Some(SessionExportRole::User) => "User",
+        Some(SessionExportRole::Assistant) => "Assistant",
+        Some(SessionExportRole::Tool) => "Tool",
+        Some(SessionExportRole::System) => "System",
+    };
+    let kw_str = if state.keyword.trim().is_empty() {
+        "(none)"
+    } else {
+        state.keyword.trim()
+    };
+    let proj_str = state.project_filter.as_deref().unwrap_or("All");
+    let model_str = state.model_filter.as_deref().unwrap_or("All");
+    let src_str = state.source_filter.as_deref().unwrap_or("All");
+    let turns_str = state
+        .recent_turns
+        .map(|n| format!("last {n} turns"))
+        .unwrap_or_else(|| "all msgs".to_string());
+    let flag = |b: bool| if b { "on" } else { "off" };
+
+    let summary_lines = vec![
+        Line::from(vec![
+            Span::styled("Filter [/]: ", t.dim_style()),
+            Span::styled(kw_str.to_string(), t.key_style()),
+            Span::raw("  "),
+            Span::styled("Proj [P]: ", t.dim_style()),
+            Span::styled(proj_str.to_string(), t.key_style()),
+            Span::raw("  "),
+            Span::styled("Model [M]: ", t.dim_style()),
+            Span::styled(model_str.to_string(), t.key_style()),
+            Span::raw("  "),
+            Span::styled("Src [S]: ", t.dim_style()),
+            Span::styled(src_str.to_string(), t.key_style()),
+            Span::raw("  "),
+            Span::styled("HideEmpty [h]: ", t.dim_style()),
+            Span::raw(flag(state.hide_empty)),
+        ]),
+        Line::from(vec![
+            Span::styled("Order [o]: ", t.dim_style()),
+            Span::styled(sort_str, t.key_style()),
+            Span::raw("  "),
+            Span::styled("Role [f]: ", t.dim_style()),
+            Span::styled(role_str, t.key_style()),
+            Span::raw("  "),
+            Span::styled("Scope [n]: ", t.dim_style()),
+            Span::styled(turns_str, t.key_style()),
+            Span::raw("  "),
+            Span::styled("Meta/Think/Tools/Active [m/t/w/b]: ", t.dim_style()),
+            Span::raw(format!(
+                "{}/{}/{}/{}",
+                flag(state.include_metadata),
+                flag(state.include_thinking),
+                flag(state.include_tools),
+                flag(state.only_active)
+            )),
+        ]),
+    ];
+
+    let selected_total = state
+        .items
+        .iter()
+        .filter(|i| state.selected_uids.contains(&i.uid))
+        .count();
+    let filtered = state.filtered_items();
+
+    let header_title = format!(
+        "Batch Export {} Sessions ({}/{} selected, {} shown)",
+        state.tool.display_name(),
+        selected_total,
+        state.items.len(),
+        filtered.len()
+    );
+    frame.render_widget(
+        Paragraph::new(summary_lines).block(block(header_title)),
+        chunks[0],
+    );
+
+    let mut items: Vec<ListItem> = Vec::with_capacity(filtered.len().max(1));
+    for item in &filtered {
+        let is_checked = state.selected_uids.contains(&item.uid);
+        let mark = if is_checked { "[x] " } else { "[ ] " };
+        let project = item
+            .project
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("-");
+        let mut spans = vec![
+            Span::styled(
+                mark,
+                if is_checked {
+                    t.success_fg_style()
+                } else {
+                    t.dim_style()
+                },
+            ),
+            Span::raw(item.title.clone()),
+            Span::raw("  "),
+            Span::styled(format!("[{project}]"), t.dim_style()),
+            Span::raw("  "),
+            Span::styled(
+                format!("[{}]", format_epoch_minutes(item.modified_at)),
+                t.dim_style(),
+            ),
+        ];
+        if let Some(ref src) = item.source {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(src.clone(), t.key_style()));
+        }
+        if !item.model.is_empty() {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(item.model.clone(), t.key_style()));
+        }
+        items.push(ListItem::new(Line::from(spans)));
+    }
+    if items.is_empty() {
+        items.push(ListItem::new(Line::from(Span::styled(
+            "No sessions match current filters",
+            t.placeholder_style(),
+        ))));
+    }
+
+    let selected = (!filtered.is_empty()).then_some(state.cursor);
+    let list = List::new(items)
+        .block(block("Sessions"))
+        .highlight_style(t.selected_row_style());
+    render_list(frame, list, chunks[1], selected);
+
+    let help = help_paragraph(
+        "Space: toggle  a/x/i: all/none/invert  5/0/N: latest 5/10/N sessions  /: search  P/M/S/h: project/model/source/empty\no: sort  f: role  n: turns limit  m/t/w/b: meta/think/tools/active  Enter/s: export to dir  q/Esc: back",
+    );
+    frame.render_widget(help, chunks[2]);
 }
 
 fn draw_specs(frame: &mut Frame, app: &app::App, area: Rect) {
@@ -5548,7 +5912,9 @@ fn draw_minimax_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
         .highlight_style(t.selected_row_style());
     render_list(frame, list, chunks[0], selected);
 
-    let help = help_paragraph("Up/Down: select  Enter/v: view  r: refresh  q/Esc: back");
+    let help = help_paragraph(
+        "Up/Down: select  Enter/v: view  e: export  E: batch export  r: refresh  q/Esc: back",
+    );
     frame.render_widget(help, chunks[1]);
 }
 
@@ -6452,7 +6818,7 @@ fn draw_antigravity_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
     render_list(frame, list, chunks[0], selected);
 
     let help = help_paragraph(
-        "Enter/v: view  l: resume CLI  f: filter (all/cli/desktop)  r: refresh  q/Esc: back",
+        "Enter/v: view  e: export  E: batch export  l: resume CLI  f: filter (all/cli/desktop)  r: refresh  q/Esc: back",
     );
     frame.render_widget(help, chunks[1]);
 }

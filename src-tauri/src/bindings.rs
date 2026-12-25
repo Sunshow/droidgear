@@ -6,8 +6,8 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         claude_settings, codex, codex_auth_profiles, codex_sessions, config, connectivity, copilot,
         droid_settings, dsh, dsh_config, dsh_sessions, env, factory_auth_profiles, hermes,
         hermes_sessions, image, mcp, minimax, notifications, omp, omp_sessions, openclaw, opencode,
-        paths, pi, pi_sessions, playground, preferences, recovery, sessions, specs, updater, video,
-        window,
+        paths, pi, pi_sessions, playground, preferences, recovery, session_export, sessions, specs,
+        updater, video, window,
     };
 
     Builder::<tauri::Wry>::new().commands(collect_commands![
@@ -290,6 +290,7 @@ pub fn generate_bindings() -> Builder<tauri::Wry> {
         sessions::start_sessions_watcher,
         sessions::stop_sessions_watcher,
         sessions::delete_session,
+        session_export::batch_export_sessions,
         connectivity::test_model_connection,
         connectivity::test_all_model_connections_command,
         connectivity::get_connectivity_summary,

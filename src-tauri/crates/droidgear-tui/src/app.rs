@@ -23,6 +23,7 @@ use droidgear_core::{
     minimax_cli::MinimaxCliStatus,
     minimax_sessions::MinimaxSessionSummary,
     omp::{OmpCustomProviderEntry, OmpProfile},
+    omp_sessions::OmpSessionSummary,
     openclaw::{OpenClawProfile, OpenClawSubAgent},
     opencode::OpenCodeProfile,
     paths::{EffectivePath, EffectivePaths},
@@ -30,6 +31,10 @@ use droidgear_core::{
     pi_sessions::PiSessionSummary,
     pi_settings::PiSettingsStatus,
     pi_subscriptions::PiSubscriptionsStatus,
+    session_export::{
+        ExportableMessage, ExportableSession, SessionExportOptions, SessionExportRole,
+        SessionExportSortOrder, SessionExportTool,
+    },
     sessions::SessionSummary,
     specs::SpecFile,
     trusted_folders::TrustedFolder,
@@ -95,6 +100,7 @@ pub enum Screen {
     OmpProfile,
     OmpProviders,
     OmpProvider,
+    OmpSessions,
     DshDesktop,
     DshWeb,
     DshProvider,
@@ -128,6 +134,8 @@ pub enum Screen {
     AntigravityMcp,
     AntigravitySessions,
     AntigravityCli,
+    SessionExport,
+    SessionBatchExport,
 }
 
 #[derive(Debug, Clone)]
@@ -297,6 +305,9 @@ pub enum ConfirmAction {
         model_index: usize,
     },
     DshSessionDelete {
+        path: String,
+    },
+    OmpSessionDelete {
         path: String,
     },
     HermesApply {
@@ -834,6 +845,14 @@ pub enum InputAction {
     },
     AntigravityAddMcpStdio,
     AntigravityAddMcpHttp,
+    SessionExportSetKeyword,
+    SessionExportSelectRecentTurns,
+    SessionExportSelectRecentMessages,
+    SessionExportWriteFile,
+    SessionBatchExportSetKeyword,
+    SessionBatchExportSelectRecentSessions,
+    SessionBatchExportSetRecentTurns,
+    SessionBatchExportWriteDir,
 }
 
 #[derive(Debug, Clone)]
@@ -1049,6 +1068,192 @@ pub type DshConfigRefreshSlot = std::sync::Arc<
 >;
 
 #[derive(Debug, Clone)]
+pub struct TuiSessionExportState {
+    pub origin_screen: Screen,
+    pub session: ExportableSession,
+    pub selected_indices: HashSet<usize>,
+    pub cursor: usize,
+    pub sort_order: SessionExportSortOrder,
+    pub keyword: String,
+    pub role_filter: Option<SessionExportRole>,
+    pub include_metadata: bool,
+    pub include_thinking: bool,
+    pub include_tools: bool,
+    pub include_timestamps: bool,
+    pub only_active: bool,
+}
+
+impl TuiSessionExportState {
+    pub fn new(origin_screen: Screen, session: ExportableSession) -> Self {
+        let selected_indices = session
+            .messages
+            .iter()
+            .filter(|m| m.is_active)
+            .map(|m| m.index)
+            .collect();
+        Self {
+            origin_screen,
+            session,
+            selected_indices,
+            cursor: 0,
+            sort_order: SessionExportSortOrder::Asc,
+            keyword: String::new(),
+            role_filter: None,
+            include_metadata: false,
+            include_thinking: false,
+            include_tools: false,
+            include_timestamps: true,
+            only_active: true,
+        }
+    }
+
+    pub fn filter_options(&self) -> SessionExportOptions {
+        SessionExportOptions {
+            selected_indices: None,
+            sort_order: self.sort_order,
+            include_metadata: self.include_metadata,
+            include_thinking: self.include_thinking,
+            include_tools: self.include_tools,
+            include_timestamps: self.include_timestamps,
+            only_active: self.only_active,
+            roles: self.role_filter.map(|r| vec![r]),
+            keyword: (!self.keyword.trim().is_empty()).then(|| self.keyword.clone()),
+            recent_turns: None,
+            recent_messages: None,
+        }
+    }
+
+    pub fn render_options(&self) -> SessionExportOptions {
+        let mut selected: Vec<u32> = self.selected_indices.iter().map(|&i| i as u32).collect();
+        selected.sort_unstable();
+        SessionExportOptions {
+            selected_indices: Some(selected),
+            ..self.filter_options()
+        }
+    }
+
+    pub fn displayed_messages(&self) -> Vec<&ExportableMessage> {
+        let opts = self.filter_options();
+        let mut msgs: Vec<&ExportableMessage> = self
+            .session
+            .filtered_indices(&opts)
+            .into_iter()
+            .map(|idx| &self.session.messages[idx])
+            .collect();
+        if self.sort_order == SessionExportSortOrder::Desc {
+            msgs.reverse();
+        }
+        msgs
+    }
+
+    pub fn exported_count(&self) -> usize {
+        self.session
+            .resolve_export_messages(&self.render_options())
+            .len()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TuiBatchSessionItem {
+    pub uid: String,
+    pub key: String,
+    pub source: Option<String>,
+    pub title: String,
+    pub project: String,
+    pub model: String,
+    pub modified_at: f64,
+    pub is_empty: bool,
+    pub search_text: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct TuiSessionBatchExportState {
+    pub origin_screen: Screen,
+    pub tool: SessionExportTool,
+    pub items: Vec<TuiBatchSessionItem>,
+    pub selected_uids: HashSet<String>,
+    pub cursor: usize,
+    pub keyword: String,
+    pub project_filter: Option<String>,
+    pub model_filter: Option<String>,
+    pub source_filter: Option<String>,
+    pub hide_empty: bool,
+    pub sort_order: SessionExportSortOrder,
+    pub role_filter: Option<SessionExportRole>,
+    pub include_metadata: bool,
+    pub include_thinking: bool,
+    pub include_tools: bool,
+    pub include_timestamps: bool,
+    pub only_active: bool,
+    pub recent_turns: Option<u32>,
+}
+
+impl TuiSessionBatchExportState {
+    pub fn new(
+        origin_screen: Screen,
+        tool: SessionExportTool,
+        items: Vec<TuiBatchSessionItem>,
+    ) -> Self {
+        let selected_uids = items
+            .iter()
+            .filter(|i| !i.is_empty)
+            .map(|i| i.uid.clone())
+            .collect();
+        Self {
+            origin_screen,
+            tool,
+            items,
+            selected_uids,
+            cursor: 0,
+            keyword: String::new(),
+            project_filter: None,
+            model_filter: None,
+            source_filter: None,
+            hide_empty: true,
+            sort_order: SessionExportSortOrder::Asc,
+            role_filter: None,
+            include_metadata: false,
+            include_thinking: false,
+            include_tools: false,
+            include_timestamps: true,
+            only_active: true,
+            recent_turns: None,
+        }
+    }
+
+    pub fn filtered_items(&self) -> Vec<&TuiBatchSessionItem> {
+        let needle = self.keyword.trim().to_lowercase();
+        self.items
+            .iter()
+            .filter(|item| {
+                if self.hide_empty && item.is_empty {
+                    return false;
+                }
+                if let Some(ref proj) = self.project_filter {
+                    if &item.project != proj {
+                        return false;
+                    }
+                }
+                if let Some(ref model) = self.model_filter {
+                    if &item.model != model {
+                        return false;
+                    }
+                }
+                if let Some(ref src) = self.source_filter {
+                    if item.source.as_deref() != Some(src.as_str()) {
+                        return false;
+                    }
+                }
+                if !needle.is_empty() && !item.search_text.contains(&needle) {
+                    return false;
+                }
+                true
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct App {
     pub home_dir: PathBuf,
 
@@ -1177,6 +1382,8 @@ pub struct App {
     pub omp_provider_index: usize,
     pub omp_provider_id: Option<String>,
     pub omp_provider_field_index: usize,
+    pub omp_sessions: Vec<OmpSessionSummary>,
+    pub omp_sessions_index: usize,
 
     pub dsh_providers: Vec<(String, DshProviderConfig)>,
     pub dsh_credentials: std::collections::HashMap<String, String>,
@@ -1316,6 +1523,11 @@ pub struct App {
     pub antigravity_cli_status: Option<AntigravityCliStatus>,
     pub antigravity_models: Vec<AntigravityModelOption>,
     pub antigravity_quota: Option<AntigravityQuotaUsage>,
+
+    /// Interactive single-session and multi-session Markdown export state.
+    pub session_export: Option<TuiSessionExportState>,
+    pub session_batch_export: Option<TuiSessionBatchExportState>,
+    pub last_session_export_dir: Option<PathBuf>,
 }
 
 /// A navigation group shown in the left sidebar. Groups mirror the GUI's
@@ -1447,6 +1659,8 @@ impl App {
             omp_provider_index: 0,
             omp_provider_id: None,
             omp_provider_field_index: 0,
+            omp_sessions: Vec::new(),
+            omp_sessions_index: 0,
             dsh_providers: Vec::new(),
             dsh_credentials: std::collections::HashMap::new(),
             dsh_official_api_key_env: "DEEPSEEK_API_KEY".to_string(),
@@ -1556,6 +1770,9 @@ impl App {
             antigravity_cli_status: None,
             antigravity_models: Vec::new(),
             antigravity_quota: None,
+            session_export: None,
+            session_batch_export: None,
+            last_session_export_dir: None,
         }
     }
 
@@ -1632,7 +1849,7 @@ impl App {
             NavGroup {
                 id: "omp",
                 label: "OMP",
-                items: &[("Profiles", Screen::Omp)],
+                items: &[("Profiles", Screen::Omp), ("Sessions", Screen::OmpSessions)],
                 system: false,
             },
             NavGroup {
@@ -1849,6 +2066,16 @@ impl App {
                         Screen::DshProvider => self.dsh_list_screen(),
                         Screen::DshModel => Screen::DshProvider,
                         Screen::DshConfig => self.dsh_list_screen(),
+                        Screen::SessionExport => self
+                            .session_export
+                            .as_ref()
+                            .map(|s| s.origin_screen)
+                            .unwrap_or(Screen::Main),
+                        Screen::SessionBatchExport => self
+                            .session_batch_export
+                            .as_ref()
+                            .map(|s| s.origin_screen)
+                            .unwrap_or(Screen::Main),
                         screen => Self::parent_screen(screen),
                     };
                 }
@@ -2283,6 +2510,9 @@ impl App {
         if self.omp_provider_field_index >= 4 {
             self.omp_provider_field_index = 3;
         }
+        if self.omp_sessions_index >= self.omp_sessions.len() {
+            self.omp_sessions_index = self.omp_sessions.len().saturating_sub(1);
+        }
         // --- MiniMax ---
         if self.minimax_provider_index >= self.minimax_provider_ids.len() {
             self.minimax_provider_index = self.minimax_provider_ids.len().saturating_sub(1);
@@ -2407,6 +2637,18 @@ impl App {
         let agy_sess_count = self.antigravity_filtered_sessions().len();
         if self.antigravity_sessions_index >= agy_sess_count {
             self.antigravity_sessions_index = agy_sess_count.saturating_sub(1);
+        }
+        if let Some(ref mut exp) = self.session_export {
+            let count = exp.displayed_messages().len();
+            if exp.cursor >= count {
+                exp.cursor = count.saturating_sub(1);
+            }
+        }
+        if let Some(ref mut batch) = self.session_batch_export {
+            let count = batch.filtered_items().len();
+            if batch.cursor >= count {
+                batch.cursor = count.saturating_sub(1);
+            }
         }
     }
 

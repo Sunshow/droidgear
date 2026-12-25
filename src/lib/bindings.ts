@@ -2953,6 +2953,17 @@ async deleteSession(sessionPath: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Batch-export multiple sessions of a given client into separate `.md` files in `output_dir`.
+ */
+async batchExportSessions(request: BatchSessionExportRequest) : Promise<Result<BatchSessionExportResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("batch_export_sessions", { request }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async testModelConnection(modelId: string) : Promise<Result<ModelTestResult, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("test_model_connection", { modelId }) };
@@ -3976,6 +3987,28 @@ completedAt: number }
 export type AudioTaskStatus = "running" | "completed" | "failed"
 export type AuthProfile = { name: string; label: string; createdAt: string }
 export type AuthProfileState = { active: string | null; profiles: AuthProfile[] }
+export type BatchSessionExportError = { key: string; title: string; error: string }
+/**
+ * Request payload for multi-session batch export to a directory.
+ */
+export type BatchSessionExportRequest = { tool: SessionExportTool; targets: BatchSessionExportTarget[]; outputDir: string; options: SessionExportOptions }
+export type BatchSessionExportResult = { outputDir: string; exportedCount: number; failedCount: number; files: string[]; errors: BatchSessionExportError[] }
+/**
+ * One session reference in a batch export request.
+ */
+export type BatchSessionExportTarget = { 
+/**
+ * Session file/dir path (Droid, Codex, Pi, DSH, OMP, MiniMax) or session ID (Hermes, Antigravity).
+ */
+key: string; 
+/**
+ * Required for Antigravity (`"cli"` or `"desktop"`).
+ */
+source?: string | null; 
+/**
+ * Optional title override from the list summary (e.g. Codex renamed session title).
+ */
+titleOverride?: string | null }
 /**
  * Block streaming chunk configuration
  */
@@ -5395,6 +5428,27 @@ export type SessionDefaultSettings = { model?: string | null; reasoningEffort?: 
  * Session detail with messages
  */
 export type SessionDetail = { id: string; title: string; project: string; model: string; cwd: string; modifiedAt: number; tokenUsage: TokenUsage; inclusiveTokenUsage?: TokenUsage | null; messages: SessionMessage[] }
+/**
+ * Options controlling message filtering, selection, sorting, and rendered sections.
+ */
+export type SessionExportOptions = { 
+/**
+ * Explicit 0-based message indices selected by the user.
+ * When `None`, messages are chosen dynamically using the filter and recent-limit fields.
+ */
+selectedIndices?: number[] | null; sortOrder?: SessionExportSortOrder; includeMetadata?: boolean; includeThinking?: boolean; includeTools?: boolean; includeTimestamps?: boolean; onlyActive?: boolean; roles?: SessionExportRole[] | null; keyword?: string | null; recentTurns?: number | null; recentMessages?: number | null }
+/**
+ * Normalized role category used for role filtering across clients.
+ */
+export type SessionExportRole = "user" | "assistant" | "tool" | "system"
+/**
+ * Message ordering in exported Markdown.
+ */
+export type SessionExportSortOrder = "asc" | "desc"
+/**
+ * Coding agent client whose session is being exported.
+ */
+export type SessionExportTool = "droid" | "codex" | "pi" | "dsh" | "omp" | "hermes" | "minimax" | "antigravity"
 /**
  * Generic paginated slice returned by `list_*_sessions_page` commands so UI
  * sidebars paint the newest sessions immediately instead of waiting for a full

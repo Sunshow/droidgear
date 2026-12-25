@@ -276,6 +276,14 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
             editor::open_in_pager(temp.path())?;
             Ok(())
         }
+        Action::ViewOmpSession { path } => {
+            let detail =
+                droidgear_core::omp_sessions::get_omp_session_detail_for_home(&app.home_dir, &path)
+                    .map_err(anyhow::Error::msg)?;
+            let text = format_omp_session_detail(&detail);
+            open_text_in_pager(&text)?;
+            Ok(())
+        }
         Action::ViewDshSession { path } => {
             let detail =
                 droidgear_core::dsh_sessions::get_dsh_session_detail_for_home(&app.home_dir, &path)
@@ -442,6 +450,10 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
             .map_err(|e| anyhow::anyhow!("{e}"))?;
             refresh_claude(app);
             app.set_toast(format!("Active: {active_label}"), false);
+            Ok(())
+        }
+        Action::PreviewSessionExportMarkdown { markdown } => {
+            open_text_in_pager(&markdown)?;
             Ok(())
         }
     }
@@ -831,6 +843,59 @@ pub(super) fn format_pi_session_detail(
         ));
         for block in &message.content {
             if let Some(text) = block.text.as_deref() {
+                out.push_str(text);
+                if !text.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+            if let Some(thinking) = block.thinking.as_deref() {
+                out.push_str("(thinking)\n");
+                out.push_str(thinking);
+                if !thinking.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+        }
+        out.push('\n');
+    }
+
+    out
+}
+
+pub(super) fn format_omp_session_detail(
+    detail: &droidgear_core::omp_sessions::OmpSessionDetail,
+) -> String {
+    let summary = &detail.summary;
+    let mut out = String::new();
+    out.push_str(&format!("Title: {}\n", summary.title));
+    out.push_str(&format!("Project: {}\n", summary.project));
+    out.push_str(&format!("Model: {}\n", summary.model));
+    out.push_str(&format!("Provider: {}\n", summary.model_provider));
+    out.push_str(&format!("Messages: {}\n", summary.message_count));
+    append_token_detail_lines(
+        &mut out,
+        &summary.token_usage.to_token_usage(),
+        None,
+        Some(summary.token_usage.cost),
+    );
+    append_usage_breakdown(&mut out, &detail.usage_breakdown);
+    out.push('\n');
+
+    for message in &detail.messages {
+        let branch = if message.is_active_branch {
+            "active"
+        } else {
+            "other branch"
+        };
+        out.push_str(&format!(
+            "[{} | {}] {}\n",
+            message.role, branch, message.timestamp
+        ));
+        for block in &message.content {
+            if let Some(text) = block.text.as_deref() {
+                if block.content_type == "toolCall" {
+                    out.push_str("-> call: ");
+                }
                 out.push_str(text);
                 if !text.ends_with('\n') {
                     out.push('\n');

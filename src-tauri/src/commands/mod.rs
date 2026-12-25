@@ -39,6 +39,7 @@ pub mod pi_sessions;
 pub mod playground;
 pub mod preferences;
 pub mod recovery;
+pub mod session_export;
 pub mod sessions;
 pub mod specs;
 pub mod updater;

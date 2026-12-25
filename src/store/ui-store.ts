@@ -69,6 +69,7 @@ interface UIState {
   channelsSubView: ChannelsSubView
   playgroundSubView: PlaygroundSubView
   lastSpecExportPath: string | null
+  lastSessionExportPath: string | null
   pendingUpdate: PendingUpdate | null
   isUpdateInstalling: boolean
   droidSettingsScrollTarget: string | null
@@ -99,6 +100,7 @@ interface UIState {
   setChannelsSubView: (view: ChannelsSubView) => void
   setPlaygroundSubView: (view: PlaygroundSubView) => void
   setLastSpecExportPath: (path: string) => void
+  setLastSessionExportPath: (path: string) => void
   setPendingUpdate: (update: PendingUpdate | null) => void
   clearPendingUpdate: () => void
   setUpdateInstalling: (installing: boolean) => void
@@ -132,6 +134,7 @@ export const useUIStore = create<UIState>()(
         channelsSubView: 'detail',
         playgroundSubView: 'video',
         lastSpecExportPath: null,
+        lastSessionExportPath: null,
         pendingUpdate: null,
         isUpdateInstalling: false,
         droidSettingsScrollTarget: null,
@@ -261,6 +264,13 @@ export const useUIStore = create<UIState>()(
         setLastSpecExportPath: path =>
           set({ lastSpecExportPath: path }, undefined, 'setLastSpecExportPath'),
 
+        setLastSessionExportPath: path =>
+          set(
+            { lastSessionExportPath: path },
+            undefined,
+            'setLastSessionExportPath'
+          ),
+
         setPendingUpdate: update =>
           set({ pendingUpdate: update }, undefined, 'setPendingUpdate'),
 
@@ -295,6 +305,7 @@ export const useUIStore = create<UIState>()(
         name: 'ui-store',
         partialize: state => ({
           lastSpecExportPath: state.lastSpecExportPath,
+          lastSessionExportPath: state.lastSessionExportPath,
           currentView: state.currentView,
           lastToolView: state.lastToolView,
           favoriteAgents: state.favoriteAgents,

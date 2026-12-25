@@ -13,6 +13,23 @@ pub(super) fn handle_dsh_sessions_key(app: &mut app::App, code: KeyCode) -> Opti
                 });
             }
         }
+        KeyCode::Char('e') => {
+            if let Some(session) = app.dsh_sessions.get(app.dsh_sessions_index).cloned() {
+                keys_session_export::open_single_session_export(
+                    app,
+                    droidgear_core::session_export::SessionExportTool::Dsh,
+                    &session.path,
+                    None,
+                    Some(&session.title),
+                );
+            }
+        }
+        KeyCode::Char('E') => {
+            keys_session_export::open_batch_session_export(
+                app,
+                droidgear_core::session_export::SessionExportTool::Dsh,
+            );
+        }
         KeyCode::Char('d') => {
             if let Some(session) = app.dsh_sessions.get(app.dsh_sessions_index) {
                 app.modal = Some(app::Modal::Confirm {

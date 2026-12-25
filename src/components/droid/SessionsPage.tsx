@@ -47,10 +47,20 @@ import {
 } from '@/components/sessions/SessionTokenStats'
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizeDroidSessionDetail,
+  normalizeDroidSummariesForBatch,
+} from '@/lib/session-export'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -70,6 +80,7 @@ export function SessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<SessionDetail>()
+  const sessionExport = useSessionExport()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -276,12 +287,33 @@ export function SessionsPage() {
     localStorage.setItem('sessions-expand-thinking', String(newExpandThinking))
   }
 
+  const handleExportSessionSummary = (session: SessionSummary) => {
+    if (selectedSession && selectedSummary?.path === session.path) {
+      sessionExport.openWithSession(
+        normalizeDroidSessionDetail(selectedSession, session)
+      )
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getSessionDetail(session.path)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeDroidSessionDetail(result.data, session)
+    })
+  }
+
   const handleSessionContextMenu = async (
     e: React.MouseEvent,
     session: SessionSummary
   ) => {
     e.preventDefault()
     await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
       {
         id: 'delete',
         label: t('common.delete'),
@@ -503,6 +535,10 @@ export function SessionsPage() {
                 : t('droid.sessions.expandThinkingOff')}
             </TooltipContent>
           </Tooltip>
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -569,23 +605,35 @@ export function SessionsPage() {
                         </div>
                       )}
                     </div>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant={followMode ? 'default' : 'outline'}
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={handleFollowToggle}
-                        >
-                          <ArrowDownToLine className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {followMode
-                          ? t('droid.sessions.followModeOn')
-                          : t('droid.sessions.followModeOff')}
-                      </TooltipContent>
-                    </Tooltip>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SingleSessionExportButton
+                        onClick={() =>
+                          sessionExport.openWithSession(
+                            normalizeDroidSessionDetail(
+                              selectedSession,
+                              selectedSummary
+                            )
+                          )
+                        }
+                      />
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant={followMode ? 'default' : 'outline'}
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={handleFollowToggle}
+                          >
+                            <ArrowDownToLine className="h-4 w-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {followMode
+                            ? t('droid.sessions.followModeOn')
+                            : t('droid.sessions.followModeOff')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                   <SessionTokenStats
                     tokenUsage={selectedSession.tokenUsage}
@@ -676,6 +724,13 @@ export function SessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="droid"
+        controller={sessionExport}
+        batchItems={normalizeDroidSummariesForBatch(sessions)}
+        hasMoreSessions={hasMore}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

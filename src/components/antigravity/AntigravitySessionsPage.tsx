@@ -50,10 +50,21 @@ import { useUIStore } from '@/store/ui-store'
 import { SessionTokenStats } from '@/components/sessions/SessionTokenStats'
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import { showContextMenu } from '@/lib/context-menu'
+import {
+  normalizeAntigravitySessionDetail,
+  normalizeAntigravitySummariesForBatch,
+} from '@/lib/session-export'
 
 const LIST_BATCH_SIZE = 30
 
@@ -67,7 +78,13 @@ function projectLabel(project: string): string {
 
 function formatDate(ms: number): string {
   if (!ms) return ''
-  return new Date(ms).toLocaleString()
+  return new Date(ms).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 function detailCacheKey(
@@ -182,7 +199,7 @@ function MessageCard({
   return (
     <div
       className={cn(
-        'rounded-lg border p-3 space-y-2',
+        'rounded-lg border p-3 space-y-2 min-w-0 overflow-hidden',
         msg.role === 'user'
           ? 'bg-muted/40'
           : msg.role === 'error'
@@ -190,21 +207,23 @@ function MessageCard({
             : 'bg-card'
       )}
     >
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5 font-medium text-foreground">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground min-w-0">
+        <span className="flex items-center gap-1.5 font-medium text-foreground min-w-0 truncate">
           {msg.role === 'user' ? (
-            <User className="h-3.5 w-3.5" />
+            <User className="h-3.5 w-3.5 shrink-0" />
           ) : msg.role === 'tool' ? (
-            <Wrench className="h-3.5 w-3.5" />
+            <Wrench className="h-3.5 w-3.5 shrink-0" />
           ) : msg.role === 'error' ? (
-            <AlertCircle className="h-3.5 w-3.5 text-destructive" />
+            <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0" />
           ) : (
-            <Bot className="h-3.5 w-3.5" />
+            <Bot className="h-3.5 w-3.5 shrink-0" />
           )}
-          {msg.role}
-          {msg.model ? ` · ${msg.model}` : ''}
+          <span className="truncate">
+            {msg.role}
+            {msg.model ? ` · ${msg.model}` : ''}
+          </span>
         </span>
-        <span className="font-mono text-[11px]">{msg.timestamp}</span>
+        <span className="font-mono text-[11px] shrink-0">{msg.timestamp}</span>
       </div>
 
       {msg.content.map((block, idx) => {
@@ -246,7 +265,7 @@ function MessageCard({
           return (
             <div
               key={idx}
-              className="prose prose-sm dark:prose-invert max-w-none select-text"
+              className="prose prose-sm dark:prose-invert max-w-none select-text min-w-0 overflow-x-auto"
             >
               <Streamdown shikiTheme={shikiTheme}>{block.text}</Streamdown>
             </div>
@@ -289,6 +308,7 @@ export function AntigravitySessionsPage() {
 
   const contentScrollRef = useRef<HTMLDivElement>(null)
   const detailCache = useSessionDetailCache<AntigravitySessionDetail>()
+  const sessionExport = useSessionExport()
   const selectedSummaryRef = useRef<AntigravitySessionSummary | null>(null)
 
   useEffect(() => {
@@ -466,40 +486,84 @@ export function AntigravitySessionsPage() {
 
   const activeSummary = selectedSession?.summary ?? selectedSummary
 
+  const handleExportSessionSummary = (session: AntigravitySessionSummary) => {
+    if (
+      selectedSession &&
+      selectedSession.summary.id === session.id &&
+      selectedSession.summary.source === session.source
+    ) {
+      sessionExport.openWithSession(
+        normalizeAntigravitySessionDetail(selectedSession)
+      )
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getAntigravitySessionDetail(
+        session.id,
+        session.source
+      )
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeAntigravitySessionDetail(result.data)
+    })
+  }
+
+  const handleSessionContextMenu = async (
+    event: React.MouseEvent,
+    session: AntigravitySessionSummary
+  ) => {
+    event.preventDefault()
+    await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
+    ])
+  }
+
   const renderSessionRow = (session: AntigravitySessionSummary) => {
     const isSelected =
       selectedSummary?.id === session.id &&
       selectedSummary?.source === session.source
+    const workspaceName = projectLabel(session.project) || session.projectId
     return (
       <button
         key={`${session.source}:${session.id}`}
         type="button"
         onClick={() => handleSelectSession(session)}
+        onContextMenu={event => handleSessionContextMenu(event, session)}
         className={cn(
-          'w-full text-left rounded-md px-2.5 py-2 transition-colors border border-transparent',
+          'w-full min-w-0 overflow-hidden text-start rounded-md p-2 transition-colors border border-transparent',
           isSelected
             ? 'bg-accent text-accent-foreground border-border'
             : 'hover:bg-muted/60'
         )}
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-xs truncate">{session.title}</span>
+        <div className="flex items-center justify-between gap-1.5 min-w-0">
+          <span className="font-medium text-sm truncate min-w-0 flex-1">
+            {session.title}
+          </span>
           <Badge
             variant={session.source === 'desktop' ? 'secondary' : 'outline'}
-            className="text-[10px] shrink-0"
+            className="text-[10px] px-1.5 py-0 h-4 shrink-0"
           >
             {session.source === 'desktop' ? 'Desktop' : 'CLI'}
           </Badge>
         </div>
-        <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-muted-foreground">
-          <span className="truncate">
-            {projectLabel(session.project) || session.projectId || '—'}
-          </span>
-          <span className="shrink-0 flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            {formatDate(session.modifiedAt)}
-          </span>
+        <div className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground min-w-0">
+          <Clock className="h-3 w-3 shrink-0" />
+          <span className="truncate">{formatDate(session.modifiedAt)}</span>
         </div>
+        {workspaceName && (
+          <div
+            className="text-xs text-muted-foreground mt-0.5 truncate"
+            title={session.project || session.projectId}
+          >
+            {workspaceName}
+          </div>
+        )}
       </button>
     )
   }
@@ -618,6 +682,11 @@ export function AntigravitySessionsPage() {
             </TooltipContent>
           </Tooltip>
 
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={filteredSessions.length === 0}
+          />
+
           <Button
             variant="outline"
             size="sm"
@@ -641,9 +710,9 @@ export function AntigravitySessionsPage() {
 
       <div className="flex-1 min-h-0">
         <ResizablePanelGroup direction="horizontal">
-          <ResizablePanel defaultSize={32} minSize={20} maxSize={50}>
-            <ScrollArea className="h-full">
-              <div className="p-2 space-y-1">
+          <ResizablePanel defaultSize={25} minSize={15} maxSize={50}>
+            <ScrollArea className="h-full [&_[data-slot=scroll-area-viewport]>div]:!block">
+              <div className="p-2 space-y-1 min-w-0 overflow-hidden">
                 {loading && sessions.length === 0 ? (
                   <p className="text-xs text-muted-foreground p-4 text-center">
                     {t('common.loading')}
@@ -673,7 +742,7 @@ export function AntigravitySessionsPage() {
 
           <ResizableHandle withHandle />
 
-          <ResizablePanel defaultSize={68} minSize={40}>
+          <ResizablePanel defaultSize={75} minSize={30}>
             {!activeSummary ? (
               <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                 <MessageSquare className="h-8 w-8 mb-2 opacity-40" />
@@ -682,10 +751,10 @@ export function AntigravitySessionsPage() {
                 </p>
               </div>
             ) : (
-              <div className="flex flex-col h-full">
+              <div className="flex flex-col h-full min-w-0">
                 <div className="p-3 border-b space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="font-semibold text-sm truncate">
                           {activeSummary.title}
@@ -718,37 +787,51 @@ export function AntigravitySessionsPage() {
                       )}
                     </div>
 
-                    {activeSummary.source === 'cli' && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            void handleResumeInTerminal(activeSummary)
-                          }
-                        >
-                          <Terminal className="h-3.5 w-3.5 mr-1" />
-                          {t('antigravity.sessions.resumeTerminal')}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            void handleResumeExternal(activeSummary)
-                          }
-                        >
-                          <ExternalLink className="h-3.5 w-3.5 mr-1" />
-                          {t('antigravity.sessions.resumeExternal')}
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SingleSessionExportButton
+                        disabled={!selectedSession}
+                        onClick={() => {
+                          if (!selectedSession) return
+                          sessionExport.openWithSession(
+                            normalizeAntigravitySessionDetail(selectedSession)
+                          )
+                        }}
+                      />
+                      {activeSummary.source === 'cli' && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              void handleResumeInTerminal(activeSummary)
+                            }
+                          >
+                            <Terminal className="h-3.5 w-3.5 mr-1" />
+                            {t('antigravity.sessions.resumeTerminal')}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              void handleResumeExternal(activeSummary)
+                            }
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                            {t('antigravity.sessions.resumeExternal')}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <SessionTokenStats tokenUsage={activeSummary.tokenUsage} />
                 </div>
 
-                <ScrollArea ref={contentScrollRef} className="flex-1 min-h-0">
-                  <div className="p-4 space-y-4">
+                <ScrollArea
+                  ref={contentScrollRef}
+                  className="flex-1 min-h-0 min-w-0 [&_[data-slot=scroll-area-viewport]>div]:!block"
+                >
+                  <div className="p-4 space-y-4 min-w-0">
                     {!selectedSession && detailCache.loading ? (
                       <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -792,6 +875,13 @@ export function AntigravitySessionsPage() {
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
+      <SessionExportDialogs
+        tool="antigravity"
+        controller={sessionExport}
+        batchItems={normalizeAntigravitySummariesForBatch(filteredSessions)}
+        hasMoreSessions={hasMore}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

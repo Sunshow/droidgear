@@ -14,6 +14,23 @@ pub(super) fn handle_hermes_sessions_key(app: &mut app::App, code: KeyCode) -> O
                 });
             }
         }
+        KeyCode::Char('e') => {
+            if let Some(session) = app.hermes_sessions.get(app.hermes_sessions_index).cloned() {
+                keys_session_export::open_single_session_export(
+                    app,
+                    droidgear_core::session_export::SessionExportTool::Hermes,
+                    &session.id,
+                    Some(&session.source),
+                    Some(&session.title),
+                );
+            }
+        }
+        KeyCode::Char('E') => {
+            keys_session_export::open_batch_session_export(
+                app,
+                droidgear_core::session_export::SessionExportTool::Hermes,
+            );
+        }
         _ => {}
     }
     None

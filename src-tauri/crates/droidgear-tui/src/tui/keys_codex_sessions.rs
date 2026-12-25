@@ -13,6 +13,23 @@ pub(super) fn handle_codex_sessions_key(app: &mut app::App, code: KeyCode) -> Op
                 });
             }
         }
+        KeyCode::Char('e') => {
+            if let Some(s) = app.codex_sessions.get(app.codex_sessions_index).cloned() {
+                keys_session_export::open_single_session_export(
+                    app,
+                    droidgear_core::session_export::SessionExportTool::Codex,
+                    &s.path,
+                    None,
+                    Some(&s.title),
+                );
+            }
+        }
+        KeyCode::Char('E') => {
+            keys_session_export::open_batch_session_export(
+                app,
+                droidgear_core::session_export::SessionExportTool::Codex,
+            );
+        }
         KeyCode::Char('d') => {
             if let Some(s) = app.codex_sessions.get(app.codex_sessions_index) {
                 app.modal = Some(app::Modal::Confirm {

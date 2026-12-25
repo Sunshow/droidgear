@@ -44,6 +44,7 @@ pub(super) fn handle_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
         app::Screen::OmpProfile => handle_omp_profile_key(app, code),
         app::Screen::OmpProviders => handle_omp_providers_key(app, code),
         app::Screen::OmpProvider => handle_omp_provider_key(app, code),
+        app::Screen::OmpSessions => handle_omp_sessions_key(app, code),
         app::Screen::DshDesktop | app::Screen::DshWeb => handle_dsh_key(app, code),
         app::Screen::DshProvider => handle_dsh_provider_key(app, code),
         app::Screen::DshModel => handle_dsh_model_key(app, code),
@@ -75,6 +76,8 @@ pub(super) fn handle_key(app: &mut app::App, code: KeyCode) -> Option<Action> {
         app::Screen::AntigravityMcp => handle_antigravity_mcp_key(app, code),
         app::Screen::AntigravitySessions => handle_antigravity_sessions_key(app, code),
         app::Screen::AntigravityCli => handle_antigravity_cli_key(app, code),
+        app::Screen::SessionExport => handle_session_export_key(app, code),
+        app::Screen::SessionBatchExport => handle_session_batch_export_key(app, code),
     }
 }
 

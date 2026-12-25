@@ -2599,6 +2599,11 @@ pub(super) fn run_confirm_action(
                 .map_err(anyhow::Error::msg)?;
             Ok(())
         }
+        app::ConfirmAction::OmpSessionDelete { path } => {
+            droidgear_core::omp_sessions::delete_omp_session_for_home(&app.home_dir, &path)
+                .map_err(anyhow::Error::msg)?;
+            Ok(())
+        }
         app::ConfirmAction::SpecDelete { path } => {
             droidgear_core::specs::delete_spec_for_home(&app.home_dir, &path)
                 .map_err(anyhow::Error::msg)?;
@@ -6295,6 +6300,77 @@ pub(super) fn run_input_action(
             refresh_antigravity_mcp(app);
             app.set_toast(format!("Saved MCP server '{}'", parts[0]), false);
             Ok(())
+        }
+        app::InputAction::SessionExportSetKeyword => {
+            if let Some(ref mut state) = app.session_export {
+                state.keyword = trimmed.to_string();
+                state.cursor = 0;
+            }
+            Ok(())
+        }
+        app::InputAction::SessionExportSelectRecentTurns => {
+            let n: usize = trimmed
+                .parse()
+                .map_err(|_| anyhow::anyhow!("Expected a positive number of turns"))?;
+            if n == 0 {
+                anyhow::bail!("Turn count must be >= 1");
+            }
+            if let Some(ref mut state) = app.session_export {
+                keys_session_export::apply_recent_turns(state, n);
+            }
+            Ok(())
+        }
+        app::InputAction::SessionExportSelectRecentMessages => {
+            let n: usize = trimmed
+                .parse()
+                .map_err(|_| anyhow::anyhow!("Expected a positive number of messages"))?;
+            if n == 0 {
+                anyhow::bail!("Message count must be >= 1");
+            }
+            if let Some(ref mut state) = app.session_export {
+                keys_session_export::apply_recent_messages(state, n);
+            }
+            Ok(())
+        }
+        app::InputAction::SessionExportWriteFile => {
+            keys_session_export::execute_single_export_write(app, trimmed)
+        }
+        app::InputAction::SessionBatchExportSetKeyword => {
+            if let Some(ref mut state) = app.session_batch_export {
+                state.keyword = trimmed.to_string();
+                state.cursor = 0;
+            }
+            Ok(())
+        }
+        app::InputAction::SessionBatchExportSelectRecentSessions => {
+            let n: usize = trimmed
+                .parse()
+                .map_err(|_| anyhow::anyhow!("Expected a positive session count"))?;
+            if n == 0 {
+                anyhow::bail!("Session count must be >= 1");
+            }
+            if let Some(ref mut state) = app.session_batch_export {
+                keys_session_export::select_recent_batch_sessions(state, n);
+            }
+            Ok(())
+        }
+        app::InputAction::SessionBatchExportSetRecentTurns => {
+            if trimmed.is_empty() || trimmed == "0" {
+                if let Some(ref mut state) = app.session_batch_export {
+                    state.recent_turns = None;
+                }
+                return Ok(());
+            }
+            let n: u32 = trimmed.parse().map_err(|_| {
+                anyhow::anyhow!("Expected a positive turn count (or empty for all)")
+            })?;
+            if let Some(ref mut state) = app.session_batch_export {
+                state.recent_turns = Some(n);
+            }
+            Ok(())
+        }
+        app::InputAction::SessionBatchExportWriteDir => {
+            keys_session_export::execute_batch_export_write(app, trimmed)
         }
     }
 }

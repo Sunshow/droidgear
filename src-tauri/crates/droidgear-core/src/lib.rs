@@ -51,6 +51,7 @@ pub mod pi_startup;
 pub mod pi_subscriptions;
 pub mod playground;
 pub mod session_cache;
+pub mod session_export;
 pub mod sessions;
 pub mod specs;
 pub mod storage;

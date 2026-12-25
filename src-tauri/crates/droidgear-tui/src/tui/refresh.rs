@@ -500,6 +500,13 @@ pub(super) fn refresh_pi_sessions(app: &mut app::App) {
     }
 }
 
+pub(super) fn refresh_omp_sessions(app: &mut app::App) {
+    match droidgear_core::omp_sessions::list_omp_sessions_for_home(&app.home_dir) {
+        Ok(list) => app.omp_sessions = list,
+        Err(e) => app.set_toast(e, true),
+    }
+}
+
 /// Fallback credential ref for the official DeepSeek route when the composed
 /// config does not expose one.
 pub(super) const DSH_OFFICIAL_API_KEY_ENV_FALLBACK: &str = "DEEPSEEK_API_KEY";

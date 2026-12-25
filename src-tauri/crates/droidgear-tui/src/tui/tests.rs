@@ -3773,3 +3773,133 @@ fn main_favorite_key_pins_coding_agents_in_fifo_order_and_persists() {
         "antigravity"
     );
 }
+
+#[test]
+fn omp_sessions_is_exposed_in_omp_nav_group() {
+    let group =
+        app::App::group_of_screen(app::Screen::OmpSessions).expect("OmpSessions in nav group");
+    assert_eq!(app::App::nav_groups()[group].label, "OMP");
+    assert!(app::App::nav_targets()
+        .iter()
+        .any(|(label, screen)| label == "omp: sessions" && *screen == app::Screen::OmpSessions));
+}
+
+#[test]
+fn tui_single_session_export_supports_filtering_recent_turns_sorting_and_file_write() {
+    use droidgear_core::session_export::{
+        ExportableBlock, ExportableMessage, ExportableSession, SessionExportRole,
+        SessionExportSortOrder, SessionExportTool,
+    };
+    use droidgear_core::sessions::TokenUsage;
+
+    let home = TempDir::new().unwrap();
+    let mut app = app::App::new(home.path().to_path_buf());
+    app.screen = app::Screen::Sessions;
+
+    let session = ExportableSession {
+        tool: SessionExportTool::Droid,
+        id: "sess-12345678".to_string(),
+        title: "TUI Export Session".to_string(),
+        project: "/work/demo".to_string(),
+        model: "claude-sonnet-4-5".to_string(),
+        model_provider: String::new(),
+        source: String::new(),
+        modified_at: 1_766_630_400_000.0,
+        token_usage: TokenUsage::default(),
+        inclusive_token_usage: None,
+        cost: None,
+        usage_breakdown: Vec::new(),
+        total_turns: 2,
+        messages: vec![
+            ExportableMessage {
+                index: 0,
+                turn_index: 1,
+                id: "m1".to_string(),
+                role: SessionExportRole::User,
+                raw_role: "user".to_string(),
+                timestamp: "2026-12-25T01:00:00Z".to_string(),
+                model: None,
+                tool_name: None,
+                exit_code: None,
+                is_error: false,
+                is_active: true,
+                blocks: vec![ExportableBlock::Text("First turn question".to_string())],
+            },
+            ExportableMessage {
+                index: 1,
+                turn_index: 1,
+                id: "m2".to_string(),
+                role: SessionExportRole::Assistant,
+                raw_role: "assistant".to_string(),
+                timestamp: "2026-12-25T01:00:02Z".to_string(),
+                model: None,
+                tool_name: None,
+                exit_code: None,
+                is_error: false,
+                is_active: true,
+                blocks: vec![ExportableBlock::Text("First turn answer".to_string())],
+            },
+            ExportableMessage {
+                index: 2,
+                turn_index: 2,
+                id: "m3".to_string(),
+                role: SessionExportRole::User,
+                raw_role: "user".to_string(),
+                timestamp: "2026-12-25T01:01:00Z".to_string(),
+                model: None,
+                tool_name: None,
+                exit_code: None,
+                is_error: false,
+                is_active: true,
+                blocks: vec![ExportableBlock::Text("Second turn question".to_string())],
+            },
+            ExportableMessage {
+                index: 3,
+                turn_index: 2,
+                id: "m4".to_string(),
+                role: SessionExportRole::Assistant,
+                raw_role: "assistant".to_string(),
+                timestamp: "2026-12-25T01:01:03Z".to_string(),
+                model: None,
+                tool_name: None,
+                exit_code: None,
+                is_error: false,
+                is_active: true,
+                blocks: vec![ExportableBlock::Text("Second turn answer".to_string())],
+            },
+        ],
+    };
+
+    app.session_export = Some(app::TuiSessionExportState::new(
+        app::Screen::Sessions,
+        session,
+    ));
+    app.screen = app::Screen::SessionExport;
+
+    // Press '1' -> quick select last 1 turn (indices 2 and 3) and focus cursor on index 2
+    super::keys_main::handle_key(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.session_export.as_ref().unwrap().exported_count(), 2);
+    assert_eq!(app.session_export.as_ref().unwrap().cursor, 2);
+    assert!(!app.session_export.as_ref().unwrap().include_metadata);
+    assert!(!app.session_export.as_ref().unwrap().include_thinking);
+    assert!(!app.session_export.as_ref().unwrap().include_tools);
+    assert!(app.session_export.as_ref().unwrap().include_timestamps);
+
+    // Press 'o' -> toggle sort order to Desc
+    super::keys_main::handle_key(&mut app, KeyCode::Char('o'));
+    assert_eq!(
+        app.session_export.as_ref().unwrap().sort_order,
+        SessionExportSortOrder::Desc
+    );
+
+    // Write file via execute_single_export_write
+    let out_file = home.path().join("exported.md");
+    super::keys_session_export::execute_single_export_write(&mut app, &out_file.to_string_lossy())
+        .unwrap();
+
+    assert_eq!(app.screen, app::Screen::Sessions);
+    let written = std::fs::read_to_string(&out_file).unwrap();
+    assert!(written.contains("# TUI Export Session"));
+    assert!(!written.contains("First turn question"));
+    assert!(written.find("## #4 · Assistant").unwrap() < written.find("## #3 · User").unwrap());
+}

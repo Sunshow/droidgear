@@ -38,11 +38,13 @@ mod keys_mcp;
 mod keys_minimax;
 mod keys_missions;
 mod keys_omp;
+mod keys_omp_sessions;
 mod keys_openclaw;
 mod keys_opencode;
 mod keys_paths;
 mod keys_pi;
 mod keys_pi_sessions;
+mod keys_session_export;
 mod keys_sessions;
 mod keys_specs;
 mod keys_trusted_folders;
@@ -98,6 +100,7 @@ use keys_missions::handle_missions_key;
 use keys_omp::{
     handle_omp_key, handle_omp_profile_key, handle_omp_provider_key, handle_omp_providers_key,
 };
+use keys_omp_sessions::handle_omp_sessions_key;
 use keys_openclaw::{
     handle_openclaw_helpers_key, handle_openclaw_key, handle_openclaw_model_key,
     handle_openclaw_profile_key, handle_openclaw_provider_key, handle_openclaw_subagent_detail_key,
@@ -113,6 +116,7 @@ use keys_pi::{
     handle_pi_subscriptions_key,
 };
 use keys_pi_sessions::handle_pi_sessions_key;
+use keys_session_export::{handle_session_batch_export_key, handle_session_export_key};
 use keys_sessions::handle_sessions_key;
 use keys_specs::handle_specs_key;
 use keys_trusted_folders::handle_trusted_folders_key;
@@ -221,6 +225,9 @@ enum Action {
     ViewPiSession {
         path: String,
     },
+    ViewOmpSession {
+        path: String,
+    },
     ViewDshSession {
         path: String,
     },
@@ -268,6 +275,10 @@ enum Action {
     /// Hand the terminal over to `agy` (optionally `--resume <id>`).
     RunAntigravityCli {
         conversation_id: Option<String>,
+    },
+    /// Open generated Markdown preview in `$PAGER`.
+    PreviewSessionExportMarkdown {
+        markdown: String,
     },
 }
 
@@ -391,6 +402,7 @@ fn refresh_screen_data(app: &mut app::App) {
             refresh_omp_detail(app);
         }
         app::Screen::OmpProviders | app::Screen::OmpProvider => refresh_omp_custom_providers(app),
+        app::Screen::OmpSessions => refresh_omp_sessions(app),
         app::Screen::DshDesktop
         | app::Screen::DshWeb
         | app::Screen::DshProvider
@@ -436,5 +448,6 @@ fn refresh_screen_data(app: &mut app::App) {
         app::Screen::AntigravityMcp => refresh_antigravity_mcp(app),
         app::Screen::AntigravitySessions => refresh_antigravity_sessions(app),
         app::Screen::AntigravityCli => refresh_antigravity_cli(app),
+        app::Screen::SessionExport | app::Screen::SessionBatchExport => {}
     }
 }

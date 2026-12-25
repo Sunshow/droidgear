@@ -50,10 +50,20 @@ import { SessionUsageBreakdown } from '@/components/sessions/SessionUsageBreakdo
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import { LazyDetails } from '@/components/sessions/LazyDetails'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizeOmpSessionDetail,
+  normalizeOmpSummariesForBatch,
+} from '@/lib/session-export'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -87,6 +97,7 @@ export function OmpSessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<OmpSessionDetail>()
+  const sessionExport = useSessionExport()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -264,12 +275,31 @@ export function OmpSessionsPage() {
     }
   }
 
+  const handleExportSessionSummary = (session: OmpSessionSummary) => {
+    if (selectedSession && selectedSummary?.path === session.path) {
+      sessionExport.openWithSession(normalizeOmpSessionDetail(selectedSession))
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getOmpSessionDetail(session.path)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeOmpSessionDetail(result.data)
+    })
+  }
+
   const handleSessionContextMenu = async (
     event: React.MouseEvent,
     session: OmpSessionSummary
   ) => {
     event.preventDefault()
     await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
       {
         id: 'delete',
         label: t('common.delete'),
@@ -528,6 +558,10 @@ export function OmpSessionsPage() {
                 : t('omp.sessions.expandThinkingOff')}
             </TooltipContent>
           </Tooltip>
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -598,23 +632,32 @@ export function OmpSessionsPage() {
                         </div>
                       )}
                     </div>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant={followMode ? 'default' : 'outline'}
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={handleFollowToggle}
-                        >
-                          <ArrowDownToLine className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {followMode
-                          ? t('omp.sessions.followModeOn')
-                          : t('omp.sessions.followModeOff')}
-                      </TooltipContent>
-                    </Tooltip>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SingleSessionExportButton
+                        onClick={() =>
+                          sessionExport.openWithSession(
+                            normalizeOmpSessionDetail(selectedSession)
+                          )
+                        }
+                      />
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant={followMode ? 'default' : 'outline'}
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={handleFollowToggle}
+                          >
+                            <ArrowDownToLine className="h-4 w-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {followMode
+                            ? t('omp.sessions.followModeOn')
+                            : t('omp.sessions.followModeOff')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                   <SessionTokenStats tokenUsage={summary.tokenUsage} />
                   <SessionUsageBreakdown
@@ -690,6 +733,13 @@ export function OmpSessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="omp"
+        controller={sessionExport}
+        batchItems={normalizeOmpSummariesForBatch(sessions)}
+        hasMoreSessions={hasMoreSessions}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

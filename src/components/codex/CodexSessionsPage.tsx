@@ -57,10 +57,20 @@ import {
 } from '@/components/sessions/SessionTokenStats'
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizeCodexSessionDetail,
+  normalizeCodexSummariesForBatch,
+} from '@/lib/session-export'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -84,6 +94,7 @@ export function CodexSessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<CodexSessionDetail>()
+  const sessionExport = useSessionExport()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -313,12 +324,33 @@ export function CodexSessionsPage() {
     )
   }
 
+  const handleExportSessionSummary = (session: CodexSessionSummary) => {
+    if (selectedSession && selectedSummary?.path === session.path) {
+      sessionExport.openWithSession(
+        normalizeCodexSessionDetail(selectedSession, session)
+      )
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getCodexSessionDetail(session.path)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeCodexSessionDetail(result.data, session)
+    })
+  }
+
   const handleSessionContextMenu = async (
     e: React.MouseEvent,
     session: CodexSessionSummary
   ) => {
     e.preventDefault()
     await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
       {
         id: 'delete',
         label: t('common.delete'),
@@ -553,6 +585,10 @@ export function CodexSessionsPage() {
                 : t('codex.sessions.expandThinkingOff')}
             </TooltipContent>
           </Tooltip>
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -620,6 +656,16 @@ export function CodexSessionsPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      <SingleSessionExportButton
+                        onClick={() =>
+                          sessionExport.openWithSession(
+                            normalizeCodexSessionDetail(
+                              selectedSession,
+                              selectedSummary
+                            )
+                          )
+                        }
+                      />
                       <DropdownMenu>
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -775,6 +821,13 @@ export function CodexSessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="codex"
+        controller={sessionExport}
+        batchItems={normalizeCodexSummariesForBatch(sessions)}
+        hasMoreSessions={hasMore}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

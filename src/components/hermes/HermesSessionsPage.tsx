@@ -36,6 +36,7 @@ import {
   type HermesSessionSummary,
 } from '@/lib/bindings'
 import { useTheme } from '@/hooks/use-theme'
+import { showContextMenu } from '@/lib/context-menu'
 import {
   SessionTokenBadges,
   SessionTokenStats,
@@ -44,10 +45,20 @@ import { SessionUsageBreakdown } from '@/components/sessions/SessionUsageBreakdo
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import { LazyDetails } from '@/components/sessions/LazyDetails'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizeHermesSessionDetail,
+  normalizeHermesSummariesForBatch,
+} from '@/lib/session-export'
 
 const LIST_BATCH_SIZE = 20
 
@@ -79,6 +90,7 @@ export function HermesSessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<HermesSessionDetail>()
+  const sessionExport = useSessionExport()
   const [expandThinking, setExpandThinking] = useState(() => {
     return localStorage.getItem('hermes-sessions-expand-thinking') === 'true'
   })
@@ -240,6 +252,36 @@ export function HermesSessionsPage() {
 
   const visibleSessions = sessions
 
+  const handleExportSessionSummary = (session: HermesSessionSummary) => {
+    if (selectedSession && selectedSummary?.id === session.id) {
+      sessionExport.openWithSession(
+        normalizeHermesSessionDetail(selectedSession)
+      )
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getHermesSessionDetail(session.id)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeHermesSessionDetail(result.data)
+    })
+  }
+
+  const handleSessionContextMenu = async (
+    event: React.MouseEvent,
+    session: HermesSessionSummary
+  ) => {
+    event.preventDefault()
+    await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
+    ])
+  }
+
   const renderSessionItem = (
     session: HermesSessionSummary,
     isSelected: boolean
@@ -247,6 +289,7 @@ export function HermesSessionsPage() {
     <button
       key={session.id}
       onClick={() => handleSelectSession(session)}
+      onContextMenu={event => handleSessionContextMenu(event, session)}
       className={cn(
         'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
         isSelected && 'bg-accent'
@@ -375,6 +418,10 @@ export function HermesSessionsPage() {
                 : t('hermes.sessions.expandThinkingOff')}
             </TooltipContent>
           </Tooltip>
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -449,23 +496,32 @@ export function HermesSessionsPage() {
                         </div>
                       )}
                     </div>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant={followMode ? 'default' : 'outline'}
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={handleFollowToggle}
-                        >
-                          <ArrowDownToLine className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {followMode
-                          ? t('hermes.sessions.followModeOn')
-                          : t('hermes.sessions.followModeOff')}
-                      </TooltipContent>
-                    </Tooltip>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SingleSessionExportButton
+                        onClick={() =>
+                          sessionExport.openWithSession(
+                            normalizeHermesSessionDetail(selectedSession)
+                          )
+                        }
+                      />
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant={followMode ? 'default' : 'outline'}
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={handleFollowToggle}
+                          >
+                            <ArrowDownToLine className="h-4 w-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {followMode
+                            ? t('hermes.sessions.followModeOn')
+                            : t('hermes.sessions.followModeOff')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                   <SessionTokenStats tokenUsage={summary.tokenUsage} />
                   <SessionUsageBreakdown
@@ -537,6 +593,13 @@ export function HermesSessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="hermes"
+        controller={sessionExport}
+        batchItems={normalizeHermesSummariesForBatch(sessions)}
+        hasMoreSessions={hasMoreSessions}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

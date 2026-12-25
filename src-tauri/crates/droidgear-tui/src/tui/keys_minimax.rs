@@ -695,6 +695,27 @@ pub(super) fn handle_minimax_sessions_key(app: &mut app::App, code: KeyCode) -> 
                 });
             }
         }
+        KeyCode::Char('e') => {
+            if let Some(session) = app
+                .minimax_sessions
+                .get(app.minimax_sessions_index)
+                .cloned()
+            {
+                keys_session_export::open_single_session_export(
+                    app,
+                    droidgear_core::session_export::SessionExportTool::Minimax,
+                    &session.path,
+                    None,
+                    Some(&session.title),
+                );
+            }
+        }
+        KeyCode::Char('E') => {
+            keys_session_export::open_batch_session_export(
+                app,
+                droidgear_core::session_export::SessionExportTool::Minimax,
+            );
+        }
         _ => {}
     }
     None

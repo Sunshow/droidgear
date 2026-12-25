@@ -25,6 +25,7 @@ import {
   type MinimaxSessionSummary,
 } from '@/lib/bindings'
 import { useTheme } from '@/hooks/use-theme'
+import { showContextMenu } from '@/lib/context-menu'
 import { useMinimaxStore } from '@/store/minimax-store'
 import {
   SessionTokenBadges,
@@ -33,10 +34,20 @@ import {
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import { LazyDetails } from '@/components/sessions/LazyDetails'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizeMinimaxSessionDetail,
+  normalizeMinimaxSummariesForBatch,
+} from '@/lib/session-export'
 
 export function MinimaxSessionsPage() {
   const { t } = useTranslation()
@@ -49,6 +60,7 @@ export function MinimaxSessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<MinimaxSessionDetail>()
+  const sessionExport = useSessionExport()
   const [systemPrefersDark, setSystemPrefersDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches
   )
@@ -158,6 +170,36 @@ export function MinimaxSessionsPage() {
     void loadDetail(session)
   }
 
+  const handleExportSessionSummary = (session: MinimaxSessionSummary) => {
+    if (sessionDetail && sessionDetail.summary.path === session.path) {
+      sessionExport.openWithSession(
+        normalizeMinimaxSessionDetail(sessionDetail)
+      )
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getMinimaxSessionDetail(session.path)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeMinimaxSessionDetail(result.data)
+    })
+  }
+
+  const handleSessionContextMenu = async (
+    event: React.MouseEvent,
+    session: MinimaxSessionSummary
+  ) => {
+    event.preventDefault()
+    await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
+    ])
+  }
+
   const formatDate = (timestamp: number) =>
     new Date(timestamp).toLocaleDateString(undefined, {
       year: 'numeric',
@@ -249,17 +291,23 @@ export function MinimaxSessionsPage() {
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between p-4 border-b">
         <h1 className="text-xl font-semibold">{t('minimax.sessions.title')}</h1>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void refresh(false)}
-          disabled={loading}
-        >
-          <RefreshCw
-            className={cn('h-4 w-4 mr-2', loading && 'animate-spin')}
+        <div className="flex items-center gap-2">
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
           />
-          {t('common.refresh')}
-        </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void refresh(false)}
+            disabled={loading}
+          >
+            <RefreshCw
+              className={cn('h-4 w-4 mr-2', loading && 'animate-spin')}
+            />
+            {t('common.refresh')}
+          </Button>
+        </div>
       </div>
 
       <ResizablePanelGroup direction="horizontal">
@@ -282,6 +330,9 @@ export function MinimaxSessionsPage() {
                   <button
                     key={session.id}
                     onClick={() => handleSelect(session)}
+                    onContextMenu={event =>
+                      handleSessionContextMenu(event, session)
+                    }
                     className={cn(
                       'w-full text-start p-2 rounded-md hover:bg-accent transition-colors',
                       (selectedSummary?.id ?? summary?.id) === session.id &&
@@ -320,15 +371,26 @@ export function MinimaxSessionsPage() {
             ) : summary && sessionDetail ? (
               <>
                 <div className="p-4 border-b">
-                  <h2 className="font-medium truncate">{summary.title}</h2>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
-                    <span>{formatDate(summary.modifiedAt)}</span>
-                    <span>{summary.model}</span>
-                    <span>
-                      {t('minimax.sessions.messageCount', {
-                        count: summary.messageCount,
-                      })}
-                    </span>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-medium truncate">{summary.title}</h2>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
+                        <span>{formatDate(summary.modifiedAt)}</span>
+                        <span>{summary.model}</span>
+                        <span>
+                          {t('minimax.sessions.messageCount', {
+                            count: summary.messageCount,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                    <SingleSessionExportButton
+                      onClick={() =>
+                        sessionExport.openWithSession(
+                          normalizeMinimaxSessionDetail(sessionDetail)
+                        )
+                      }
+                    />
                   </div>
                   <SessionTokenStats tokenUsage={summary.tokenUsage} />
                 </div>
@@ -396,6 +458,13 @@ export function MinimaxSessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="minimax"
+        controller={sessionExport}
+        batchItems={normalizeMinimaxSummariesForBatch(sessions)}
+        hasMoreSessions={hasMore}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

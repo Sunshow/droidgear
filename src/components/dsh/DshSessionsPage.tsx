@@ -47,10 +47,20 @@ import {
 } from '@/components/sessions/SessionTokenStats'
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizeDshSessionDetail,
+  normalizeDshSummariesForBatch,
+} from '@/lib/session-export'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -127,6 +137,7 @@ export function DshSessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<DshSessionDetail>()
+  const sessionExport = useSessionExport()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -304,12 +315,31 @@ export function DshSessionsPage() {
     }
   }
 
+  const handleExportSessionSummary = (session: DshSessionSummary) => {
+    if (selectedSession && selectedSummary?.path === session.path) {
+      sessionExport.openWithSession(normalizeDshSessionDetail(selectedSession))
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getDshSessionDetail(session.path)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizeDshSessionDetail(result.data)
+    })
+  }
+
   const handleSessionContextMenu = async (
     event: React.MouseEvent,
     session: DshSessionSummary
   ) => {
     event.preventDefault()
     await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
       {
         id: 'delete',
         label: t('common.delete'),
@@ -508,6 +538,10 @@ export function DshSessionsPage() {
                 : t('dsh.sessions.expandThinkingOff')}
             </TooltipContent>
           </Tooltip>
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -578,23 +612,32 @@ export function DshSessionsPage() {
                         </div>
                       )}
                     </div>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant={followMode ? 'default' : 'outline'}
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={handleFollowToggle}
-                        >
-                          <ArrowDownToLine className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {followMode
-                          ? t('dsh.sessions.followModeOn')
-                          : t('dsh.sessions.followModeOff')}
-                      </TooltipContent>
-                    </Tooltip>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SingleSessionExportButton
+                        onClick={() =>
+                          sessionExport.openWithSession(
+                            normalizeDshSessionDetail(selectedSession)
+                          )
+                        }
+                      />
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant={followMode ? 'default' : 'outline'}
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={handleFollowToggle}
+                          >
+                            <ArrowDownToLine className="h-4 w-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {followMode
+                            ? t('dsh.sessions.followModeOn')
+                            : t('dsh.sessions.followModeOff')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                   <SessionTokenStats tokenUsage={summary.tokenUsage} />
                 </div>
@@ -723,6 +766,13 @@ export function DshSessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="dsh"
+        controller={sessionExport}
+        batchItems={normalizeDshSummariesForBatch(sessions)}
+        hasMoreSessions={hasMore}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }

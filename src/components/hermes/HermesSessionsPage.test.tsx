@@ -321,14 +321,17 @@ describe('HermesSessionsPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('stays read-only: no delete command and no context menu', async () => {
+  it('stays read-only: context menu offers export only and never exposes delete', async () => {
     render(<HermesSessionsPage />)
 
     const item = await screen.findByText('Summarize the article')
     fireEvent.contextMenu(item)
 
-    // The page never binds a context menu and the bindings expose no delete.
-    expect(showContextMenuMock).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(showContextMenuMock).toHaveBeenCalledTimes(1)
+    })
+    const items = showContextMenuMock.mock.calls[0]?.[0] as { id: string }[]
+    expect(items.map(entry => entry.id)).toEqual(['export-md'])
     expect(commandMocks).not.toHaveProperty('deleteHermesSession')
   })
 })

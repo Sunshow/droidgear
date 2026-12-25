@@ -584,6 +584,27 @@ pub(super) fn handle_antigravity_sessions_key(app: &mut app::App, code: KeyCode)
                 });
             }
         }
+        KeyCode::Char('e') => {
+            let target = app
+                .antigravity_filtered_sessions()
+                .get(app.antigravity_sessions_index)
+                .map(|s| (s.id.clone(), s.source.clone(), s.title.clone()));
+            if let Some((id, source, title)) = target {
+                keys_session_export::open_single_session_export(
+                    app,
+                    droidgear_core::session_export::SessionExportTool::Antigravity,
+                    &id,
+                    Some(&source),
+                    Some(&title),
+                );
+            }
+        }
+        KeyCode::Char('E') => {
+            keys_session_export::open_batch_session_export(
+                app,
+                droidgear_core::session_export::SessionExportTool::Antigravity,
+            );
+        }
         KeyCode::Char('l') | KeyCode::Char('L') => {
             let filtered = app.antigravity_filtered_sessions();
             if let Some(session) = filtered.get(app.antigravity_sessions_index) {

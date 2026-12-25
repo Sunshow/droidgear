@@ -46,10 +46,20 @@ import {
 } from '@/components/sessions/SessionTokenStats'
 import { MessageWindowBanner } from '@/components/sessions/MessageWindowBanner'
 import {
+  BatchSessionExportButton,
+  SessionExportDialogs,
+  SingleSessionExportButton,
+} from '@/components/sessions/SessionExportDialogs'
+import {
   DEFAULT_MESSAGE_WINDOW_SIZE,
   useSessionDetailCache,
 } from '@/hooks/use-session-detail-cache'
 import { usePaginatedSessions } from '@/hooks/use-paginated-sessions'
+import { useSessionExport } from '@/hooks/use-session-export'
+import {
+  normalizePiSessionDetail,
+  normalizePiSummariesForBatch,
+} from '@/lib/session-export'
 
 type ViewMode = 'list' | 'grouped'
 
@@ -72,6 +82,7 @@ export function PiSessionsPage() {
     DEFAULT_MESSAGE_WINDOW_SIZE
   )
   const detailCache = useSessionDetailCache<PiSessionDetail>()
+  const sessionExport = useSessionExport()
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(
     new Set()
   )
@@ -249,12 +260,31 @@ export function PiSessionsPage() {
     }
   }
 
+  const handleExportSessionSummary = (session: PiSessionSummary) => {
+    if (selectedSession && selectedSummary?.path === session.path) {
+      sessionExport.openWithSession(normalizePiSessionDetail(selectedSession))
+      return
+    }
+    sessionExport.openWithLoader(async () => {
+      const result = await commands.getPiSessionDetail(session.path)
+      if (result.status === 'error') {
+        throw new Error(result.error)
+      }
+      return normalizePiSessionDetail(result.data)
+    })
+  }
+
   const handleSessionContextMenu = async (
     event: React.MouseEvent,
     session: PiSessionSummary
   ) => {
     event.preventDefault()
     await showContextMenu([
+      {
+        id: 'export-md',
+        label: t('sessions.export.contextExport'),
+        action: () => handleExportSessionSummary(session),
+      },
       {
         id: 'delete',
         label: t('common.delete'),
@@ -451,6 +481,10 @@ export function PiSessionsPage() {
                 : t('pi.sessions.expandThinkingOff')}
             </TooltipContent>
           </Tooltip>
+          <BatchSessionExportButton
+            onClick={sessionExport.openBatch}
+            disabled={sessions.length === 0}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -521,23 +555,32 @@ export function PiSessionsPage() {
                         </div>
                       )}
                     </div>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant={followMode ? 'default' : 'outline'}
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={handleFollowToggle}
-                        >
-                          <ArrowDownToLine className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {followMode
-                          ? t('pi.sessions.followModeOn')
-                          : t('pi.sessions.followModeOff')}
-                      </TooltipContent>
-                    </Tooltip>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SingleSessionExportButton
+                        onClick={() =>
+                          sessionExport.openWithSession(
+                            normalizePiSessionDetail(selectedSession)
+                          )
+                        }
+                      />
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant={followMode ? 'default' : 'outline'}
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={handleFollowToggle}
+                          >
+                            <ArrowDownToLine className="h-4 w-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {followMode
+                            ? t('pi.sessions.followModeOn')
+                            : t('pi.sessions.followModeOff')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                   <SessionTokenStats tokenUsage={summary.tokenUsage} />
                 </div>
@@ -634,6 +677,13 @@ export function PiSessionsPage() {
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <SessionExportDialogs
+        tool="pi"
+        controller={sessionExport}
+        batchItems={normalizePiSummariesForBatch(sessions)}
+        hasMoreSessions={hasMore}
+        onEnsureAllLoaded={paginated.loadAllRemaining}
+      />
     </div>
   )
 }
