@@ -5,7 +5,8 @@
 //! - `<root>/antigravity/conversation_summaries.db`     (source = `"desktop"`)
 //!
 //! And message transcripts from:
-//! - `<app_dir>/brain/<conversation_id>/.system_generated/logs/transcript.jsonl`
+//! - `<app_dir>/brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl`
+//!   (falling back to `transcript.jsonl` when `transcript_full.jsonl` is absent)
 //!
 //! Performance characteristics:
 //! - `list_antigravity_sessions_for_home` pushes Desktop CLI-mirror filtering into SQL,
@@ -34,8 +35,9 @@ use crate::{
     sessions::{ContentBlock, TokenUsage},
 };
 
-const TOOL_ARGS_LIMIT: usize = 160;
-const TOOL_OUTPUT_LIMIT: usize = 800;
+const TOOL_ARGS_LIMIT: usize = 320;
+const TOOL_ARG_VALUE_LIMIT: usize = 96;
+const TOOL_OUTPUT_LIMIT: usize = 4000;
 const TITLE_LIMIT: usize = 72;
 const TRANSCRIPT_CACHE_CAPACITY: usize = 32;
 const LIST_CACHE_CAPACITY: usize = 4;
@@ -77,7 +79,7 @@ pub struct AntigravitySessionSummary {
 pub struct AntigravitySessionMessage {
     pub id: String,
     pub step_index: u32,
-    /// `"user"` | `"assistant"` | `"tool"` | `"checkpoint"` | `"error"`
+    /// `"user"` | `"assistant"` | `"subagent"` | `"tool"` | `"checkpoint"` | `"error"`
     pub role: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
@@ -135,6 +137,7 @@ struct ParsedTranscript {
 struct TranscriptCacheKey {
     path: PathBuf,
     fingerprint: FileFingerprint,
+    parent_conversation_id: Option<String>,
 }
 
 type TranscriptCache = Mutex<VecDeque<(TranscriptCacheKey, ParsedTranscript)>>;
@@ -222,6 +225,22 @@ fn has_table(conn: &Connection, name: &str) -> bool {
         |_| Ok(true),
     )
     .unwrap_or(false)
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
+    let sql = format!("PRAGMA table_info({table})");
+    let Ok(mut stmt) = conn.prepare(&sql) else {
+        return false;
+    };
+    let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(1)) else {
+        return false;
+    };
+    for col in rows.flatten() {
+        if col.eq_ignore_ascii_case(column) {
+            return true;
+        }
+    }
+    false
 }
 
 // ============================================================================
@@ -324,8 +343,14 @@ fn clean_user_content(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Some(start) = trimmed.find("<USER_REQUEST>") {
         let after_start = &trimmed[start + "<USER_REQUEST>".len()..];
-        if let Some(end) = after_start.find("</USER_REQUEST>") {
-            return after_start[..end].trim().to_string();
+        let search_region = match after_start.rfind("<ADDITIONAL_METADATA>") {
+            Some(meta_idx) if after_start[..meta_idx].contains("</USER_REQUEST>") => {
+                &after_start[..meta_idx]
+            }
+            _ => after_start,
+        };
+        if let Some(end) = search_region.rfind("</USER_REQUEST>") {
+            return search_region[..end].trim().to_string();
         }
     }
     if let Some(meta_start) = trimmed.find("<ADDITIONAL_METADATA>") {
@@ -334,16 +359,36 @@ fn clean_user_content(raw: &str) -> String {
     trimmed.to_string()
 }
 
-fn transcript_path(app_dir: &Path, conversation_id: &str) -> PathBuf {
+fn transcript_logs_dir(app_dir: &Path, conversation_id: &str) -> PathBuf {
     app_dir
         .join("brain")
         .join(conversation_id)
         .join(".system_generated")
         .join("logs")
-        .join("transcript.jsonl")
 }
 
-/// Collect conversation IDs present in `<app_dir>/brain` with a single `read_dir` call.
+fn transcript_full_path(app_dir: &Path, conversation_id: &str) -> PathBuf {
+    transcript_logs_dir(app_dir, conversation_id).join("transcript_full.jsonl")
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn transcript_path(app_dir: &Path, conversation_id: &str) -> PathBuf {
+    transcript_logs_dir(app_dir, conversation_id).join("transcript.jsonl")
+}
+
+fn resolve_transcript_path(app_dir: &Path, conversation_id: &str) -> Option<PathBuf> {
+    let full = transcript_full_path(app_dir, conversation_id);
+    if full.is_file() {
+        return Some(full);
+    }
+    let compact = transcript_path(app_dir, conversation_id);
+    if compact.is_file() {
+        return Some(compact);
+    }
+    None
+}
+
+/// Collect conversation IDs with a readable transcript file under `<app_dir>/brain`.
 fn collect_brain_ids(app_dir: &Path) -> HashSet<String> {
     let mut ids = HashSet::new();
     let Ok(entries) = fs::read_dir(app_dir.join("brain")) else {
@@ -351,7 +396,9 @@ fn collect_brain_ids(app_dir: &Path) -> HashSet<String> {
     };
     for entry in entries.flatten() {
         if let Some(name) = entry.file_name().to_str() {
-            ids.insert(name.to_string());
+            if resolve_transcript_path(app_dir, name).is_some() {
+                ids.insert(name.to_string());
+            }
         }
     }
     ids
@@ -370,6 +417,8 @@ struct RawRow {
     parent_conversation_id: String,
     nesting_depth: u32,
     last_user_input_time: String,
+    raw_source: String,
+    app_data_dir: String,
 }
 
 fn map_raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
@@ -386,25 +435,59 @@ fn map_raw_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
         parent_conversation_id: row.get::<_, String>(9).unwrap_or_default(),
         nesting_depth: row.get::<_, i64>(10).unwrap_or(0).max(0) as u32,
         last_user_input_time: row.get::<_, String>(11).unwrap_or_default(),
+        raw_source: row.get::<_, String>(12).unwrap_or_default(),
+        app_data_dir: row.get::<_, String>(13).unwrap_or_default(),
     })
 }
 
-const SUMMARY_COLUMNS: &str = "
-    conversation_id,
-    title,
-    preview,
-    step_count,
-    last_modified_time,
-    workspace_uris,
-    status,
-    project_id,
-    agent_name,
-    parent_conversation_id,
-    nesting_depth,
-    last_user_input_time
-";
+fn build_summary_columns(conn: &Connection) -> String {
+    let source_col = if has_column(conn, "conversation_summaries", "source") {
+        "source"
+    } else {
+        "'' AS source"
+    };
+    let app_dir_col = if has_column(conn, "conversation_summaries", "app_data_dir") {
+        "app_data_dir"
+    } else {
+        "'' AS app_data_dir"
+    };
+    format!(
+        "conversation_id, title, preview, step_count, last_modified_time, \
+         workspace_uris, status, project_id, agent_name, parent_conversation_id, \
+         nesting_depth, last_user_input_time, {source_col}, {app_dir_col}"
+    )
+}
 
-fn query_db_rows(db_path: &Path, exclude_cli_mirrors: bool) -> Result<Vec<RawRow>, String> {
+fn classify_row_source(
+    raw_source: &str,
+    app_data_dir: &str,
+    db_default: &'static str,
+) -> &'static str {
+    let dir_trimmed = app_data_dir.trim().trim_end_matches(['/', '\\']);
+    if !dir_trimmed.is_empty() {
+        let leaf = dir_trimmed
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(dir_trimmed);
+        if leaf.eq_ignore_ascii_case("antigravity-cli") {
+            return "cli";
+        }
+        if leaf.eq_ignore_ascii_case("antigravity") {
+            return "desktop";
+        }
+    }
+    let src_trimmed = raw_source.trim();
+    if src_trimmed.eq_ignore_ascii_case("CORTEX_TRAJECTORY_SOURCE_CLI") {
+        return "cli";
+    }
+    let src_upper = src_trimmed.to_ascii_uppercase();
+    if src_upper.contains("DESKTOP") || src_upper.contains("IDE") {
+        return "desktop";
+    }
+    db_default
+}
+
+fn query_db_rows(db_path: &Path) -> Result<Vec<RawRow>, String> {
     if !db_path.is_file() {
         return Ok(Vec::new());
     }
@@ -413,18 +496,11 @@ fn query_db_rows(db_path: &Path, exclude_cli_mirrors: bool) -> Result<Vec<RawRow
         return Ok(Vec::new());
     }
 
-    let sql = if exclude_cli_mirrors {
-        format!(
-            "SELECT {SUMMARY_COLUMNS} FROM conversation_summaries \
-             WHERE source != 'CORTEX_TRAJECTORY_SOURCE_CLI' \
-             ORDER BY last_modified_time DESC"
-        )
-    } else {
-        format!(
-            "SELECT {SUMMARY_COLUMNS} FROM conversation_summaries \
-             ORDER BY last_modified_time DESC"
-        )
-    };
+    let columns = build_summary_columns(&db.conn);
+    let sql = format!(
+        "SELECT {columns} FROM conversation_summaries \
+         ORDER BY last_modified_time DESC"
+    );
 
     let mut stmt = db
         .conn
@@ -453,8 +529,9 @@ fn query_single_row(db_path: &Path, session_id: &str) -> Result<Option<RawRow>, 
     if !has_table(&db.conn, "conversation_summaries") {
         return Ok(None);
     }
+    let columns = build_summary_columns(&db.conn);
     let sql = format!(
-        "SELECT {SUMMARY_COLUMNS} FROM conversation_summaries \
+        "SELECT {columns} FROM conversation_summaries \
          WHERE conversation_id = ?1 LIMIT 1"
     );
     match db
@@ -512,6 +589,14 @@ struct RawToolCall {
 }
 
 #[derive(Deserialize)]
+struct RawMediaItem {
+    #[serde(default)]
+    mime_type: String,
+    #[serde(default)]
+    uri: String,
+}
+
+#[derive(Deserialize)]
 struct RawTranscriptStep {
     #[serde(default)]
     step_index: Option<u64>,
@@ -536,19 +621,219 @@ struct RawTranscriptStep {
     #[serde(default)]
     tool_calls: Option<Vec<RawToolCall>>,
     #[serde(default)]
+    media: Option<Vec<RawMediaItem>>,
+    #[serde(default)]
     error: Option<String>,
     #[serde(default)]
     exit_code: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PendingToolKind {
+    Regular,
+    AskQuestion,
+}
+
+struct AgentSystemMessage {
+    sender: String,
+    content: String,
 }
 
 fn is_skippable_system_line(line: &str) -> bool {
     let prefix_len = line.len().min(192);
     let prefix = &line.as_bytes()[..prefix_len];
     let has_needle = |needle: &[u8]| prefix.windows(needle.len()).any(|w| w == needle);
-    has_needle(b"\"type\":\"SYSTEM_MESSAGE\"")
-        || has_needle(b"\"type\": \"SYSTEM_MESSAGE\"")
-        || has_needle(b"\"type\":\"EPHEMERAL_MESSAGE\"")
+    if has_needle(b"\"type\":\"EPHEMERAL_MESSAGE\"")
         || has_needle(b"\"type\": \"EPHEMERAL_MESSAGE\"")
+    {
+        return true;
+    }
+    if has_needle(b"\"type\":\"SYSTEM_MESSAGE\"") || has_needle(b"\"type\": \"SYSTEM_MESSAGE\"") {
+        // Keep `[Message] ... sender=<agent>` lines so parent/subagent task briefs
+        // and reports are parsed; fast-skip pure system notices and other system blobs.
+        return !line.contains("[Message]") || line.contains("sender=system ");
+    }
+    false
+}
+
+fn parse_agent_system_message(raw: &str) -> Option<AgentSystemMessage> {
+    let msg_idx = raw.find("[Message] ")?;
+    let after = &raw[msg_idx + "[Message] ".len()..];
+    let body = after.trim_end();
+    let body = body
+        .strip_suffix("</SYSTEM_MESSAGE>")
+        .unwrap_or(body)
+        .trim_end();
+
+    let s_pos = body.find("sender=")?;
+    let p_pos = body[s_pos..].find(" priority=").map(|i| s_pos + i)?;
+    let c_pos = body[p_pos..].find(" content=").map(|i| p_pos + i)?;
+    if body[..c_pos].contains('\n') {
+        return None;
+    }
+
+    let sender = body[s_pos + "sender=".len()..p_pos].trim();
+    // Exclude runtime system notices (`sender=system`) and background shell task
+    // completion notifications (`sender=<conversation_id>/task-<n>`).
+    if sender.is_empty() || sender == "system" || sender.contains('/') {
+        return None;
+    }
+
+    let content = body[c_pos + " content=".len()..].trim();
+    if content.is_empty() {
+        return None;
+    }
+
+    Some(AgentSystemMessage {
+        sender: sender.to_string(),
+        content: content.to_string(),
+    })
+}
+
+fn short_agent_label(sender: &str) -> String {
+    if sender.len() == 36 && sender.chars().filter(|&c| c == '-').count() == 4 {
+        sender.chars().take(8).collect()
+    } else {
+        truncate_chars(sender, 24)
+    }
+}
+
+fn format_media_label(item: &RawMediaItem) -> String {
+    let mime = item.mime_type.trim();
+    let uri = item.uri.trim();
+    let file_name = if uri.is_empty() || uri.starts_with("data:") {
+        None
+    } else {
+        let decoded = percent_decode(uri);
+        decoded
+            .rsplit(['/', '\\'])
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+    };
+    match (file_name, !mime.is_empty()) {
+        (Some(name), true) => format!("[Attachment: {name} ({mime})]"),
+        (Some(name), false) => format!("[Attachment: {name}]"),
+        (None, true) => format!("[Attachment: {mime}]"),
+        (None, false) => "[Attachment]".to_string(),
+    }
+}
+
+fn format_ask_question_markdown(args: Option<&Value>) -> Option<String> {
+    let questions = args?.get("questions")?.as_array()?;
+    if questions.is_empty() {
+        return None;
+    }
+    let total = questions.len();
+    let mut sections = Vec::with_capacity(total);
+    for (idx, item) in questions.iter().enumerate() {
+        let q_text = item
+            .get("question")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default();
+        if q_text.is_empty() {
+            continue;
+        }
+        let multi = item
+            .get("is_multi_select")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let multi_tag = if multi { " *(multi-select)*" } else { "" };
+        let mut block = if total > 1 {
+            format!("**Q{}: {q_text}**{multi_tag}", idx + 1)
+        } else {
+            format!("**Question: {q_text}**{multi_tag}")
+        };
+        if let Some(options) = item.get("options").and_then(Value::as_array) {
+            for opt in options {
+                if let Some(opt_str) = opt.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    block.push_str("\n- ");
+                    block.push_str(opt_str);
+                }
+            }
+        }
+        sections.push(block);
+    }
+    (!sections.is_empty()).then(|| sections.join("\n\n"))
+}
+
+fn clean_ask_question_answer(raw: &str) -> String {
+    let mut lines = raw.lines().peekable();
+    while let Some(line) = lines.peek() {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with("Created At:")
+            || trimmed.starts_with("Completed At:")
+            || trimmed.starts_with("Duration:")
+        {
+            lines.next();
+        } else {
+            break;
+        }
+    }
+    lines.collect::<Vec<_>>().join("\n").trim().to_string()
+}
+
+fn format_artifact_markdown(tc: &RawToolCall) -> Option<String> {
+    let tool_name = tc.name.trim();
+    if tool_name != "write_file" && tool_name != "edit_file" {
+        return None;
+    }
+    let args = tc.args.as_ref()?.as_object()?;
+    let meta = args.get("ArtifactMetadata")?.as_object()?;
+    if meta.get("UserFacing").and_then(Value::as_bool) == Some(false) {
+        return None;
+    }
+    let file_name = args
+        .get("Path")
+        .and_then(Value::as_str)
+        .and_then(|p| p.rsplit(['/', '\\']).next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("artifact.md");
+    let summary = meta
+        .get("Summary")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default();
+
+    if tool_name == "write_file" {
+        let content = args
+            .get("Content")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default();
+        if content.is_empty() && summary.is_empty() {
+            return None;
+        }
+        let mut md = format!("**Artifact: `{file_name}`**");
+        if !summary.is_empty() {
+            let quoted = summary
+                .lines()
+                .map(|l| format!("> {l}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            md.push_str("\n\n");
+            md.push_str(&quoted);
+        }
+        if !content.is_empty() {
+            md.push_str(&format!(
+                "\n\n<details>\n<summary>Artifact Content: {file_name}</summary>\n\n{content}\n\n</details>"
+            ));
+        }
+        Some(md)
+    } else if !summary.is_empty() {
+        let quoted = summary
+            .lines()
+            .map(|l| format!("> {l}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(format!("**Artifact Updated: `{file_name}`**\n\n{quoted}"))
+    } else {
+        None
+    }
 }
 
 fn format_tool_call(tc: &RawToolCall) -> Option<String> {
@@ -566,7 +851,7 @@ fn format_tool_call(tc: &RawToolCall) -> Option<String> {
                         Value::String(s) => s.clone(),
                         other => other.to_string(),
                     };
-                    format!("{k}={}", truncate_chars(&val, 48))
+                    format!("{k}={}", truncate_chars(&val, TOOL_ARG_VALUE_LIMIT))
                 })
                 .collect();
             truncate_chars(&parts.join(", "), TOOL_ARGS_LIMIT)
@@ -581,12 +866,20 @@ fn format_tool_call(tc: &RawToolCall) -> Option<String> {
     }
 }
 
-fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
+fn parse_transcript_file(
+    path: &Path,
+    parent_conversation_id: Option<&str>,
+) -> Result<ParsedTranscript, String> {
+    let parent_owned = parent_conversation_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
     let fp = file_fingerprint(path);
     if let Some(ref fingerprint) = fp {
         let key = TranscriptCacheKey {
             path: path.to_path_buf(),
             fingerprint: fingerprint.clone(),
+            parent_conversation_id: parent_owned.clone(),
         };
         if let Ok(mut guard) = transcript_cache().lock() {
             if let Some(pos) = guard.iter().position(|(k, _)| k == &key) {
@@ -611,6 +904,7 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
     let mut usage = TokenUsage::default();
     let mut latest_model = String::new();
     let mut first_user_title: Option<String> = None;
+    let mut pending_tools: VecDeque<PendingToolKind> = VecDeque::new();
 
     let mut line = String::with_capacity(4096);
     let mut line_idx: u64 = 0;
@@ -659,32 +953,95 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
         }
 
         match step.step_type.as_str() {
-            "SYSTEM_MESSAGE" | "EPHEMERAL_MESSAGE" => continue,
+            "EPHEMERAL_MESSAGE" => continue,
+            "SYSTEM_MESSAGE" => {
+                let raw = step.content.as_deref().unwrap_or_default();
+                let Some(agent_msg) = parse_agent_system_message(raw) else {
+                    continue;
+                };
+                let is_from_parent = step_index == 0
+                    || parent_owned
+                        .as_deref()
+                        .is_some_and(|pid| pid == agent_msg.sender);
+                let short_sender = short_agent_label(&agent_msg.sender);
+                if is_from_parent {
+                    if first_user_title.is_none() {
+                        let single_line = agent_msg
+                            .content
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        first_user_title = Some(truncate_chars(&single_line, TITLE_LIMIT));
+                    }
+                    messages.push(AntigravitySessionMessage {
+                        id: format!("step-{step_index}"),
+                        step_index,
+                        role: "user".to_string(),
+                        model: Some(format!("parent:{short_sender}")),
+                        content: vec![ContentBlock {
+                            content_type: "text".to_string(),
+                            text: Some(agent_msg.content),
+                            thinking: None,
+                        }],
+                        timestamp,
+                        exit_code: None,
+                    });
+                } else {
+                    messages.push(AntigravitySessionMessage {
+                        id: format!("step-{step_index}"),
+                        step_index,
+                        role: "subagent".to_string(),
+                        model: Some(short_sender),
+                        content: vec![ContentBlock {
+                            content_type: "text".to_string(),
+                            text: Some(agent_msg.content),
+                            thinking: None,
+                        }],
+                        timestamp,
+                        exit_code: None,
+                    });
+                }
+            }
             "USER_INPUT" => {
+                pending_tools.clear();
                 let raw = step.content.as_deref().unwrap_or_default();
                 let cleaned = clean_user_content(raw);
-                if cleaned.is_empty() {
-                    continue;
+                let mut blocks = Vec::new();
+                if !cleaned.is_empty() {
+                    if first_user_title.is_none() {
+                        let single_line = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+                        first_user_title = Some(truncate_chars(&single_line, TITLE_LIMIT));
+                    }
+                    blocks.push(ContentBlock {
+                        content_type: "text".to_string(),
+                        text: Some(cleaned),
+                        thinking: None,
+                    });
                 }
-                if first_user_title.is_none() {
-                    let single_line = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-                    first_user_title = Some(truncate_chars(&single_line, TITLE_LIMIT));
+                if let Some(media_items) = step.media.as_ref() {
+                    for item in media_items {
+                        blocks.push(ContentBlock {
+                            content_type: "image".to_string(),
+                            text: Some(format_media_label(item)),
+                            thinking: None,
+                        });
+                    }
+                }
+                if blocks.is_empty() {
+                    continue;
                 }
                 messages.push(AntigravitySessionMessage {
                     id: format!("step-{step_index}"),
                     step_index,
                     role: "user".to_string(),
                     model: None,
-                    content: vec![ContentBlock {
-                        content_type: "text".to_string(),
-                        text: Some(cleaned),
-                        thinking: None,
-                    }],
+                    content: blocks,
                     timestamp,
                     exit_code: None,
                 });
             }
             "PLANNER_RESPONSE" => {
+                pending_tools.clear();
                 let model = step
                     .model
                     .as_deref()
@@ -722,6 +1079,27 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
                 }
                 if let Some(tool_calls) = step.tool_calls.as_ref() {
                     for tc in tool_calls {
+                        let tc_name = tc.name.trim();
+                        if tc_name == "ask_question" {
+                            pending_tools.push_back(PendingToolKind::AskQuestion);
+                            if let Some(q_md) = format_ask_question_markdown(tc.args.as_ref()) {
+                                blocks.push(ContentBlock {
+                                    content_type: "text".to_string(),
+                                    text: Some(q_md),
+                                    thinking: None,
+                                });
+                                continue;
+                            }
+                        } else {
+                            pending_tools.push_back(PendingToolKind::Regular);
+                            if let Some(artifact_md) = format_artifact_markdown(tc) {
+                                blocks.push(ContentBlock {
+                                    content_type: "text".to_string(),
+                                    text: Some(artifact_md),
+                                    thinking: None,
+                                });
+                            }
+                        }
                         if let Some(summary) = format_tool_call(tc) {
                             blocks.push(ContentBlock {
                                 content_type: "tool_use".to_string(),
@@ -756,9 +1134,40 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
                 }
             }
             "GENERIC" => {
+                let is_ask_reply = matches!(
+                    pending_tools.pop_front(),
+                    Some(PendingToolKind::AskQuestion)
+                );
                 let raw_text = step.content.as_deref().map(str::trim).unwrap_or_default();
                 let err_text = step.error.as_deref().map(str::trim).unwrap_or_default();
                 let exit_code = step.exit_code.and_then(|v| i32::try_from(v).ok());
+
+                if is_ask_reply {
+                    let answer = clean_ask_question_answer(raw_text);
+                    let reply_text = if !answer.is_empty() {
+                        answer
+                    } else if !err_text.is_empty() {
+                        format!("Error: {err_text}")
+                    } else {
+                        String::new()
+                    };
+                    if !reply_text.is_empty() {
+                        messages.push(AntigravitySessionMessage {
+                            id: format!("step-{step_index}"),
+                            step_index,
+                            role: "user".to_string(),
+                            model: None,
+                            content: vec![ContentBlock {
+                                content_type: "text".to_string(),
+                                text: Some(reply_text),
+                                thinking: None,
+                            }],
+                            timestamp,
+                            exit_code,
+                        });
+                    }
+                    continue;
+                }
 
                 let combined = if !err_text.is_empty() && !raw_text.is_empty() {
                     format!(
@@ -793,6 +1202,7 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
                     .content
                     .as_deref()
                     .map(str::trim)
+                    .filter(|s| !s.is_empty())
                     .unwrap_or("Conversation compacted");
                 messages.push(AntigravitySessionMessage {
                     id: format!("step-{step_index}"),
@@ -801,7 +1211,7 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
                     model: None,
                     content: vec![ContentBlock {
                         content_type: "text".to_string(),
-                        text: Some(truncate_chars(text, TOOL_OUTPUT_LIMIT)),
+                        text: Some(text.to_string()),
                         thinking: None,
                     }],
                     timestamp,
@@ -847,9 +1257,12 @@ fn parse_transcript_file(path: &Path) -> Result<ParsedTranscript, String> {
         let key = TranscriptCacheKey {
             path: path.to_path_buf(),
             fingerprint,
+            parent_conversation_id: parent_owned,
         };
         if let Ok(mut guard) = transcript_cache().lock() {
-            if let Some(pos) = guard.iter().position(|(k, _)| k.path == key.path) {
+            if let Some(pos) = guard.iter().position(|(k, _)| {
+                k.path == key.path && k.parent_conversation_id == key.parent_conversation_id
+            }) {
                 guard.remove(pos);
             }
             if guard.len() >= TRANSCRIPT_CACHE_CAPACITY {
@@ -893,24 +1306,54 @@ pub fn list_antigravity_sessions_for_home(
 
     let cli_brains = collect_brain_ids(&cli_dir);
     let desktop_brains = collect_brain_ids(&desktop_dir);
+    let cli_rows = query_db_rows(&cli_db)?;
+    let desktop_rows = query_db_rows(&desktop_db)?;
 
     let mut sessions = Vec::new();
     let mut seen_ids = HashSet::new();
+    let mut deferred_from_cli = Vec::new();
+    let mut deferred_from_desktop = Vec::new();
 
-    for row in query_db_rows(&cli_db, false)? {
-        let has_tx = cli_brains.contains(&row.conversation_id);
-        seen_ids.insert(row.conversation_id.clone());
-        sessions.push(row_to_summary(row, "cli", has_tx));
+    for row in cli_rows {
+        let resolved = classify_row_source(&row.raw_source, &row.app_data_dir, "cli");
+        if resolved == "cli" {
+            let has_tx = cli_brains.contains(&row.conversation_id)
+                || desktop_brains.contains(&row.conversation_id);
+            seen_ids.insert(row.conversation_id.clone());
+            sessions.push(row_to_summary(row, "cli", has_tx));
+        } else {
+            deferred_from_cli.push(row);
+        }
     }
 
-    // Filter mirrored CLI rows directly in SQLite (`source != 'CORTEX_TRAJECTORY_SOURCE_CLI'`).
-    for row in query_db_rows(&desktop_db, true)? {
-        if seen_ids.contains(&row.conversation_id) {
-            continue;
+    for row in desktop_rows {
+        let resolved = classify_row_source(&row.raw_source, &row.app_data_dir, "desktop");
+        if resolved == "desktop" {
+            if seen_ids.contains(&row.conversation_id) {
+                continue;
+            }
+            let has_tx = desktop_brains.contains(&row.conversation_id)
+                || cli_brains.contains(&row.conversation_id);
+            seen_ids.insert(row.conversation_id.clone());
+            sessions.push(row_to_summary(row, "desktop", has_tx));
+        } else {
+            deferred_from_desktop.push(row);
         }
-        let has_tx = desktop_brains.contains(&row.conversation_id);
-        seen_ids.insert(row.conversation_id.clone());
-        sessions.push(row_to_summary(row, "desktop", has_tx));
+    }
+
+    for row in deferred_from_cli {
+        if seen_ids.insert(row.conversation_id.clone()) {
+            let has_tx = desktop_brains.contains(&row.conversation_id)
+                || cli_brains.contains(&row.conversation_id);
+            sessions.push(row_to_summary(row, "desktop", has_tx));
+        }
+    }
+    for row in deferred_from_desktop {
+        if seen_ids.insert(row.conversation_id.clone()) {
+            let has_tx = cli_brains.contains(&row.conversation_id)
+                || desktop_brains.contains(&row.conversation_id);
+            sessions.push(row_to_summary(row, "cli", has_tx));
+        }
     }
 
     sessions.sort_by(|a, b| {
@@ -983,23 +1426,25 @@ pub fn get_antigravity_session_detail_for_home(
         (&cli_dir, &desktop_dir, "cli", "desktop")
     };
 
-    let primary_tx = transcript_path(primary_dir, session_id);
-    let fallback_tx = transcript_path(fallback_dir, session_id);
-    let tx_path = if primary_tx.is_file() {
-        Some(primary_tx)
-    } else if fallback_tx.is_file() {
-        Some(fallback_tx)
-    } else {
-        None
-    };
-
-    // O(1) primary-key lookup in the target DB (falling back to the other DB only if missing).
+    // O(1) primary-key lookup in the target DB (falling back to the other DB if missing),
+    // honoring `app_data_dir` / `source` so mirrored rows resolve to their true origin.
     let primary_db = primary_dir.join("conversation_summaries.db");
     let fallback_db = fallback_dir.join("conversation_summaries.db");
     let mut summary = if let Some(row) = query_single_row(&primary_db, session_id)? {
-        row_to_summary(row, resolved_source, tx_path.is_some())
+        let true_src = classify_row_source(&row.raw_source, &row.app_data_dir, resolved_source);
+        // Prefer the native DB row when `primary_db` only held a mirrored copy.
+        if true_src != resolved_source {
+            if let Some(native_row) = query_single_row(&fallback_db, session_id)? {
+                row_to_summary(native_row, true_src, false)
+            } else {
+                row_to_summary(row, true_src, false)
+            }
+        } else {
+            row_to_summary(row, true_src, false)
+        }
     } else if let Some(row) = query_single_row(&fallback_db, session_id)? {
-        row_to_summary(row, fallback_source, tx_path.is_some())
+        let true_src = classify_row_source(&row.raw_source, &row.app_data_dir, fallback_source);
+        row_to_summary(row, true_src, false)
     } else {
         AntigravitySessionSummary {
             id: session_id.to_string(),
@@ -1017,12 +1462,21 @@ pub fn get_antigravity_session_detail_for_home(
             parent_conversation_id: None,
             nesting_depth: 0,
             agent_name: None,
-            has_transcript: tx_path.is_some(),
+            has_transcript: false,
         }
     };
 
+    let (tx_primary_dir, tx_fallback_dir) = if summary.source == "desktop" {
+        (&desktop_dir, &cli_dir)
+    } else {
+        (&cli_dir, &desktop_dir)
+    };
+    let tx_path = resolve_transcript_path(tx_primary_dir, session_id)
+        .or_else(|| resolve_transcript_path(tx_fallback_dir, session_id));
+    summary.has_transcript = tx_path.is_some();
+
     let messages = if let Some(path) = tx_path {
-        let parsed = parse_transcript_file(&path)?;
+        let parsed = parse_transcript_file(&path, summary.parent_conversation_id.as_deref())?;
         summary.has_transcript = true;
         summary.token_usage = parsed.usage;
         if !parsed.latest_model.is_empty() {
@@ -1218,5 +1672,275 @@ mod tests {
         assert!(!is_skippable_system_line(
             r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","content":"hi"}"#
         ));
+        assert!(!is_skippable_system_line(
+            r#"{"step_index":0,"source":"SYSTEM","type":"SYSTEM_MESSAGE","content":"<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-04T06:58:36Z sender=97a90273-b4ef-414f-9d57-3b6028e7ba96 priority=MESSAGE_PRIORITY_HIGH content=Run task\n</SYSTEM_MESSAGE>"}"#
+        ));
+    }
+
+    #[test]
+    fn prefers_transcript_full_and_restores_ask_question_subagents_and_artifacts() {
+        let temp = TempDir::new().unwrap();
+        let cli_dir = antigravity::antigravity_cli_dir_for_home(temp.path());
+        let desktop_dir = antigravity::antigravity_desktop_dir_for_home(temp.path());
+
+        // Create CLI DB with `app_data_dir` column mirroring a Desktop session (`app_data_dir = "antigravity"`).
+        let cli_db_path = cli_dir.join("conversation_summaries.db");
+        fs::create_dir_all(cli_db_path.parent().unwrap()).unwrap();
+        let cli_conn = Connection::open(&cli_db_path).unwrap();
+        cli_conn
+            .execute_batch(
+                "CREATE TABLE conversation_summaries (
+                    conversation_id text PRIMARY KEY,
+                    title text NOT NULL DEFAULT '',
+                    preview text NOT NULL DEFAULT '',
+                    step_count integer NOT NULL DEFAULT 0,
+                    last_modified_time datetime NOT NULL,
+                    workspace_uris text NOT NULL,
+                    status text NOT NULL DEFAULT '',
+                    source text NOT NULL DEFAULT '',
+                    project_id text NOT NULL DEFAULT '',
+                    agent_name text NOT NULL DEFAULT '',
+                    parent_conversation_id text NOT NULL DEFAULT '',
+                    nesting_depth integer NOT NULL DEFAULT 0,
+                    last_user_input_time datetime NOT NULL,
+                    app_data_dir text NOT NULL DEFAULT ''
+                );",
+            )
+            .unwrap();
+        cli_conn
+            .execute(
+                "INSERT INTO conversation_summaries VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                rusqlite::params![
+                    "97a90273-b4ef-414f-9d57-3b6028e7ba96",
+                    "Mirrored Desktop Session",
+                    "",
+                    8,
+                    "2026-12-20 10:00:00+00:00",
+                    r#"["file:///Users/dev/project"]"#,
+                    "CASCADE_RUN_STATUS_IDLE",
+                    "",
+                    "proj-desk",
+                    "",
+                    "",
+                    0,
+                    "2026-12-20 09:50:00+00:00",
+                    "antigravity",
+                ],
+            )
+            .unwrap();
+
+        let desk_conn = create_test_db(&desktop_dir.join("conversation_summaries.db"));
+        desk_conn
+            .execute(
+                "INSERT INTO conversation_summaries VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                rusqlite::params![
+                    "97a90273-b4ef-414f-9d57-3b6028e7ba96",
+                    "Native Desktop Session",
+                    "",
+                    8,
+                    "2026-12-20 10:05:00+00:00",
+                    r#"["file:///Users/dev/project"]"#,
+                    "CASCADE_RUN_STATUS_IDLE",
+                    "",
+                    "proj-desk",
+                    "",
+                    "",
+                    0,
+                    "2026-12-20 09:50:00+00:00",
+                ],
+            )
+            .unwrap();
+        desk_conn
+            .execute(
+                "INSERT INTO conversation_summaries VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                rusqlite::params![
+                    "subagent-1111-2222-3333-444444444444",
+                    "",
+                    "",
+                    2,
+                    "2026-12-20 10:02:00+00:00",
+                    r#"["file:///Users/dev/project"]"#,
+                    "CASCADE_RUN_STATUS_IDLE",
+                    "",
+                    "proj-desk",
+                    "research",
+                    "97a90273-b4ef-414f-9d57-3b6028e7ba96",
+                    1,
+                    "2026-12-20 10:01:00+00:00",
+                ],
+            )
+            .unwrap();
+
+        let parent_id = "97a90273-b4ef-414f-9d57-3b6028e7ba96";
+        let compact_tx = transcript_path(&desktop_dir, parent_id);
+        let full_tx = transcript_full_path(&desktop_dir, parent_id);
+        fs::create_dir_all(compact_tx.parent().unwrap()).unwrap();
+
+        // Compact transcript has middle-truncated content; full transcript has the complete body.
+        fs::write(
+            &compact_tx,
+            r#"{"step_index":0,"type":"USER_INPUT","created_at":"2026-12-20T09:50:00Z","content":"<USER_REQUEST>\nHead\n<truncated 5000 bytes>\nTail\n</USER_REQUEST>\n<ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>"}"#,
+        )
+        .unwrap();
+
+        let long_checkpoint = "Compacted summary: ".to_string() + &"detail ".repeat(200);
+        let full_lines = [
+            serde_json::json!({
+                "step_index": 0,
+                "type": "USER_INPUT",
+                "created_at": "2026-12-20T09:50:00Z",
+                "content": "<USER_REQUEST>\nInspect literal </USER_REQUEST> tag handling and full body\n</USER_REQUEST>\n<ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>",
+                "media": [{"mime_type": "image/png", "uri": "file:///Users/dev/arch%20diagram.png"}]
+            })
+            .to_string(),
+            serde_json::json!({
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-20T09:51:00Z",
+                "model": "gemini-carbon-high",
+                "tool_calls": [{
+                    "name": "ask_question",
+                    "args": {
+                        "questions": [{
+                            "question": "Which storage mode?",
+                            "options": ["(Recommended) Dual table", "Single table"],
+                            "is_multi_select": false
+                        }]
+                    }
+                }]
+            })
+            .to_string(),
+            serde_json::json!({
+                "step_index": 2,
+                "type": "GENERIC",
+                "created_at": "2026-12-20T09:52:00Z",
+                "content": "Created At: 2026-12-20T09:51:00Z\nCompleted At: 2026-12-20T09:52:00Z\nDuration: 1m\nA1: (Recommended) Dual table"
+            })
+            .to_string(),
+            serde_json::json!({
+                "step_index": 3,
+                "type": "SYSTEM_MESSAGE",
+                "created_at": "2026-12-20T09:53:00Z",
+                "content": "The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-20T09:53:00Z sender=subagent-1111-2222-3333-444444444444 priority=MESSAGE_PRIORITY_HIGH content=Subagent research report with full details.\n</SYSTEM_MESSAGE>"
+            })
+            .to_string(),
+            serde_json::json!({
+                "step_index": 4,
+                "type": "SYSTEM_MESSAGE",
+                "created_at": "2026-12-20T09:53:30Z",
+                "content": "<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-20T09:53:30Z sender=97a90273-b4ef-414f-9d57-3b6028e7ba96/task-9 priority=MESSAGE_PRIORITY_HIGH content=Task finished\n</SYSTEM_MESSAGE>"
+            })
+            .to_string(),
+            serde_json::json!({
+                "step_index": 5,
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-20T09:54:00Z",
+                "model": "gemini-carbon-high",
+                "tool_calls": [{
+                    "name": "write_file",
+                    "args": {
+                        "Path": "/Users/dev/.gemini/antigravity/brain/97a90273/design_plan.md",
+                        "Content": "# Full Design Plan\nAll sections intact.",
+                        "Overwrite": true,
+                        "ArtifactMetadata": {
+                            "Summary": "Complete design plan summary.",
+                            "UserFacing": true,
+                            "RequestFeedback": true
+                        }
+                    }
+                }]
+            })
+            .to_string(),
+            serde_json::json!({
+                "step_index": 6,
+                "type": "CHECKPOINT",
+                "created_at": "2026-12-20T09:55:00Z",
+                "content": long_checkpoint
+            })
+            .to_string(),
+        ];
+        fs::write(&full_tx, full_lines.join("\n")).unwrap();
+
+        // Subagent transcript starts with a SYSTEM_MESSAGE task prompt from parent.
+        let sub_id = "subagent-1111-2222-3333-444444444444";
+        let sub_full_tx = transcript_full_path(&desktop_dir, sub_id);
+        fs::create_dir_all(sub_full_tx.parent().unwrap()).unwrap();
+        fs::write(
+            &sub_full_tx,
+            serde_json::json!({
+                "step_index": 0,
+                "type": "SYSTEM_MESSAGE",
+                "created_at": "2026-12-20T10:01:00Z",
+                "content": "<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-20T10:01:00Z sender=97a90273-b4ef-414f-9d57-3b6028e7ba96 priority=MESSAGE_PRIORITY_HIGH content=Investigate storage schema thoroughly.\n</SYSTEM_MESSAGE>"
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        // 1. Verify mirrored Desktop row in CLI DB resolves to `desktop` with native row & `has_transcript = true`.
+        let list = list_antigravity_sessions_for_home(temp.path()).unwrap();
+        assert_eq!(list.len(), 2);
+        let parent_summary = list.iter().find(|s| s.id == parent_id).unwrap();
+        assert_eq!(parent_summary.source, "desktop");
+        assert_eq!(parent_summary.title, "Native Desktop Session");
+        assert!(parent_summary.has_transcript);
+
+        // 2. Verify full transcript parsing on parent session (even if queried with `"cli"` fallback).
+        let detail =
+            get_antigravity_session_detail_for_home(temp.path(), parent_id, "cli").unwrap();
+        assert_eq!(detail.summary.source, "desktop");
+        // Expected messages: 0=USER_INPUT, 1=ask_question, 2=user answer, 3=subagent report, 5=artifact write, 6=checkpoint (step 4 task notification skipped)
+        assert_eq!(detail.messages.len(), 6);
+        assert_eq!(
+            detail.messages[0].content[0].text.as_deref(),
+            Some("Inspect literal </USER_REQUEST> tag handling and full body")
+        );
+        assert_eq!(detail.messages[0].content[1].content_type, "image");
+        assert_eq!(
+            detail.messages[0].content[1].text.as_deref(),
+            Some("[Attachment: arch diagram.png (image/png)]")
+        );
+
+        assert_eq!(detail.messages[1].role, "assistant");
+        let ask_md = detail.messages[1].content[0].text.as_deref().unwrap();
+        assert!(ask_md.contains("**Question: Which storage mode?**"));
+        assert!(ask_md.contains("- (Recommended) Dual table"));
+
+        assert_eq!(detail.messages[2].role, "user");
+        assert_eq!(
+            detail.messages[2].content[0].text.as_deref(),
+            Some("A1: (Recommended) Dual table")
+        );
+
+        assert_eq!(detail.messages[3].role, "subagent");
+        assert_eq!(detail.messages[3].model.as_deref(), Some("subagent"));
+        assert_eq!(
+            detail.messages[3].content[0].text.as_deref(),
+            Some("Subagent research report with full details.")
+        );
+
+        let artifact_md = detail.messages[4].content[0].text.as_deref().unwrap();
+        assert!(artifact_md.contains("**Artifact: `design_plan.md`**"));
+        assert!(artifact_md.contains("# Full Design Plan"));
+
+        assert_eq!(detail.messages[5].role, "checkpoint");
+        assert_eq!(
+            detail.messages[5].content[0].text.as_deref(),
+            Some(long_checkpoint.trim())
+        );
+
+        // 3. Verify subagent initial SYSTEM_MESSAGE prompt becomes role="user" and populates title.
+        let sub_detail =
+            get_antigravity_session_detail_for_home(temp.path(), sub_id, "desktop").unwrap();
+        assert_eq!(
+            sub_detail.summary.title,
+            "Investigate storage schema thoroughly."
+        );
+        assert_eq!(sub_detail.messages.len(), 1);
+        assert_eq!(sub_detail.messages[0].role, "user");
+        assert_eq!(
+            sub_detail.messages[0].model.as_deref(),
+            Some("parent:97a90273")
+        );
     }
 }

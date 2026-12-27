@@ -3507,7 +3507,26 @@ fn antigravity_tui_config_mcp_and_sessions_flow() {
             agent_name: None,
             has_transcript: true,
         },
+        droidgear_core::antigravity_sessions::AntigravitySessionSummary {
+            id: "sub1".to_string(),
+            title: "Subagent task".to_string(),
+            preview: String::new(),
+            source: "desktop".to_string(),
+            project: "/docs".to_string(),
+            project_id: "proj".to_string(),
+            status: "idle".to_string(),
+            step_count: 2,
+            model: "gemini-4-neon-high".to_string(),
+            modified_at: 1700000000000.0,
+            last_user_input_at: 1700000000000.0,
+            token_usage: droidgear_core::sessions::TokenUsage::default(),
+            parent_conversation_id: Some("d1".to_string()),
+            nesting_depth: 1,
+            agent_name: Some("research".to_string()),
+            has_transcript: true,
+        },
     ];
+    // Subagents (nesting_depth > 0) are hidden by default.
     assert_eq!(app.antigravity_filtered_sessions().len(), 2);
     handle_key(&mut app, KeyCode::Char('f'));
     assert_eq!(app.antigravity_sessions_filter, "cli");
@@ -3515,6 +3534,27 @@ fn antigravity_tui_config_mcp_and_sessions_flow() {
     handle_key(&mut app, KeyCode::Char('f'));
     assert_eq!(app.antigravity_sessions_filter, "desktop");
     assert_eq!(app.antigravity_filtered_sessions().len(), 1);
+
+    // Toggle subagent visibility with `s`.
+    handle_key(&mut app, KeyCode::Char('s'));
+    assert!(!app.antigravity_hide_subagents);
+    assert_eq!(app.antigravity_filtered_sessions().len(), 2);
+
+    // `v` views clean conversation (`include_tools: false`), `V` views full trace (`include_tools: true`).
+    assert!(matches!(
+        handle_key(&mut app, KeyCode::Char('v')),
+        Some(Action::ViewAntigravitySession {
+            include_tools: false,
+            ..
+        })
+    ));
+    assert!(matches!(
+        handle_key(&mut app, KeyCode::Char('V')),
+        Some(Action::ViewAntigravitySession {
+            include_tools: true,
+            ..
+        })
+    ));
 }
 
 #[test]

@@ -6806,10 +6806,16 @@ fn draw_antigravity_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
         ))));
     }
 
+    let subagents_label = if app.antigravity_hide_subagents {
+        "hidden"
+    } else {
+        "shown"
+    };
     let title = format!(
-        "{} [filter: {}]",
+        "{} [filter: {}, subagents: {}]",
         crumb_title(app, "Antigravity Sessions"),
-        app.antigravity_sessions_filter
+        app.antigravity_sessions_filter,
+        subagents_label
     );
     let selected = (!filtered.is_empty()).then_some(app.antigravity_sessions_index);
     let list = List::new(items)
@@ -6818,7 +6824,7 @@ fn draw_antigravity_sessions(frame: &mut Frame, app: &app::App, area: Rect) {
     render_list(frame, list, chunks[0], selected);
 
     let help = help_paragraph(
-        "Enter/v: view  e: export  E: batch export  l: resume CLI  f: filter (all/cli/desktop)  r: refresh  q/Esc: back",
+        "Enter/v: view  V: full trace  e: export  E: batch export  l: resume CLI  f: filter  s: subagents  r: refresh  q/Esc: back",
     );
     frame.render_widget(help, chunks[1]);
 }

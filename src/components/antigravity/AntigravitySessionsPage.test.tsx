@@ -146,4 +146,67 @@ describe('AntigravitySessionsPage', () => {
     expect(await screen.findByText('Refactored cleanly.')).toBeInTheDocument()
     expect(commandMocks.getAntigravitySessionDetail).toHaveBeenCalledTimes(2)
   })
+
+  it('hides intermediate tool-only steps by default while keeping subagent reports visible', async () => {
+    const user = userEvent.setup({ delay: null })
+    commandMocks.getAntigravitySessionDetail.mockResolvedValueOnce({
+      status: 'ok',
+      data: {
+        summary: desktopSummary,
+        messages: [
+          {
+            id: 'step-0',
+            stepIndex: 0,
+            role: 'user',
+            content: [{ type: 'text', text: 'Analyze architecture' }],
+            timestamp: '2026-12-14T08:00:00Z',
+          },
+          {
+            id: 'step-1',
+            stepIndex: 1,
+            role: 'assistant',
+            model: 'gemini-carbon-high',
+            content: [
+              { type: 'thinking', thinking: 'Reading files' },
+              { type: 'tool_use', text: 'read_file(Path=src/main.rs)' },
+            ],
+            timestamp: '2026-12-14T08:00:02Z',
+          },
+          {
+            id: 'step-2',
+            stepIndex: 2,
+            role: 'subagent',
+            model: '97a90273',
+            content: [{ type: 'text', text: 'Subagent findings complete.' }],
+            timestamp: '2026-12-14T08:00:10Z',
+          },
+          {
+            id: 'step-3',
+            stepIndex: 3,
+            role: 'assistant',
+            model: 'gemini-carbon-high',
+            content: [{ type: 'text', text: 'Final architecture report.' }],
+            timestamp: '2026-12-14T08:00:15Z',
+          },
+        ],
+      },
+    })
+
+    render(<AntigravitySessionsPage />)
+    await user.click(await screen.findByText('Desktop PRD'))
+
+    expect(
+      await screen.findByText('Final architecture report.')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Subagent findings complete.')).toBeInTheDocument()
+    expect(
+      screen.queryByText('read_file(Path=src/main.rs)')
+    ).not.toBeInTheDocument()
+
+    // Clicking the intermediate tool-steps button (showing count "1") reveals step-1.
+    await user.click(screen.getByRole('button', { name: '1' }))
+    expect(
+      await screen.findByText('read_file(Path=src/main.rs)')
+    ).toBeInTheDocument()
+  })
 })

@@ -101,6 +101,7 @@ impl SessionExportRole {
             Self::System => match raw_role.trim() {
                 "error" => "Error",
                 "checkpoint" => "Checkpoint",
+                "subagent" => "Subagent",
                 _ => "System",
             },
         }
@@ -1662,5 +1663,80 @@ mod tests {
         assert!(!filename.contains('/'));
         assert!(!filename.contains(':'));
         assert!(!filename.contains('?'));
+    }
+
+    #[test]
+    fn antigravity_export_includes_subagent_and_ask_question_without_tools_flag() {
+        use crate::antigravity_sessions::{AntigravitySessionMessage, AntigravitySessionSummary};
+
+        let detail = AntigravitySessionDetail {
+            summary: AntigravitySessionSummary {
+                id: "97a90273-b4ef-414f-9d57-3b6028e7ba96".to_string(),
+                title: "AGY Deep Research".to_string(),
+                preview: String::new(),
+                source: "desktop".to_string(),
+                project: "/Users/dev/project".to_string(),
+                project_id: "proj-1".to_string(),
+                status: "idle".to_string(),
+                step_count: 4,
+                model: "gemini-carbon-high".to_string(),
+                modified_at: 1_766_630_400_000.0,
+                last_user_input_at: 1_766_630_400_000.0,
+                token_usage: TokenUsage::default(),
+                parent_conversation_id: None,
+                nesting_depth: 0,
+                agent_name: None,
+                has_transcript: true,
+            },
+            messages: vec![
+                AntigravitySessionMessage {
+                    id: "step-0".to_string(),
+                    step_index: 0,
+                    role: "user".to_string(),
+                    model: None,
+                    content: vec![ContentBlock {
+                        content_type: "text".to_string(),
+                        text: Some("Design new billing module".to_string()),
+                        thinking: None,
+                    }],
+                    timestamp: "2026-12-25T02:00:00Z".to_string(),
+                    exit_code: None,
+                },
+                AntigravitySessionMessage {
+                    id: "step-1".to_string(),
+                    step_index: 1,
+                    role: "subagent".to_string(),
+                    model: Some("a1b2c3d4".to_string()),
+                    content: vec![ContentBlock {
+                        content_type: "text".to_string(),
+                        text: Some("Subagent found 3 billing tables.".to_string()),
+                        thinking: None,
+                    }],
+                    timestamp: "2026-12-25T02:01:00Z".to_string(),
+                    exit_code: None,
+                },
+                AntigravitySessionMessage {
+                    id: "step-2".to_string(),
+                    step_index: 2,
+                    role: "assistant".to_string(),
+                    model: Some("gemini-carbon-high".to_string()),
+                    content: vec![ContentBlock {
+                        content_type: "text".to_string(),
+                        text: Some("Here is the complete billing architecture.".to_string()),
+                        thinking: None,
+                    }],
+                    timestamp: "2026-12-25T02:02:00Z".to_string(),
+                    exit_code: None,
+                },
+            ],
+        };
+
+        let session = ExportableSession::from(&detail);
+        // Subagent report stays in Turn 1 rather than splitting into a separate user turn.
+        assert_eq!(session.total_turns, 1);
+        let md = render_session_markdown(&session, &SessionExportOptions::default());
+        assert!(md.contains("## #2 · Subagent · `a1b2c3d4`"));
+        assert!(md.contains("Subagent found 3 billing tables."));
+        assert!(md.contains("Here is the complete billing architecture."));
     }
 }

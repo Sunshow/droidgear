@@ -424,7 +424,11 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
             app.set_toast(format!("Saved MCP server '{name}'"), false);
             Ok(())
         }
-        Action::ViewAntigravitySession { id, source } => {
+        Action::ViewAntigravitySession {
+            id,
+            source,
+            include_tools,
+        } => {
             let detail =
                 droidgear_core::antigravity_sessions::get_antigravity_session_detail_for_home(
                     &app.home_dir,
@@ -432,7 +436,7 @@ pub(super) fn run_action(app: &mut app::App, action: Action) -> anyhow::Result<(
                     &source,
                 )
                 .map_err(anyhow::Error::msg)?;
-            let text = format_antigravity_session_detail(&detail);
+            let text = format_antigravity_session_detail(&detail, include_tools);
             open_text_in_pager(&text)?;
             Ok(())
         }
@@ -986,6 +990,7 @@ pub(super) fn format_codex_session_detail(
 
 pub(super) fn format_antigravity_session_detail(
     detail: &droidgear_core::antigravity_sessions::AntigravitySessionDetail,
+    include_tools: bool,
 ) -> String {
     let mut out = String::new();
     out.push_str(&format!("Title: {}\n", detail.summary.title));
@@ -1001,6 +1006,21 @@ pub(super) fn format_antigravity_session_detail(
     out.push('\n');
 
     for m in &detail.messages {
+        if !include_tools {
+            if m.role == "tool" {
+                continue;
+            }
+            if m.role == "assistant"
+                && !m.content.iter().any(|b| {
+                    (b.content_type == "text"
+                        && b.text.as_deref().is_some_and(|t| !t.trim().is_empty()))
+                        || b.content_type == "image"
+                })
+            {
+                continue;
+            }
+        }
+
         let model_suffix = m
             .model
             .as_deref()
@@ -1009,15 +1029,19 @@ pub(super) fn format_antigravity_session_detail(
         out.push_str(&format!("[{}]{model_suffix} {}\n", m.role, m.timestamp));
         for block in &m.content {
             if let Some(thinking) = block.thinking.as_deref() {
-                out.push_str("(thinking)\n");
-                out.push_str(thinking);
-                if !thinking.ends_with('\n') {
-                    out.push('\n');
+                if include_tools {
+                    out.push_str("(thinking)\n");
+                    out.push_str(thinking);
+                    if !thinking.ends_with('\n') {
+                        out.push('\n');
+                    }
                 }
             }
             if let Some(text) = block.text.as_deref() {
                 if block.content_type == "tool_use" {
-                    out.push_str(&format!("  [tool] {text}\n"));
+                    if include_tools {
+                        out.push_str(&format!("  [tool] {text}\n"));
+                    }
                 } else {
                     out.push_str(text);
                     if !text.ends_with('\n') {

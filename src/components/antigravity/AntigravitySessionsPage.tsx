@@ -13,6 +13,7 @@ import {
   FolderTree,
   Layers,
   List,
+  ListTree,
   Loader2,
   MessageSquare,
   RefreshCw,
@@ -93,6 +94,17 @@ function detailCacheKey(
   modifiedAt: number
 ): string {
   return `${source}:${id}:${modifiedAt}`
+}
+
+function isIntermediateToolOnlyMessage(
+  msg: AntigravitySessionMessage
+): boolean {
+  if (msg.role !== 'assistant') return false
+  return !msg.content.some(
+    block =>
+      (block.type === 'text' && Boolean(block.text?.trim())) ||
+      block.type === 'image'
+  )
 }
 
 function ToolCallSummary({ block }: { block: ContentBlock }) {
@@ -211,6 +223,8 @@ function MessageCard({
         <span className="flex items-center gap-1.5 font-medium text-foreground min-w-0 truncate">
           {msg.role === 'user' ? (
             <User className="h-3.5 w-3.5 shrink-0" />
+          ) : msg.role === 'subagent' ? (
+            <Layers className="h-3.5 w-3.5 shrink-0" />
           ) : msg.role === 'tool' ? (
             <Wrench className="h-3.5 w-3.5 shrink-0" />
           ) : msg.role === 'error' ? (
@@ -248,6 +262,16 @@ function MessageCard({
               exitCode={msg.exitCode}
               label={toolOutputLabel}
             />
+          )
+        }
+        if (block.type === 'image' && block.text) {
+          return (
+            <div
+              key={idx}
+              className="text-xs font-mono text-muted-foreground select-text break-all"
+            >
+              {block.text}
+            </div>
           )
         }
         if (block.text) {
@@ -293,6 +317,7 @@ export function AntigravitySessionsPage() {
   const [hideSubagents, setHideSubagents] = useState(true)
   const [groupByProject, setGroupByProject] = useState(false)
   const [followMode, setFollowMode] = useState(false)
+  const [showToolSteps, setShowToolSteps] = useState(false)
   const [showToolOutputs, setShowToolOutputs] = useState(false)
   const [expandThinking, setExpandThinking] = useState(() => {
     return (
@@ -411,10 +436,13 @@ export function AntigravitySessionsPage() {
   const visibleSessions = filteredSessions
 
   const allMessages = selectedSession?.messages ?? []
+  const toolStepCount = allMessages.filter(isIntermediateToolOnlyMessage).length
   const toolOutputCount = allMessages.filter(m => m.role === 'tool').length
-  const displayMessages = showToolOutputs
-    ? allMessages
-    : allMessages.filter(m => m.role !== 'tool')
+  const displayMessages = allMessages.filter(m => {
+    if (!showToolOutputs && m.role === 'tool') return false
+    if (!showToolSteps && isIntermediateToolOnlyMessage(m)) return false
+    return true
+  })
   const hiddenEarlierCount = Math.max(
     0,
     displayMessages.length - visibleMessageCount
@@ -633,6 +661,22 @@ export function AntigravitySessionsPage() {
             </TooltipTrigger>
             <TooltipContent>
               {t('antigravity.sessions.hideSubagents')}
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={showToolSteps ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setShowToolSteps(!showToolSteps)}
+              >
+                <ListTree className="h-3.5 w-3.5 mr-1" />
+                {toolStepCount > 0 ? toolStepCount : null}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {t('antigravity.sessions.showToolSteps')}
             </TooltipContent>
           </Tooltip>
 

@@ -271,6 +271,7 @@ enum Action {
     ViewAntigravitySession {
         id: String,
         source: String,
+        include_tools: bool,
     },
     /// Hand the terminal over to `agy` (optionally `--resume <id>`).
     RunAntigravityCli {

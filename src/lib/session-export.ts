@@ -173,6 +173,7 @@ export function getRoleHeadingLabel(
       const trimmed = rawRole.trim()
       if (trimmed === 'error') return 'Error'
       if (trimmed === 'checkpoint') return 'Checkpoint'
+      if (trimmed === 'subagent') return 'Subagent'
       return 'System'
     }
   }

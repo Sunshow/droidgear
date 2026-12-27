@@ -359,6 +359,72 @@ describe('session-export utilities', () => {
       includeTimestamps: false,
     })
     expect(agyMd).toContain('Tool Output (exit 1)')
+
+    const agyWithSubagent = normalizeAntigravitySessionDetail({
+      summary: agy.id
+        ? {
+            id: 'agy-2',
+            title: 'Antigravity Subagent Flow',
+            preview: '',
+            source: 'desktop',
+            project: '/workspace',
+            projectId: 'ws1',
+            status: 'idle',
+            stepCount: 3,
+            model: 'gemini-carbon-high',
+            modifiedAt: 2000,
+            lastUserInputAt: 2000,
+            tokenUsage: {
+              inputTokens: 0,
+              outputTokens: 0,
+              cacheCreationTokens: 0,
+              cacheReadTokens: 0,
+              thinkingTokens: 0,
+            },
+            nestingDepth: 0,
+            hasTranscript: true,
+          }
+        : (null as never),
+      messages: [
+        {
+          id: 's0',
+          stepIndex: 0,
+          role: 'user',
+          content: [{ type: 'text', text: 'Audit codebase' }],
+          timestamp: '',
+        },
+        {
+          id: 's1',
+          stepIndex: 1,
+          role: 'subagent',
+          model: '97a90273',
+          content: [{ type: 'text', text: 'Subagent audit report body.' }],
+          timestamp: '',
+        },
+        {
+          id: 's2',
+          stepIndex: 2,
+          role: 'assistant',
+          model: 'gemini-carbon-high',
+          content: [{ type: 'text', text: 'Consolidated audit complete.' }],
+          timestamp: '',
+        },
+      ],
+    })
+    expect(agyWithSubagent.totalTurns).toBe(1)
+    const subMd = renderSessionMarkdown(agyWithSubagent, {
+      keyword: '',
+      roles: [],
+      onlyActive: true,
+      includeThinking: false,
+      includeTools: false,
+      selectedIndices: new Set([0, 1, 2]),
+      sortOrder: 'asc',
+      includeMetadata: false,
+      includeTimestamps: false,
+    })
+    expect(subMd).toContain('## #2 · Subagent · `97a90273`')
+    expect(subMd).toContain('Subagent audit report body.')
   })
 
   it('escapes backtick fences and sanitizes filenames', () => {

@@ -1517,6 +1517,7 @@ pub struct App {
     pub antigravity_sessions_index: usize,
     /// `"all"` | `"cli"` | `"desktop"`
     pub antigravity_sessions_filter: String,
+    pub antigravity_hide_subagents: bool,
     pub antigravity_cli_status: Option<AntigravityCliStatus>,
     pub antigravity_models: Vec<AntigravityModelOption>,
     pub antigravity_quota: Option<AntigravityQuotaUsage>,
@@ -1764,6 +1765,7 @@ impl App {
             antigravity_sessions: Vec::new(),
             antigravity_sessions_index: 0,
             antigravity_sessions_filter: "all".to_string(),
+            antigravity_hide_subagents: true,
             antigravity_cli_status: None,
             antigravity_models: Vec::new(),
             antigravity_quota: None,
@@ -2670,6 +2672,9 @@ impl App {
         self.antigravity_sessions
             .iter()
             .filter(|s| {
+                if self.antigravity_hide_subagents && s.nesting_depth > 0 {
+                    return false;
+                }
                 self.antigravity_sessions_filter == "all"
                     || s.source == self.antigravity_sessions_filter
             })

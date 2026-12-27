@@ -2585,6 +2585,7 @@
   "antigravity.sessions.noTranscript": "未找到该会话的转录文件。",
   "antigravity.sessions.thinking": "思考过程",
   "antigravity.sessions.toolOutput": "工具输出",
+  "antigravity.sessions.showToolSteps": "显示纯工具调用中间步骤",
   "antigravity.sessions.showToolOutputs": "显示原始工具输出行",
   "antigravity.sessions.showingLatest": "当前展示最新 {{shown}} / 共 {{total}} 条消息",
   "antigravity.sessions.loadEarlier": "加载更早 {{count}} 条",

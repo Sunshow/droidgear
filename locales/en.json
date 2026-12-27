@@ -2585,6 +2585,7 @@
   "antigravity.sessions.noTranscript": "No transcript file found for this session.",
   "antigravity.sessions.thinking": "Thinking",
   "antigravity.sessions.toolOutput": "Tool output",
+  "antigravity.sessions.showToolSteps": "Show intermediate tool-only steps",
   "antigravity.sessions.showToolOutputs": "Show raw tool output rows",
   "antigravity.sessions.showingLatest": "Showing latest {{shown}} of {{total}} messages",
   "antigravity.sessions.loadEarlier": "Load {{count}} earlier",

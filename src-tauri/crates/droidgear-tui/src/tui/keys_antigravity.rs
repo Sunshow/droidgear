@@ -575,12 +575,27 @@ pub(super) fn handle_antigravity_sessions_key(app: &mut app::App, code: KeyCode)
             };
             app.antigravity_sessions_index = 0;
         }
+        KeyCode::Char('s') => {
+            app.antigravity_hide_subagents = !app.antigravity_hide_subagents;
+            app.antigravity_sessions_index = 0;
+        }
         KeyCode::Enter | KeyCode::Char('v') => {
             let filtered = app.antigravity_filtered_sessions();
             if let Some(session) = filtered.get(app.antigravity_sessions_index) {
                 return Some(Action::ViewAntigravitySession {
                     id: session.id.clone(),
                     source: session.source.clone(),
+                    include_tools: false,
+                });
+            }
+        }
+        KeyCode::Char('V') => {
+            let filtered = app.antigravity_filtered_sessions();
+            if let Some(session) = filtered.get(app.antigravity_sessions_index) {
+                return Some(Action::ViewAntigravitySession {
+                    id: session.id.clone(),
+                    source: session.source.clone(),
+                    include_tools: true,
                 });
             }
         }
