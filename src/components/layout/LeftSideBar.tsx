@@ -67,7 +67,7 @@ import {
   useAudioPlaygroundStore,
 } from '@/store/audio-playground-store'
 import { useChatPlaygroundStore } from '@/store/chat-playground-store'
-import type { Channel } from '@/lib/bindings'
+import type { ApiChannel } from '@/lib/bindings'
 import { saveChannelAuth } from '@/lib/channel-utils'
 
 type NavigationView =
@@ -120,7 +120,7 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
     chatPlaygroundActiveCount
 
   const [channelDialogOpen, setChannelDialogOpen] = useState(false)
-  const [editingChannel, setEditingChannel] = useState<Channel | undefined>()
+  const [editingChannel, setEditingChannel] = useState<ApiChannel | undefined>()
   const [pendingView, setPendingView] = useState<NavigationView | null>(null)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [agentQuery, setAgentQuery] = useState('')
@@ -303,7 +303,7 @@ export function LeftSideBar({ children, className }: LeftSideBarProps) {
   }
 
   const handleSaveChannel = async (
-    channel: Channel,
+    channel: ApiChannel,
     username: string,
     password: string
   ) => {

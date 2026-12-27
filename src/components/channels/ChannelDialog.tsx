@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import type { FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, ScanSearch } from 'lucide-react'
 import {
@@ -21,14 +22,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { commands, type Channel, type ChannelType } from '@/lib/bindings'
+import { commands, type ApiChannel, type ChannelType } from '@/lib/bindings'
 import { isApiKeyAuthChannel } from '@/lib/channel-utils'
 
 interface ChannelDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  channel?: Channel
-  onSave: (channel: Channel, username: string, password: string) => void
+  channel?: ApiChannel
+  onSave: (channel: ApiChannel, username: string, password: string) => void
 }
 
 const defaultBaseUrls: Record<ChannelType, string> = {
@@ -36,13 +37,14 @@ const defaultBaseUrls: Record<ChannelType, string> = {
   'sub-2-api': '',
   'cli-proxy-api': '',
   ollama: 'http://localhost:11434',
+  'lm-studio': 'http://localhost:1234',
   general: '',
   'deep-seek': 'https://api.deepseek.com',
 }
 
 interface ChannelFormProps {
-  channel?: Channel
-  onSave: (channel: Channel, username: string, password: string) => void
+  channel?: ApiChannel
+  onSave: (channel: ApiChannel, username: string, password: string) => void
   onCancel: () => void
 }
 
@@ -61,13 +63,17 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
   const [enabled, setEnabled] = useState(channel?.enabled ?? true)
   const [isLoadingCredentials, setIsLoadingCredentials] = useState(!!channel)
   const [isDetecting, setIsDetecting] = useState(false)
+  const detectRequestIdRef = useRef(0)
   const [detectMessage, setDetectMessage] = useState<{
     type: 'success' | 'error'
     text: string
   } | null>(null)
 
   const isApiKeyAuth = isApiKeyAuthChannel(channelType)
-  const hasApiVersionSuffix = /\/(v1beta|v1)\/?$/.test(baseUrl.trim())
+  const hasApiVersionSuffix =
+    channelType === 'lm-studio'
+      ? /\/v1beta\/?$/.test(baseUrl.trim())
+      : /\/(v1beta|v1)\/?$/.test(baseUrl.trim())
 
   // Load credentials from storage for existing channels
   useEffect(() => {
@@ -113,10 +119,15 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
     const trimmedUrl = baseUrl.trim()
     if (!trimmedUrl || isDetecting) return
 
+    const requestId = ++detectRequestIdRef.current
     setIsDetecting(true)
     setDetectMessage(null)
 
-    const result = await commands.detectChannelType(trimmedUrl)
+    const result = await commands.detectChannelType(
+      trimmedUrl,
+      apiKey.trim() || null
+    )
+    if (requestId !== detectRequestIdRef.current) return
 
     if (result.status === 'ok') {
       setChannelType(result.data)
@@ -133,6 +144,9 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
           break
         case 'ollama':
           typeName = t('channels.typeOllama')
+          break
+        case 'lm-studio':
+          typeName = t('channels.typeLmStudio')
           break
         case 'deep-seek':
           typeName = t('channels.typeDeepSeek')
@@ -157,8 +171,17 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
 
   const handleDetectType = () => runDetection(true)
 
-  const handleBaseUrlBlur = () => {
+  const handleBaseUrlBlur = (e: FocusEvent<HTMLInputElement>) => {
     const trimmedUrl = baseUrl.trim()
+    const nextTarget = e.relatedTarget
+    // Moving focus straight onto the manual detect button will run detection
+    // on click; skipping blur detection here avoids duplicate concurrent probes.
+    if (
+      nextTarget instanceof HTMLElement &&
+      nextTarget.dataset.detectTrigger === 'true'
+    ) {
+      return
+    }
     // Only auto-detect when:
     // 1. URL is non-empty and looks like a valid URL
     // 2. Not currently detecting
@@ -178,7 +201,7 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
   const handleSave = () => {
     if (!name || !baseUrl) return
 
-    const newChannel: Channel = {
+    const newChannel: ApiChannel = {
       id: channel?.id ?? crypto.randomUUID(),
       name: name.trim(),
       type: channelType,
@@ -220,9 +243,6 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="general">
-                  {t('channels.typeGeneral')}
-                </SelectItem>
                 <SelectItem value="new-api">
                   {t('channels.typeNewApi')}
                 </SelectItem>
@@ -235,8 +255,14 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
                 <SelectItem value="ollama">
                   {t('channels.typeOllama')}
                 </SelectItem>
+                <SelectItem value="lm-studio">
+                  {t('channels.typeLmStudio')}
+                </SelectItem>
                 <SelectItem value="deep-seek">
                   {t('channels.typeDeepSeek')}
+                </SelectItem>
+                <SelectItem value="general">
+                  {t('channels.typeGeneral')}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -260,6 +286,7 @@ function ChannelForm({ channel, onSave, onCancel }: ChannelFormProps) {
                 type="button"
                 variant="outline"
                 size="icon"
+                data-detect-trigger="true"
                 onClick={handleDetectType}
                 disabled={!baseUrl.trim() || isDetecting}
                 title={t('channels.detectType')}
@@ -376,7 +403,7 @@ export function ChannelDialog({
   const formKey = channel ? `edit-${channel.id}` : 'new'
 
   const handleSave = (
-    newChannel: Channel,
+    newChannel: ApiChannel,
     username: string,
     password: string
   ) => {

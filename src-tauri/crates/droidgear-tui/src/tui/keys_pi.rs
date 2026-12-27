@@ -493,9 +493,9 @@ pub(super) fn handle_pi_provider_key(app: &mut app::App, code: KeyCode) -> Optio
                 let options = vec![
                     "openai-completions".to_string(),
                     "openai-responses".to_string(),
-                    "openai-codex-responses".to_string(),
                     "anthropic-messages".to_string(),
                     "google-generative-ai".to_string(),
+                    "openai-codex-responses".to_string(),
                     "google-interactions".to_string(),
                 ];
                 let index = config

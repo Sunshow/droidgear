@@ -146,7 +146,7 @@ export function ProviderDialog({
   const [name, setName] = useState(provider?.name ?? '')
   const [kind, setKind] = useState(provider?.kind ?? '')
   const [enabled, setEnabled] = useState(provider?.enabled !== false)
-  const [api, setApi] = useState(provider?.api ?? MINIMAX_API_FORMATS[1])
+  const [api, setApi] = useState(provider?.api ?? MINIMAX_API_FORMATS[0])
   const [baseUrl, setBaseUrl] = useState(provider?.options?.baseURL ?? '')
   const [apiKey, setApiKey] = useState(provider?.options?.apiKey ?? '')
   const [headersJson, setHeadersJson] = useState(
@@ -171,7 +171,7 @@ export function ProviderDialog({
     setName(provider?.name ?? '')
     setKind(provider?.kind ?? '')
     setEnabled(provider?.enabled !== false)
-    setApi(provider?.api ?? MINIMAX_API_FORMATS[1])
+    setApi(provider?.api ?? MINIMAX_API_FORMATS[0])
     setBaseUrl(provider?.options?.baseURL ?? '')
     setApiKey(provider?.options?.apiKey ?? '')
     setHeadersJson(

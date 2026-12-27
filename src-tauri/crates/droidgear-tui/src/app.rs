@@ -5,7 +5,7 @@ use droidgear_core::{
     antigravity_cli::{AntigravityCliStatus, AntigravityModelOption, AntigravityQuotaUsage},
     antigravity_mcp::AntigravityMcpServer,
     antigravity_sessions::AntigravitySessionSummary,
-    channel::{Channel, ChannelToken},
+    channel::{ApiChannel, ChannelToken},
     claude_settings_files::ClaudeSettingsFileInfo,
     codex::CodexProfile,
     codex_auth_profiles::CodexAuthProfile,
@@ -388,7 +388,7 @@ pub enum InputAction {
     },
     CopilotImportApiKey {
         profile_id: String,
-        channel: Channel,
+        channel: ApiChannel,
     },
     CodexDuplicate {
         id: String,
@@ -860,11 +860,11 @@ pub enum SelectAction {
     GoToNav,
     CopilotImportChannel {
         profile_id: String,
-        channels: Vec<Channel>,
+        channels: Vec<ApiChannel>,
     },
     CopilotImportToken {
         profile_id: String,
-        channel: Channel,
+        channel: ApiChannel,
         tokens: Vec<ChannelToken>,
     },
     CopilotImportProtocol {
@@ -1449,9 +1449,9 @@ pub struct App {
     pub specs: Vec<SpecFile>,
     pub specs_index: usize,
 
-    pub channels: Vec<Channel>,
+    pub channels: Vec<ApiChannel>,
     pub channels_index: usize,
-    pub channels_edit_draft: Option<Channel>,
+    pub channels_edit_draft: Option<ApiChannel>,
     pub channels_edit_field_index: usize,
     pub channels_edit_username: String,
     pub channels_edit_password: String,
@@ -2563,6 +2563,7 @@ impl App {
                     c.channel_type,
                     droidgear_core::channel::ChannelType::CliProxyApi
                         | droidgear_core::channel::ChannelType::Ollama
+                        | droidgear_core::channel::ChannelType::LmStudio
                         | droidgear_core::channel::ChannelType::General
                 );
                 if uses_api_key {

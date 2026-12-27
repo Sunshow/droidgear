@@ -11,6 +11,7 @@ const inferrerMap = new Map<ChannelType, ChannelInferrer>([
   ['new-api', new NewApiInferrer()],
   ['cli-proxy-api', new CliProxyInferrer()],
   ['ollama', new CliProxyInferrer()],
+  ['lm-studio', new GeneralInferrer()],
   ['deep-seek', new DeepSeekInferrer()],
   ['general', new GeneralInferrer()],
 ])

@@ -4,20 +4,20 @@
 
 use super::config::ModelInfo;
 
-pub use droidgear_core::channel::{Channel, ChannelToken, ChannelType};
+pub use droidgear_core::channel::{ApiChannel, ChannelToken, ChannelType};
 
 /// Loads all channels from ~/.droidgear/channels.json
 /// Falls back to ~/.factory/settings.json for migration
 #[tauri::command]
 #[specta::specta]
-pub async fn load_channels() -> Result<Vec<Channel>, String> {
+pub async fn load_channels() -> Result<Vec<ApiChannel>, String> {
     droidgear_core::channel::load_channels()
 }
 
 /// Saves all channels to ~/.droidgear/channels.json
 #[tauri::command]
 #[specta::specta]
-pub async fn save_channels(channels: Vec<Channel>) -> Result<(), String> {
+pub async fn save_channels(channels: Vec<ApiChannel>) -> Result<(), String> {
     droidgear_core::channel::save_channels(channels)
 }
 
@@ -65,8 +65,11 @@ pub async fn delete_channel_credentials(channel_id: String) -> Result<(), String
 /// Detects channel type by probing characteristic endpoints
 #[tauri::command]
 #[specta::specta]
-pub async fn detect_channel_type(base_url: String) -> Result<ChannelType, String> {
-    droidgear_core::channel::detect_channel_type(&base_url).await
+pub async fn detect_channel_type(
+    base_url: String,
+    api_key: Option<String>,
+) -> Result<ChannelType, String> {
+    droidgear_core::channel::detect_channel_type(&base_url, api_key.as_deref()).await
 }
 
 /// Fetches tokens from a channel (dispatches based on channel type)

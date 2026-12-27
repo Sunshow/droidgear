@@ -32,7 +32,7 @@ import {
 import { isApiKeyAuthChannel } from '@/lib/channel-utils'
 import {
   commands,
-  type Channel,
+  type ApiChannel,
   type ChannelToken,
   type ModelInfo,
   type OmpCustomProvider,
@@ -62,6 +62,7 @@ const channelTypeI18nKeys: Record<string, string> = {
   'sub-2-api': 'channels.typeSub2Api',
   'cli-proxy-api': 'channels.typeCliProxyApi',
   ollama: 'channels.typeOllama',
+  'lm-studio': 'channels.typeLmStudio',
   general: 'channels.typeGeneral',
   'deep-seek': 'channels.typeDeepSeek',
 }
@@ -104,7 +105,7 @@ export function OmpImportFromChannelDialog({
   const [isResolvingKey, setIsResolvingKey] = useState(false)
   const [resolveError, setResolveError] = useState<string | null>(null)
 
-  const selectedChannel: Channel | undefined = channels.find(
+  const selectedChannel: ApiChannel | undefined = channels.find(
     channel => channel.id === selectedChannelId
   )
   const tokens: ChannelToken[] = keysMap[selectedChannelId] ?? []

@@ -13,12 +13,12 @@ vi.mock('@/lib/bindings', () => ({
   commands: commandMocks,
 }))
 
-import type { Channel } from '@/lib/bindings'
+import type { ApiChannel } from '@/lib/bindings'
 import { useChannelStore } from '@/store/channel-store'
 import { render, screen, waitFor } from '@/test/test-utils'
 import { MinimaxImportFromChannelDialog } from './MinimaxImportFromChannelDialog'
 
-const channel: Channel = {
+const channel: ApiChannel = {
   id: 'channel-1',
   name: 'My API',
   type: 'general',
@@ -27,7 +27,7 @@ const channel: Channel = {
   createdAt: 0,
 }
 
-function setChannels(channels: Channel[]) {
+function setChannels(channels: ApiChannel[]) {
   useChannelStore.setState({
     channels,
     keys: {},

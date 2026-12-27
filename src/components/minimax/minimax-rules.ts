@@ -17,9 +17,9 @@ export const MINIMAX_RESERVED_PROVIDER_KEYS = [
 
 /** Wire protocols a custom provider may declare. */
 export const MINIMAX_API_FORMATS = [
-  'anthropic-messages',
   'openai-completions',
   'openai-responses',
+  'anthropic-messages',
   'google-generative-ai',
 ] as const
 

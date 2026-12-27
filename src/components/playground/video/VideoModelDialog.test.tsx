@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@/test/test-utils'
-import type { Channel } from '@/lib/bindings'
+import type { ApiChannel } from '@/lib/bindings'
 import { useChannelStore } from '@/store/channel-store'
 import { VideoModelDialog } from './VideoModelDialog'
 import {
@@ -9,7 +9,7 @@ import {
   COMMON_VIDEO_RESOLUTIONS,
 } from './video-protocol'
 
-const channel: Channel = {
+const channel: ApiChannel = {
   id: 'channel-1',
   name: 'My Gateway',
   type: 'new-api',

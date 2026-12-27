@@ -1,6 +1,6 @@
 use crate::app::{App, InputAction, Modal, SelectAction};
 use droidgear_core::{
-    channel::{self, Channel, ChannelToken},
+    channel::{self, ApiChannel, ChannelToken},
     copilot::{self, CopilotChannelSelection},
 };
 
@@ -29,7 +29,7 @@ pub(super) fn start(app: &mut App, profile_id: String) -> anyhow::Result<()> {
 pub(super) fn select_channel(
     app: &mut App,
     profile_id: String,
-    channel: Channel,
+    channel: ApiChannel,
 ) -> anyhow::Result<()> {
     let auth = if super::keys_channels::channel_type_uses_api_key(&channel.channel_type) {
         channel::get_channel_api_key_for_home(&app.home_dir, &channel.id)
@@ -66,7 +66,7 @@ pub(super) fn select_channel(
 fn show_tokens(
     app: &mut App,
     profile_id: String,
-    channel: Channel,
+    channel: ApiChannel,
     tokens: Vec<ChannelToken>,
 ) -> anyhow::Result<()> {
     let tokens = tokens
@@ -106,7 +106,7 @@ fn show_tokens(
 pub(super) fn select_token(
     app: &mut App,
     profile_id: String,
-    channel: Channel,
+    channel: ApiChannel,
     token: ChannelToken,
 ) -> anyhow::Result<()> {
     let selection = CopilotChannelSelection {
@@ -141,7 +141,7 @@ pub(super) fn select_token(
 pub(super) fn enter_api_key(
     app: &mut App,
     profile_id: String,
-    channel: Channel,
+    channel: ApiChannel,
     api_key: String,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(!api_key.trim().is_empty(), "API key is required");
@@ -215,8 +215,8 @@ mod tests {
     use std::time::{Duration, Instant};
     use tempfile::TempDir;
 
-    fn channel(base_url: String) -> Channel {
-        Channel {
+    fn channel(base_url: String) -> ApiChannel {
+        ApiChannel {
             id: "channel".to_string(),
             name: "Test channel".to_string(),
             channel_type: ChannelType::General,
