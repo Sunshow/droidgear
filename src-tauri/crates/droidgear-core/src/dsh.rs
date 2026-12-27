@@ -368,10 +368,13 @@ fn registry_reasoning_efforts(
 ///
 /// Returns true when a registry entry matched.
 pub fn enrich_dsh_model_from_registry(model: &mut DshModel) -> bool {
-    let Some(metadata) = registry_models()
-        .iter()
-        .find(|entry| entry.id == model.id || entry.aliases.iter().any(|alias| alias == &model.id))
-    else {
+    let Some(metadata) = crate::model_registry::find_registry_entry(
+        registry_models(),
+        &model.id,
+        |entry, candidate| {
+            entry.id == candidate || entry.aliases.iter().any(|alias| alias == candidate)
+        },
+    ) else {
         return false;
     };
 
@@ -1341,8 +1344,13 @@ pub async fn fetch_dsh_models(
     let api = api.unwrap_or("openai-completions");
     let (url, auth) = match api {
         "anthropic-messages" => {
-            let root = trimmed_base.strip_suffix("/v1").unwrap_or(trimmed_base);
-            (format!("{root}/v1/models?limit=1000"), "anthropic")
+            let url = if crate::channel_import::has_version_path(trimmed_base) {
+                format!("{trimmed_base}/models?limit=1000")
+            } else {
+                let root = trimmed_base.strip_suffix("/v1").unwrap_or(trimmed_base);
+                format!("{root}/v1/models?limit=1000")
+            };
+            (url, "anthropic")
         }
         "google-generative-ai" => (format!("{trimmed_base}/models?pageSize=1000"), "google"),
         _ => (format!("{trimmed_base}/models"), "bearer"),

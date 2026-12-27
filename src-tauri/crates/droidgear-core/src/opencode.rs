@@ -460,7 +460,12 @@ pub async fn test_opencode_provider_connection(
     api_key: &str,
 ) -> Result<bool, String> {
     let client = reqwest::Client::new();
-    let url = format!("{}/v1/models", base_url.trim_end_matches('/'));
+    let trimmed_base = base_url.trim_end_matches('/');
+    let url = if crate::channel_import::has_version_path(trimmed_base) {
+        format!("{trimmed_base}/models")
+    } else {
+        format!("{trimmed_base}/v1/models")
+    };
 
     let response = match provider_id {
         "anthropic" => {

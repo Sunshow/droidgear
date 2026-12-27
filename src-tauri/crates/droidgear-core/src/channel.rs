@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::channel_import::has_version_path;
 use crate::factory_settings::ModelInfo;
 
 // ============================================================================
@@ -398,7 +399,7 @@ pub async fn detect_channel_type(
 
     // 2. Model-list probes (may require an API key).
     let api_key = api_key.map(str::trim).filter(|key| !key.is_empty());
-    let openai_base = if base.ends_with("/v1") {
+    let openai_base = if base.ends_with("/v1") || has_version_path(&base) {
         base.clone()
     } else {
         format!("{base}/v1")
@@ -1383,14 +1384,20 @@ async fn fetch_sub2api_tokens(
 fn model_endpoint_urls(trimmed_base: &str, platform: Option<&str>) -> Vec<String> {
     let base_without_version =
         |suffix: &str| trimmed_base.strip_suffix(suffix).unwrap_or(trimmed_base);
+    // A base that already ends in a non-`/v1` version segment (Volcano Ark's
+    // `/api/v3`) exposes models at `{base}/models`, not `{base}/v1/models`.
+    let custom_version = has_version_path(trimmed_base) && !trimmed_base.ends_with("/v1");
 
     match platform {
         Some("gemini") => vec![format!("{}/v1beta/models", base_without_version("/v1beta"))],
+        Some("openai") if custom_version => vec![format!("{trimmed_base}/models")],
         Some("openai") => vec![format!("{}/v1/models", base_without_version("/v1"))],
+        Some("deepseek") if custom_version => vec![format!("{trimmed_base}/models")],
         Some("deepseek") => vec![
             format!("{}/v1/models", base_without_version("/v1")),
             format!("{}/models", base_without_version("/v1")),
         ],
+        _ if custom_version => vec![format!("{trimmed_base}/models")],
         _ => vec![format!("{}/v1/models", base_without_version("/v1"))],
     }
 }
@@ -1992,6 +1999,10 @@ mod tests {
                 "https://api.example.com/v1/models".to_string(),
                 "https://api.example.com/models".to_string(),
             ]
+        );
+        assert_eq!(
+            model_endpoint_urls("https://ark.cn-beijing.volces.com/api/v3", Some("openai")),
+            vec!["https://ark.cn-beijing.volces.com/api/v3/models".to_string()]
         );
         assert_eq!(
             model_endpoint_urls("https://api.example.com/v1beta", Some("gemini")),

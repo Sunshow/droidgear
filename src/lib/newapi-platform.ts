@@ -1,5 +1,5 @@
 import type { Provider } from '@/lib/bindings'
-import { normalizeBaseUrl } from '@/lib/sub2api-platform'
+import { ensureOpenAICompatibleV1 } from '@/lib/sub2api-platform'
 
 export const inferProviderForNewApi = (modelId: string): Provider => {
   const modelLower = modelId.toLowerCase()
@@ -15,6 +15,9 @@ export const getBaseUrlForNewApi = (
   provider: Provider,
   baseUrl: string
 ): string => {
+  // Anthropic uses the bare Base URL; every other protocol talks the
+  // OpenAI-compatible wire, which needs `/v1` only when the URL is not already
+  // versioned (Volcano Ark already ends with `/api/v3`).
   if (provider === 'anthropic') return baseUrl
-  return normalizeBaseUrl(baseUrl, '/v1')
+  return ensureOpenAICompatibleV1(baseUrl)
 }

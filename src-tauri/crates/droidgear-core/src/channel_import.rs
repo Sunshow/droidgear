@@ -62,10 +62,15 @@ pub fn suggest_provider_id(channel_name: &str, token_name: &str, existing: &[Str
 }
 
 /// Append `suffix` unless the trimmed URL already ends with it (mirrors the
-/// frontend `normalizeBaseUrl` helper).
+/// frontend `normalizeBaseUrl` helper). Version suffixes (`/v1`, `/v1beta` …)
+/// are never appended to a URL that already carries a version segment, so
+/// Volcano Ark's `/api/v3` stays untouched instead of becoming `/api/v3/v1`.
 pub fn normalize_base_url(base_url: &str, suffix: &str) -> String {
     let trimmed = base_url.trim_end_matches('/');
-    if suffix.is_empty() || trimmed.ends_with(suffix) {
+    if suffix.is_empty()
+        || trimmed.ends_with(suffix)
+        || (suffix.starts_with("/v") && has_version_path(trimmed))
+    {
         trimmed.to_string()
     } else {
         format!("{trimmed}{suffix}")
@@ -75,18 +80,28 @@ pub fn normalize_base_url(base_url: &str, suffix: &str) -> String {
 /// Append `/v1` to an OpenAI-compatible endpoint unless it is empty or already
 /// carries a version segment (`/v1`, `/v1beta` …).
 pub fn ensure_openai_compatible_v1(base_url: &str) -> String {
-    let trimmed = base_url.trim();
+    let trimmed = base_url.trim().trim_end_matches('/');
     if trimmed.is_empty() || has_version_path(trimmed) {
         return trimmed.to_string();
     }
-    format!("{}/v1", trimmed.trim_end_matches('/'))
+    format!("{trimmed}/v1")
 }
 
-fn has_version_path(url: &str) -> bool {
-    let bytes: Vec<char> = url.chars().collect();
-    bytes
-        .windows(3)
-        .any(|window| window[0] == '/' && window[1] == 'v' && window[2].is_ascii_digit())
+/// Whether the URL path already carries a version segment such as `/v1`,
+/// `/v1beta` or `/api/v3`. Host names are ignored so `https://v1.example.com`
+/// is not mistaken for a versioned API path.
+pub fn has_version_path(url: &str) -> bool {
+    let path = url
+        .split_once("://")
+        .and_then(|(_, rest)| rest.split_once('/').map(|(_, path)| path))
+        .unwrap_or(url);
+    path.split('/').any(|segment| {
+        let mut chars = segment.chars();
+        matches!(
+            (chars.next(), chars.next()),
+            (Some('v') | Some('V'), Some(d)) if d.is_ascii_digit()
+        )
+    })
 }
 
 /// Chat Completions endpoints behind sub-2-api channels need the `/v1` suffix.
@@ -182,6 +197,22 @@ mod tests {
         assert_eq!(
             normalize_base_url_for_channel("new-api", "https://api.test", Some("anthropic")),
             "https://api.test"
+        );
+        assert_eq!(
+            normalize_base_url_for_channel(
+                "general",
+                "https://ark.cn-beijing.volces.com/api/v3",
+                None
+            ),
+            "https://ark.cn-beijing.volces.com/api/v3"
+        );
+        assert_eq!(
+            normalize_base_url_for_channel(
+                "new-api",
+                "https://ark.cn-beijing.volces.com/api/v3/",
+                Some("openai")
+            ),
+            "https://ark.cn-beijing.volces.com/api/v3"
         );
         assert_eq!(
             normalize_base_url_for_channel("sub-2-api", "https://api.test", Some("openai")),

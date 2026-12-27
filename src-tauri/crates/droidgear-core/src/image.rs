@@ -33,6 +33,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::channel_import::has_version_path;
 use crate::playground::{self, authorized, format_api_error, send_json, snippet, ResolvedSource};
 
 const IMAGE_MODELS_FILE: &str = "image_models.json";
@@ -370,7 +371,7 @@ fn openai_api_base(base: &str) -> String {
     }
     // `/v1` is the usual OpenAI base. `/openai` is Google's OpenAI-compatible
     // base (`/v1beta/openai`), which already carries its version.
-    if base.ends_with("/v1") || base.ends_with("/openai") {
+    if base.ends_with("/v1") || base.ends_with("/openai") || has_version_path(base) {
         base.to_string()
     } else {
         format!("{base}/v1")
@@ -396,7 +397,7 @@ fn google_api_base(base: &str) -> String {
     } else {
         base.strip_suffix("/models").unwrap_or(base)
     };
-    if base.ends_with("/v1beta") || base.ends_with("/v1") {
+    if base.ends_with("/v1beta") || base.ends_with("/v1") || has_version_path(base) {
         base.to_string()
     } else {
         format!("{base}/v1beta")

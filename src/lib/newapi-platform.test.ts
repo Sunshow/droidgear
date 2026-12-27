@@ -63,4 +63,16 @@ describe('getBaseUrlForNewApi', () => {
       'https://api.example.com/v1'
     )
   })
+
+  it('keeps versioned endpoints such as Volcano Ark /api/v3 untouched', () => {
+    expect(
+      getBaseUrlForNewApi('openai', 'https://ark.cn-beijing.volces.com/api/v3')
+    ).toBe('https://ark.cn-beijing.volces.com/api/v3')
+    expect(
+      getBaseUrlForNewApi(
+        'generic-chat-completion-api',
+        'https://ark.cn-beijing.volces.com/api/v3/'
+      )
+    ).toBe('https://ark.cn-beijing.volces.com/api/v3')
+  })
 })

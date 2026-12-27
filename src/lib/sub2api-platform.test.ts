@@ -360,6 +360,9 @@ describe('ensureOpenAICompatibleV1', () => {
     expect(ensureOpenAICompatibleV1('https://api.example.com/v1beta')).toBe(
       'https://api.example.com/v1beta'
     )
+    expect(
+      ensureOpenAICompatibleV1('https://ark.cn-beijing.volces.com/api/v3')
+    ).toBe('https://ark.cn-beijing.volces.com/api/v3')
     expect(ensureOpenAICompatibleV1('')).toBe('')
     expect(ensureOpenAICompatibleV1('   ')).toBe('')
   })

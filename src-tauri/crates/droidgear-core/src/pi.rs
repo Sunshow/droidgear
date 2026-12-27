@@ -811,19 +811,17 @@ fn registry_models() -> &'static [RegistryModel] {
     MODELS.get_or_init(|| serde_json::from_str(MODEL_REGISTRY_JSON).unwrap_or_default())
 }
 
-/// Look up a model in the vendored registry (id or alias). Shared with the
-/// channel-import flows of other modules.
+/// Look up a model in the vendored registry (exact id/alias, then allowlisted
+/// deployment suffix / date snapshot peeling). Shared with the channel-import
+/// flows of other modules.
 pub(crate) fn find_registry_model(id: &str) -> Option<&'static RegistryModel> {
-    registry_models()
-        .iter()
-        .find(|entry| entry.id == id || entry.aliases.iter().any(|alias| alias == id))
+    crate::model_registry::find_registry_entry(registry_models(), id, |entry, candidate| {
+        entry.id == candidate || entry.aliases.iter().any(|alias| alias == candidate)
+    })
 }
 
 pub fn enrich_pi_model_from_registry(model: &mut PiModel) -> bool {
-    let Some(metadata) = registry_models()
-        .iter()
-        .find(|entry| entry.id == model.id || entry.aliases.iter().any(|alias| alias == &model.id))
-    else {
+    let Some(metadata) = find_registry_model(&model.id) else {
         return false;
     };
 
@@ -1482,6 +1480,20 @@ printf 'OK\n'
         assert_eq!(model.api.as_deref(), Some("openai-completions"));
         // Non-Anthropic models must not gain the adaptive-thinking compat flag.
         assert!(model.compat.is_none());
+    }
+
+    #[test]
+    fn test_registry_resolves_allowlisted_deployment_suffixes() {
+        let mut model = PiModel {
+            id: "deepseek-v4-1-flash-economy-261214".to_string(),
+            ..Default::default()
+        };
+
+        assert!(enrich_pi_model_from_registry(&mut model));
+        assert_eq!(model.name.as_deref(), Some("DeepSeek V4.1 Flash"));
+        assert_eq!(model.context_window, 1_000_000);
+        assert_eq!(model.max_tokens, 393_216);
+        assert!(find_registry_model("deepseek-v4-flash-turbo").is_none());
     }
 
     #[test]

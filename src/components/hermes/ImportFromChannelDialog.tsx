@@ -33,7 +33,7 @@ import {
   isApiKeyAuthChannel,
   isOpenAICompatiblePlatform,
 } from '@/lib/channel-utils'
-import { normalizeBaseUrl } from '@/lib/sub2api-platform'
+import { ensureOpenAICompatibleV1 } from '@/lib/sub2api-platform'
 import {
   commands,
   type ApiChannel,
@@ -133,8 +133,8 @@ export function ImportFromChannelDialog({
   const inferProvider = (_modelId: string, _platform?: string | null): string =>
     'custom'
 
-  /** Append /v1 to baseUrl unless it already ends with it */
-  const withV1 = (url: string) => normalizeBaseUrl(url, '/v1')
+  /** Append /v1 to baseUrl unless it is already versioned */
+  const withV1 = (url: string) => ensureOpenAICompatibleV1(url)
 
   const handleChannelNext = async () => {
     if (!selectedChannel) return
