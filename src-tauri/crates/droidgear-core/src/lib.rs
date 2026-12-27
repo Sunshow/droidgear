@@ -36,6 +36,7 @@ pub mod minimax_import;
 pub mod minimax_sessions;
 pub mod minimax_test;
 pub mod minimax_yaml;
+pub(crate) mod model_registry;
 pub mod omp;
 pub mod omp_import;
 pub mod omp_roles;

@@ -1,4 +1,5 @@
 import type { ModelProtocol } from './types'
+import { hasVersionPath } from '@/lib/sub2api-platform'
 
 /**
  * Map ModelProtocol to OpenCode npm package name
@@ -36,14 +37,14 @@ export function normalizeBaseUrlForOpenCode(
   const trimmed = baseUrl.replace(/\/+$/, '')
 
   if (protocol === 'anthropic' || protocol === 'openai') {
-    if (!trimmed.endsWith('/v1')) {
+    if (!hasVersionPath(trimmed)) {
       return `${trimmed}/v1`
     }
     return trimmed
   }
 
   if (protocol === 'google-ai') {
-    if (!trimmed.endsWith('/v1beta')) {
+    if (!hasVersionPath(trimmed)) {
       return `${trimmed}/v1beta`
     }
     return trimmed

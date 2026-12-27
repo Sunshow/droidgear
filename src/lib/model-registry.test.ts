@@ -651,6 +651,37 @@ describe('aliases resolve reasoning config', () => {
     expect(findModelByIdOrAlias('deepseek-v4-1-flash')?.id).toBe(
       'deepseek-v4.1-flash'
     )
+    expect(findModelByIdOrAlias('deepseek-v4-1-flash-economy')).toEqual(
+      findModelByIdOrAlias('deepseek-v4-1-flash')
+    )
+    // Dotted, date-versioned and other provider deployment tags peel cleanly
+    // without enumerating every variant in the registry.
+    expect(findModelByIdOrAlias('deepseek-v4.1-flash-economy')?.id).toBe(
+      'deepseek-v4.1-flash'
+    )
+    expect(findModelByIdOrAlias('deepseek-v4-1-flash-economy-261214')?.id).toBe(
+      'deepseek-v4.1-flash'
+    )
+    expect(findModelByIdOrAlias('deepseek-v4-1-flash-261214')?.id).toBe(
+      'deepseek-v4.1-flash'
+    )
+    expect(findModelByIdOrAlias('deepseek-v4-flash-ga-260731')?.id).toBe(
+      'deepseek-v4-flash'
+    )
+    expect(
+      getModelReasoningConfig('deepseek-v4-1-flash-economy-261214')?.efforts
+    ).toEqual(['none', 'low', 'high', 'max'])
+
+    // Safety: non-allowlisted capability tags or invalid dates must NOT peel
+    // into a different model, and exact registry entries always win.
+    expect(findModelByIdOrAlias('deepseek-v4-flash-turbo')).toBeUndefined()
+    expect(
+      findModelByIdOrAlias('deepseek-v4-1-flash-economy-turbo')
+    ).toBeUndefined()
+    expect(findModelByIdOrAlias('deepseek-v4-1-flash-999999')).toBeUndefined()
+    expect(findModelByIdOrAlias('deepseek-v4-flash-vision-exp')?.id).toBe(
+      'deepseek-v4-flash-vision-exp'
+    )
     expect(findModelByIdOrAlias('deepseek-flash')).toMatchObject({
       name: 'DeepSeek V4.1 Flash',
       platform: 'openai-completions',

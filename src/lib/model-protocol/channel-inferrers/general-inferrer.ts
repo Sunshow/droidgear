@@ -3,6 +3,7 @@ import type {
   ChannelInferenceContext,
   ModelProtocol,
 } from '../types'
+import { ensureOpenAICompatibleV1 } from '@/lib/sub2api-platform'
 
 /**
  * General 推断器
@@ -33,12 +34,7 @@ export class GeneralInferrer implements ChannelInferrer {
     // Anthropic 不需要 /v1 后缀
     if (protocol === 'anthropic') return baseUrl
 
-    // 其他协议添加 /v1
-    return this.normalizeBaseUrl(baseUrl, '/v1')
-  }
-
-  protected normalizeBaseUrl(baseUrl: string, suffix: string): string {
-    const trimmed = baseUrl.replace(/\/+$/, '')
-    return trimmed.endsWith(suffix) ? trimmed : `${trimmed}${suffix}`
+    // 其他协议添加 /v1（已带版本路径如 /api/v3 时不再追加）
+    return ensureOpenAICompatibleV1(baseUrl)
   }
 }

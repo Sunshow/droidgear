@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::channel::ChannelType;
+use crate::channel_import::has_version_path;
 use crate::factory_settings::Provider;
 use crate::{paths, storage};
 
@@ -154,7 +155,7 @@ pub(crate) fn normalize_profile(mut profile: CopilotProfile) -> Result<CopilotPr
             return Err("Base URL must be an absolute HTTP(S) URL".to_string());
         }
         let path = url.path().trim_end_matches('/');
-        let path = if provider == "openai" && !path.ends_with("/v1") {
+        let path = if provider == "openai" && !path.ends_with("/v1") && !has_version_path(path) {
             format!("{path}/v1")
         } else if provider == "anthropic" {
             path.strip_suffix("/v1").unwrap_or(path).to_string()
@@ -718,6 +719,11 @@ mod tests {
                 "openai",
                 "https://example.test/gateway/",
                 "https://example.test/gateway/v1",
+            ),
+            (
+                "openai",
+                "https://ark.cn-beijing.volces.com/api/v3",
+                "https://ark.cn-beijing.volces.com/api/v3",
             ),
             (
                 "anthropic",

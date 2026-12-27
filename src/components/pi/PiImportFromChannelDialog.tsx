@@ -34,7 +34,6 @@ import { isApiKeyAuthChannel } from '@/lib/channel-utils'
 import {
   ensureOpenAICompatibleV1,
   needsOpenAICompatibleV1,
-  normalizeBaseUrl,
 } from '@/lib/sub2api-platform'
 import { enrichPiModelFromRegistry } from '@/lib/pi-model-metadata'
 import {
@@ -181,7 +180,7 @@ export function PiImportFromChannelDialog({
       return ensureOpenAICompatibleV1(url)
     }
     // Only append /v1 for OpenAI-compatible platforms
-    if (!platform || platform === 'openai') return normalizeBaseUrl(url, '/v1')
+    if (!platform || platform === 'openai') return ensureOpenAICompatibleV1(url)
     // Anthropic, Gemini, etc. use their own base URL as-is
     return url.replace(/\/+$/, '')
   }

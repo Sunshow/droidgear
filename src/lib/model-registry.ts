@@ -129,7 +129,7 @@ function expandProfile(
 
 const registry: ModelRegistryEntry[] = registryData as ModelRegistryEntry[]
 
-// Build a lookup map: id/alias -> entry
+// Build a lookup map: id/alias -> entry (exact match only)
 const lookupMap = new Map<string, ModelRegistryEntry>()
 for (const entry of registry) {
   lookupMap.set(entry.id, entry)
@@ -139,13 +139,67 @@ for (const entry of registry) {
 }
 
 /**
+ * Provider deployment/channel tags appended to a model ID that do NOT change
+ * model weights or capabilities (e.g. Ark `deepseek-v4-1-flash-economy`,
+ * `deepseek-v4-flash-ga-260731`). Only this fixed allowlist — never arbitrary
+ * trailing words like `turbo`, `pro` or `thinking` — may be stripped.
+ */
+const DEPLOYMENT_SUFFIX_TOKENS: ReadonlySet<string> = new Set(['economy', 'ga'])
+
+/**
+ * Match Ark-style date snapshot segments (`YYMMDD` or `YYYYMMDD`, e.g. `261214`).
+ * Strict month/day bounds prevent stripping non-date numeric model tokens.
+ */
+function isDateVersionToken(token: string): boolean {
+  if (!/^\d{6}$|^\d{8}$/.test(token)) return false
+  const month = Number(token.slice(-4, -2))
+  const day = Number(token.slice(-2))
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31
+}
+
+/**
+ * Build deterministic fallback candidates by peeling trailing deployment tags
+ * and date snapshots, ordered from longest (closest to the original id) to
+ * shortest. Pure function — also mirrored in Rust `model_registry.rs`.
+ */
+function registryMatchCandidates(id: string): string[] {
+  const parts = id.split('-')
+  const candidates: string[] = [id]
+  while (parts.length > 1) {
+    const last = parts.at(-1)
+    if (
+      !last ||
+      (!DEPLOYMENT_SUFFIX_TOKENS.has(last) && !isDateVersionToken(last))
+    ) {
+      break
+    }
+    parts.pop()
+    const candidate = parts.join('-')
+    if (candidate) candidates.push(candidate)
+  }
+  return candidates
+}
+
+/**
  * Find a model by its ID or any of its aliases.
+ *
+ * Resolution is deterministic and unique:
+ * 1. Exact match on registered id or alias (explicit entries always win).
+ * 2. Peel trailing allowlisted deployment tags (`economy`, `ga`) and date
+ *    snapshots (`YYMMDD` / `YYYYMMDD`), trying exact lookup on each remaining
+ *    base. The longest (least-stripped) match wins.
+ *
  * Returns undefined if not found.
  */
 export function findModelByIdOrAlias(
   id: string
 ): ModelRegistryEntry | undefined {
-  return lookupMap.get(id)
+  if (!id) return undefined
+  for (const candidate of registryMatchCandidates(id)) {
+    const entry = lookupMap.get(candidate)
+    if (entry) return entry
+  }
+  return undefined
 }
 
 /**
@@ -163,7 +217,7 @@ export function getModelReasoningConfig(
   modelId: string
 ): ModelReasoningConfig | null {
   if (!modelId) return null
-  const entry = lookupMap.get(modelId)
+  const entry = findModelByIdOrAlias(modelId)
   return entry?.reasoningConfig ?? null
 }
 

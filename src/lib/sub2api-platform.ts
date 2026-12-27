@@ -110,20 +110,30 @@ export const getBaseUrlForSub2Api = (
   return baseUrl
 }
 
+/**
+ * Whether the URL path already carries a version segment such as `/v1`,
+ * `/v1beta` or Volcano Ark's `/api/v3`.
+ */
+export const hasVersionPath = (baseUrl: string): boolean =>
+  /\/v\d+(?:beta)?(?:\/|$)/i.test(baseUrl.trim())
+
 export const normalizeBaseUrl = (baseUrl: string, suffix: string): string => {
   const trimmed = baseUrl.replace(/\/+$/, '')
   if (!suffix) return trimmed
+  // Never append another version suffix when the URL is already versioned
+  // (e.g. `…/api/v3` must not become `…/api/v3/v1`).
+  if (/^\/v\d/i.test(suffix) && hasVersionPath(trimmed)) return trimmed
   return trimmed.endsWith(suffix) ? trimmed : `${trimmed}${suffix}`
 }
 
 /**
  * 为 OpenAI 兼容端点补齐 /v1 后缀。
- * 已包含 /vN 版本路径（如 /v1、/v1beta）或为空时不追加。
+ * 已包含 /vN 版本路径（如 /v1、/v3、/v1beta）或为空时不追加。
  */
 export const ensureOpenAICompatibleV1 = (baseUrl: string): string => {
-  const trimmed = baseUrl.trim()
-  if (!trimmed || /\/v\d/.test(trimmed)) return trimmed
-  return `${trimmed.replace(/\/+$/, '')}/v1`
+  const trimmed = baseUrl.trim().replace(/\/+$/, '')
+  if (!trimmed || hasVersionPath(trimmed)) return trimmed
+  return `${trimmed}/v1`
 }
 
 /**

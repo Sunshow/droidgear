@@ -129,6 +129,13 @@ Determine `platform` from the lab:
 
 ### 3. Add the registry entry
 
+**Do NOT add explicit aliases for provider deployment tags** like `-economy` or
+`-ga` (with or without trailing `YYMMDD` dates). `findModelByIdOrAlias` peels
+allowlisted deployment suffixes (`economy`, `ga`) and date snapshots
+(`YYMMDD` / `YYYYMMDD`) automatically after exact lookup — keep new allowlist
+rules in sync between `src/lib/model-registry.ts` and
+`src-tauri/crates/droidgear-core/src/model_registry.rs`.
+
 Insert into `src/lib/model-registry-data.json` in **alphabetical order** by
 `id`. Generate aliases by replacing hyphens with dots and dropping date-version
 suffixes (e.g., `claude-opus-4-8` → alias `claude-opus-4.8`; no dot form exists

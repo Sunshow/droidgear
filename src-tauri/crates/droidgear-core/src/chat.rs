@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
+use crate::channel_import::has_version_path;
 use crate::playground::{self, authorized, format_api_error, snippet, ResolvedSource};
 
 const CHAT_MODELS_FILE: &str = "chat_models.json";
@@ -336,8 +337,9 @@ fn openai_api_base(base: &str) -> String {
         }
     }
     // `/v1` is the usual OpenAI base. `/openai` is Google's OpenAI-compatible
-    // base (`/v1beta/openai`), which already carries its version.
-    if base.ends_with("/v1") || base.ends_with("/openai") {
+    // base (`/v1beta/openai`), which already carries its version. Any other
+    // versioned base (e.g. Volcano Ark `/api/v3`) is kept as-is.
+    if base.ends_with("/v1") || base.ends_with("/openai") || has_version_path(base) {
         base.to_string()
     } else {
         format!("{base}/v1")
@@ -352,7 +354,7 @@ fn anthropic_api_base(base: &str) -> String {
         .or_else(|| base.strip_suffix("/messages"))
         .unwrap_or(base)
         .trim_end_matches('/');
-    if base.ends_with("/v1") {
+    if base.ends_with("/v1") || has_version_path(base) {
         base.to_string()
     } else {
         format!("{base}/v1")
@@ -367,7 +369,7 @@ fn google_api_base(base: &str) -> String {
     } else {
         base.strip_suffix("/models").unwrap_or(base)
     };
-    if base.ends_with("/v1beta") || base.ends_with("/v1") {
+    if base.ends_with("/v1beta") || base.ends_with("/v1") || has_version_path(base) {
         base.to_string()
     } else {
         format!("{base}/v1beta")
@@ -1537,6 +1539,10 @@ mod tests {
         assert_eq!(
             openai_api_base("https://generativelanguage.googleapis.com/v1beta/openai"),
             "https://generativelanguage.googleapis.com/v1beta/openai"
+        );
+        assert_eq!(
+            openai_api_base("https://ark.cn-beijing.volces.com/api/v3"),
+            "https://ark.cn-beijing.volces.com/api/v3"
         );
         assert_eq!(
             anthropic_api_base("https://api.anthropic.com"),
