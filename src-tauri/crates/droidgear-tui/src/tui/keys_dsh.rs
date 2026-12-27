@@ -521,7 +521,8 @@ pub(super) fn dsh_model_input_from_label(label: &str) -> Option<Vec<String>> {
 }
 
 /// Credential env var name the Models page derives for a provider id:
-/// uppercase, non-alphanumerics (except `_`) become `_`, then `_API_KEY`.
+/// uppercase, non-alphanumerics (except `_`) become `_`, prefixed with `_`
+/// when starting with a digit (DSH requires a POSIX identifier), then `_API_KEY`.
 pub(super) fn dsh_default_api_key_env(provider_id: &str) -> String {
     let upper = provider_id.to_uppercase();
     let sanitized: String = upper
@@ -534,7 +535,12 @@ pub(super) fn dsh_default_api_key_env(provider_id: &str) -> String {
             }
         })
         .collect();
-    format!("{sanitized}_API_KEY")
+    let prefix = if sanitized.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        "_"
+    } else {
+        ""
+    };
+    format!("{prefix}{sanitized}_API_KEY")
 }
 
 /// Save a provider from the TUI. An empty `apiKeyEnv` falls back to the

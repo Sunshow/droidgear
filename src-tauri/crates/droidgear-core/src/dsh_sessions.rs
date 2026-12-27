@@ -64,6 +64,9 @@ const HEAD_SCAN_BYTES: u64 = 1024 * 1024;
 const UNTITLED: &str = "New Session";
 /// Display model fallback.
 const UNKNOWN_MODEL: &str = "unknown";
+/// Infix of a renamed session directory awaiting removal by DSH 0.4's JSONL
+/// deletion protocol (`DELETION_RESIDUE_INFIX`).
+const DELETION_RESIDUE_INFIX: &str = "~deleting-";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -577,6 +580,13 @@ pub fn list_dsh_sessions_page_for_home(
         for session_dir in session_dirs.flatten() {
             let session_path = session_dir.path();
             if !session_path.is_dir() {
+                continue;
+            }
+            if session_dir
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.contains(DELETION_RESIDUE_INFIX))
+            {
                 continue;
             }
             let Some(log_path) = newest_log_in_session_dir(&session_path) else {
@@ -1121,6 +1131,24 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let sessions = list_dsh_sessions_for_home(temp.path()).unwrap();
         assert!(sessions.is_empty());
+    }
+
+    #[test]
+    fn list_skips_deletion_residue_directories() {
+        let fixture = Fixture::raw(FULL_SESSION);
+        let residue_dir = fixture
+            .home
+            .join(".dsh/sessions/--work-repo--/session-deleted~deleting-0123456789ab");
+        fs::create_dir_all(&residue_dir).unwrap();
+        fs::write(
+            residue_dir.join("session.v4.jsonl"),
+            format!("{HEADER}\n{USER_REAL}\n"),
+        )
+        .unwrap();
+
+        let sessions = list_dsh_sessions_for_home(&fixture.home).unwrap();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].id, "session-test");
     }
 
     #[test]

@@ -36,7 +36,7 @@ describe('DshOverviewTab', () => {
     expect(screen.getByText('Config status')).toBeInTheDocument()
     expect(screen.getByText('desktop')).toBeInTheDocument()
     expect(screen.getByText('0.2.0')).toBeInTheDocument()
-    expect(screen.getByText('0.3.0-rc.4')).toBeInTheDocument()
+    expect(screen.getByText('0.4.0-rc.1')).toBeInTheDocument()
     expect(
       screen.getByText('/home/user/.dsh/profiles/desktop/cordis.patch.yml')
     ).toBeInTheDocument()
@@ -65,6 +65,20 @@ describe('DshOverviewTab', () => {
             message: 'backend cua message',
             hint: 'backend cua hint',
           }),
+          makeWarning({
+            code: 'DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT',
+            severity: 'warning',
+            entryId: 'ui-cua',
+            message: 'backend cua input message',
+            hint: 'backend cua input hint',
+          }),
+          makeWarning({
+            code: 'DSH_CONFIG_SESSION_TITLE_MODEL_MOVED',
+            severity: 'warning',
+            entryId: 'session-title-llm',
+            message: 'backend title message',
+            hint: 'backend title hint',
+          }),
         ],
       }),
     })
@@ -86,6 +100,12 @@ describe('DshOverviewTab', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(/DSH 0\.3\.0-rc\.3 enables ui-cua by default/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Computer use allows system input requests by default')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Session title model moved to auxiliary-model')
     ).toBeInTheDocument()
     expect(
       screen.getByText('Config baseline differs from installed version')

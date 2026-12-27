@@ -153,7 +153,7 @@ GUI 的 MCP「快速添加」卡片或 TUI MCP 列表的 `b` 键会打开百智�
 - **密钥值管理** - 在 `~/.dsh/.credentials.yaml` 中配置 API 密钥值（0600 权限）。Provider 的凭据引用名默认由 ID 推导为 `<PROVIDER_ID>_API_KEY`，也可自定义以复用已有环境变量；存储值优先于环境变量与 `.env`
 - **官方 DeepSeek API Key** - 在模型页与 TUI（按 `o`）为不通过 DSH 登录的用户配置官方密钥，写入 `llm-deepseek.apiKeyEnv`（默认 `DEEPSEEK_API_KEY`）对应的凭据；清除后回退到环境变量
 - **可视化配置** - desktop / web Profile 的合成配置分为概览、模型、通用设置、Agent、网络、高级与诊断七个页签；TUI 按 `c` 查看并编辑字段、切换条目禁用。写入 Profile 的 `cordis.patch.yml`，保留注释与 `!!js`，密钥脱敏，并用修订哈希避免覆盖并发修改
-- **DSH 0.3 对齐** - Schema 快照按 DSH 0.3.0-rc.4 生成（221 条目 / 552 字段），覆盖 `ui-cua`（Computer use，默认开启）、`action-cards`、`web-deepseek-api` 计费字段与 `subagent-claude-code` 等条目；新增 `working-directory-context.required` 与 `tool-registry-native.allow`，聊天预设仅开放网页工具并省略工作目录提示；迁移提示覆盖退役 bundle、改名/移除条目、`agent-loop.agents`、旧网页 API 字段与 `ui-cua` 默认开启
+- **DSH 0.4 对齐** - Schema 快照按 DSH 0.4.0-rc.1 生成（231 条目 / 595 字段），新增辅助模型配置（`auxiliary-model` 及标题/时间线/翻译/自动审阅 4 个任务槽，GUI Agent 页与 TUI 同步编辑）、`session-search-sqlite`、`ui-cua.blockSystemInput` 默认放开提示、POSIX 凭据引用名校验与 `~deleting-` 会话残留过滤；迁移提示覆盖 `session-title-llm` 模型迁移、`ptc-runtime` 旧模式字段、`compactionRetries`、workflow/ralph 移除、`forge-panel.worktreePrefix`、`newFilePreview`、`session-query-sqlite.openAt` 与退役 bundle
 - **默认思考强度与默认模型** - pi-ai 路由可设置默认思考级别（`off` 至 `max`，该路由上的模型都支持时建议 High）；可将某个模型标为默认并写入 `agent-default-model`（TUI 按 `g`）
 - **模型输入类型** - 按模型查看并编辑文本 / 图像输入；未手动固定前按注册表建议填充，避免自定义路由被 DSH 当成仅文本
 - **渠道导入** - 从渠道导入 Provider（自动填充 ID、Base URL、密钥与 API 类型）

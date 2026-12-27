@@ -16,6 +16,7 @@ describe('envNameForProviderId', () => {
     expect(envNameForProviderId('my.provider id')).toBe(
       'MY_PROVIDER_ID_API_KEY'
     )
+    expect(envNameForProviderId('302ai')).toBe('_302AI_API_KEY')
   })
 
   it('returns an empty reference without a provider id', () => {
@@ -51,12 +52,14 @@ describe('isCustomApiKeyEnv', () => {
 })
 
 describe('isValidApiKeyEnv', () => {
-  it('accepts ASCII letters, digits, underscores, and hyphens', () => {
+  it('accepts POSIX identifiers (letters, digits, underscores, starting with letter or underscore)', () => {
     expect(isValidApiKeyEnv('MY_PROVIDER_API_KEY')).toBe(true)
-    expect(isValidApiKeyEnv('my-ref_2')).toBe(true)
+    expect(isValidApiKeyEnv('_302AI_API_KEY')).toBe(true)
   })
 
-  it('rejects other characters', () => {
+  it('rejects hyphens, leading digits, and other characters', () => {
+    expect(isValidApiKeyEnv('my-ref_2')).toBe(false)
+    expect(isValidApiKeyEnv('302AI_API_KEY')).toBe(false)
     expect(isValidApiKeyEnv('MY KEY')).toBe(false)
     expect(isValidApiKeyEnv('MY.KEY')).toBe(false)
     expect(isValidApiKeyEnv('密钥')).toBe(false)

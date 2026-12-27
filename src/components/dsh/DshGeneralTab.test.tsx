@@ -231,4 +231,41 @@ describe('DshGeneralTab', () => {
     expect(screen.getByText('Replies after collapse')).toBeInTheDocument()
     expect(screen.getByRole('combobox')).toHaveTextContent('All replies')
   })
+
+  it('reflects boolean schema defaults when ui-cua fields are unset', () => {
+    useDshStore.setState({
+      snapshot: makeSnapshot({
+        entries: [
+          makeEntry({
+            id: 'ui-cua',
+            tier: 'B',
+            config: null,
+            fields: [
+              makeField({
+                name: 'enabled',
+                kind: 'boolean',
+                value: null,
+                default: true,
+                tier: 'A',
+              }),
+              makeField({
+                name: 'blockSystemInput',
+                kind: 'boolean',
+                value: null,
+                default: false,
+                tier: 'A',
+              }),
+            ],
+          }),
+        ],
+      }),
+    })
+
+    render(<DshGeneralTab />)
+
+    expect(screen.getByLabelText('Enable Computer use')).toBeChecked()
+    expect(
+      screen.getByLabelText('Block system mouse and keyboard')
+    ).not.toBeChecked()
+  })
 })

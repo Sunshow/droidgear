@@ -1,8 +1,10 @@
-/** Derive the DSH pi-ai credential reference from a provider id. */
+/** Derive a valid POSIX credential reference from a provider id. */
 export function envNameForProviderId(providerId: string): string {
   const trimmed = providerId.trim()
   if (!trimmed) return ''
-  return `${trimmed.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`
+  const normalized = trimmed.toUpperCase().replace(/[^A-Z0-9]+/g, '_')
+  const prefix = /^[0-9]/.test(normalized) ? '_' : ''
+  return `${prefix}${normalized}_API_KEY`
 }
 
 /**
@@ -16,8 +18,11 @@ export function resolveApiKeyEnv(
   return (custom ?? '').trim() || envNameForProviderId(providerId)
 }
 
-/** References DSH accepts: ASCII letters, digits, underscores, and hyphens. */
-const VALID_REFERENCE = /^[A-Za-z0-9_-]+$/
+/**
+ * References DSH accepts (`REF_PATTERN` in `@deepseek-ai/dsh-credentials`):
+ * POSIX shell identifiers starting with an ASCII letter or underscore.
+ */
+const VALID_REFERENCE = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 /** Light frontend check for a custom reference (the backend validates too). */
 export function isValidApiKeyEnv(reference: string): boolean {

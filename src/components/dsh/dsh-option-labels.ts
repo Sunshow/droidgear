@@ -48,6 +48,8 @@ export function useOptionLabel(): (value: string) => string {
         return t('dsh.option.medium')
       case 'high':
         return t('dsh.option.high')
+      case 'xhigh':
+        return t('dsh.option.xhigh')
       case 'max':
         return t('dsh.option.max')
       case 'read-only':
@@ -66,6 +68,8 @@ export function useOptionLabel(): (value: string) => string {
         return t('dsh.option.minimal')
       case 'cordis':
         return t('dsh.option.cordis')
+      case 'deepseek-account':
+        return t('dsh.option.deepseek-account')
       case 'deepseek-official':
         return t('dsh.option.deepseek-official')
       case 'deepseek-search-api':
@@ -86,6 +90,12 @@ export function useOptionLabel(): (value: string) => string {
         return t('dsh.option.all')
       case 'final':
         return t('dsh.option.final')
+      case 'automatic':
+        return t('dsh.option.automatic')
+      case 'auxiliary':
+        return t('dsh.option.auxiliary')
+      case 'primary':
+        return t('dsh.option.primary')
       default:
         return value
     }

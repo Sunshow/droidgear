@@ -99,6 +99,127 @@ fn focus_fields(app: &mut app::App) {
         .min(field_count.saturating_sub(1));
 }
 
+const AUXILIARY_DEFAULT_OPTION: &str = "(default)";
+
+fn is_auxiliary_entry(entry_id: &str) -> bool {
+    entry_id == "auxiliary-model" || entry_id.starts_with("auxiliary-model-")
+}
+
+fn format_auxiliary_model_choice(value: Option<&JsonValue>, is_shared: bool) -> String {
+    match value {
+        Some(JsonValue::String(keyword)) => keyword.clone(),
+        Some(JsonValue::Object(object)) => {
+            if let (Some(provider), Some(model)) = (
+                object.get("provider").and_then(JsonValue::as_str),
+                object.get("model").and_then(JsonValue::as_str),
+            ) {
+                return format!("{provider}/{model}");
+            }
+            if is_shared {
+                "automatic".to_string()
+            } else {
+                AUXILIARY_DEFAULT_OPTION.to_string()
+            }
+        }
+        _ => {
+            if is_shared {
+                "automatic".to_string()
+            } else {
+                AUXILIARY_DEFAULT_OPTION.to_string()
+            }
+        }
+    }
+}
+
+fn collect_auxiliary_route_options(
+    snapshot: &droidgear_core::dsh_config::DshConfigSnapshot,
+) -> Vec<String> {
+    let mut routes = Vec::new();
+    let mut push_route = |provider: &str, model: &str| {
+        let provider = provider.trim();
+        let model = model.trim();
+        if provider.is_empty() || model.is_empty() {
+            return;
+        }
+        let encoded = format!("{provider}/{model}");
+        if !routes.contains(&encoded) {
+            routes.push(encoded);
+        }
+    };
+
+    for entry in &snapshot.entries {
+        if entry.id == "auxiliary-model" {
+            let candidates = entry
+                .config
+                .as_ref()
+                .and_then(|config| config.get("candidates"))
+                .or_else(|| {
+                    entry
+                        .fields
+                        .iter()
+                        .find(|field| field.name == "candidates")
+                        .and_then(|field| field.default.as_ref())
+                });
+            if let Some(items) = candidates.and_then(JsonValue::as_array) {
+                for item in items {
+                    if let (Some(provider), Some(model)) = (
+                        item.get("provider").and_then(JsonValue::as_str),
+                        item.get("model").and_then(JsonValue::as_str),
+                    ) {
+                        push_route(provider, model);
+                    }
+                }
+            }
+        } else if entry.id == "agent-default-model" {
+            if let Some(config) = entry.config.as_ref().and_then(JsonValue::as_object) {
+                if let (Some(provider), Some(model)) = (
+                    config.get("provider").and_then(JsonValue::as_str),
+                    config.get("model").and_then(JsonValue::as_str),
+                ) {
+                    push_route(provider, model);
+                }
+            }
+        } else if entry.id == "llm-deepseek" || entry.id == "llm-deepseek-account" {
+            let provider = if entry.id == "llm-deepseek-account" {
+                "deepseek-account"
+            } else {
+                "deepseek-official"
+            };
+            if let Some(models) = entry
+                .config
+                .as_ref()
+                .and_then(|config| config.get("models"))
+                .and_then(JsonValue::as_array)
+            {
+                for model in models {
+                    if let Some(id) = model.get("id").and_then(JsonValue::as_str) {
+                        push_route(provider, id);
+                    }
+                }
+            }
+        } else if entry.id == "llm-pi-ai" {
+            if let Some(providers) = entry
+                .config
+                .as_ref()
+                .and_then(|config| config.get("providers"))
+                .and_then(JsonValue::as_object)
+            {
+                for (provider_id, provider) in providers {
+                    if let Some(models) = provider.get("models").and_then(JsonValue::as_array) {
+                        for model in models {
+                            if let Some(id) = model.get("id").and_then(JsonValue::as_str) {
+                                push_route(provider_id, id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    routes
+}
+
 fn open_field_editor(app: &mut app::App) {
     let Some(entry) = app.dsh_config_selected_entry().cloned() else {
         return;
@@ -129,12 +250,90 @@ fn open_field_editor(app: &mut app::App) {
         );
         return;
     }
+
+    let title = format!("{}.{}", entry.id, field.name);
+
+    if is_auxiliary_entry(&entry.id) && field.name == "model" {
+        let is_shared = entry.id == "auxiliary-model";
+        let mut options = if is_shared {
+            vec!["automatic".to_string()]
+        } else {
+            vec![
+                AUXILIARY_DEFAULT_OPTION.to_string(),
+                "auxiliary".to_string(),
+                "primary".to_string(),
+            ]
+        };
+        if let Some(snapshot) = app.dsh_config_snapshot.as_ref() {
+            for route in collect_auxiliary_route_options(snapshot) {
+                if !options.contains(&route) {
+                    options.push(route);
+                }
+            }
+        }
+        if is_shared {
+            options.push(AUXILIARY_DEFAULT_OPTION.to_string());
+        }
+        let current = format_auxiliary_model_choice(field.value.as_ref(), is_shared);
+        if !options.contains(&current) {
+            options.push(current.clone());
+        }
+        let index = options
+            .iter()
+            .position(|option| option == &current)
+            .unwrap_or(0);
+        app.modal = Some(app::Modal::Select {
+            title,
+            options,
+            index,
+            action: app::SelectAction::DshConfigSetField {
+                entry_id: entry.id,
+                field_name: field.name,
+                kind: "auxiliary-model".to_string(),
+            },
+        });
+        return;
+    }
+
+    if is_auxiliary_entry(&entry.id) && field.name == "reasoningEffort" {
+        let mut options = vec![AUXILIARY_DEFAULT_OPTION.to_string()];
+        options.extend(
+            droidgear_core::dsh::DSH_REASONING_LEVELS
+                .iter()
+                .map(|level| (*level).to_string()),
+        );
+        let current = field
+            .value
+            .as_ref()
+            .and_then(JsonValue::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(AUXILIARY_DEFAULT_OPTION)
+            .to_string();
+        if !options.contains(&current) {
+            options.push(current.clone());
+        }
+        let index = options
+            .iter()
+            .position(|option| option == &current)
+            .unwrap_or(0);
+        app.modal = Some(app::Modal::Select {
+            title,
+            options,
+            index,
+            action: app::SelectAction::DshConfigSetField {
+                entry_id: entry.id,
+                field_name: field.name,
+                kind: "auxiliary-effort".to_string(),
+            },
+        });
+        return;
+    }
+
     if field.kind == "json" {
         app.set_toast("JSON fields are not editable in the TUI", true);
         return;
     }
 
-    let title = format!("{}.{}", entry.id, field.name);
     let action = app::InputAction::DshConfigSetField {
         entry_id: entry.id.clone(),
         field_name: field.name.clone(),
@@ -292,13 +491,17 @@ pub(super) fn dsh_config_save_field_value(
     };
 
     let trimmed = raw_value.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty()
+        || (matches!(kind, "auxiliary-model" | "auxiliary-effort")
+            && trimmed == AUXILIARY_DEFAULT_OPTION)
+    {
         object.remove(field_name);
     } else {
         let value = match kind {
             "boolean" => JsonValue::Bool(parse_boolean(trimmed)?),
             "number" => parse_number(trimmed)?,
-            "string" | "enum" => JsonValue::String(trimmed.to_string()),
+            "string" | "enum" | "auxiliary-effort" => JsonValue::String(trimmed.to_string()),
+            "auxiliary-model" => parse_auxiliary_model_choice(trimmed)?,
             other => return Err(anyhow::anyhow!("Field kind '{other}' cannot be saved")),
         };
         object.insert(field_name.to_string(), value);
@@ -331,6 +534,25 @@ pub(super) fn dsh_config_save_field_value(
     app.set_toast(format!("Saved {entry_id}.{field_name}{suffix}"), false);
     request_dsh_config_refresh(app);
     Ok(())
+}
+
+fn parse_auxiliary_model_choice(raw: &str) -> anyhow::Result<JsonValue> {
+    if matches!(raw, "automatic" | "auxiliary" | "primary") {
+        return Ok(JsonValue::String(raw.to_string()));
+    }
+    if let Some((provider, model)) = raw.split_once('/') {
+        let provider = provider.trim();
+        let model = model.trim();
+        if !provider.is_empty() && !model.is_empty() {
+            return Ok(serde_json::json!({
+                "provider": provider,
+                "model": model,
+            }));
+        }
+    }
+    Err(anyhow::anyhow!(
+        "'{raw}' is not a valid auxiliary model selection"
+    ))
 }
 
 fn parse_boolean(raw: &str) -> anyhow::Result<bool> {
