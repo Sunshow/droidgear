@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::channel::{self, Channel, ChannelToken, ChannelType};
+use crate::channel::{self, ApiChannel, ChannelToken, ChannelType};
 
 const TOKEN_CACHE_TTL: Duration = Duration::from_secs(300);
 const MAX_ERROR_BODY_CHARS: usize = 500;
@@ -157,7 +157,7 @@ fn token_cache_put(key: String, token_key: String) {
 
 async fn resolve_channel_api_key(
     home: &Path,
-    channel: &Channel,
+    channel: &ApiChannel,
     token_id: Option<f64>,
 ) -> Result<String, String> {
     if channel_uses_api_key(&channel.channel_type) {

@@ -497,7 +497,7 @@ async saveCompactionTokenLimitPerModel(overrides: Partial<{ [key in string]: num
  * Loads all channels from ~/.droidgear/channels.json
  * Falls back to ~/.factory/settings.json for migration
  */
-async loadChannels() : Promise<Result<Channel[], string>> {
+async loadChannels() : Promise<Result<ApiChannel[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("load_channels") };
 } catch (e) {
@@ -508,7 +508,7 @@ async loadChannels() : Promise<Result<Channel[], string>> {
 /**
  * Saves all channels to ~/.droidgear/channels.json
  */
-async saveChannels(channels: Channel[]) : Promise<Result<null, string>> {
+async saveChannels(channels: ApiChannel[]) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("save_channels", { channels }) };
 } catch (e) {
@@ -3846,6 +3846,34 @@ modifiedAt: number;
  */
 lastUserInputAt: number; tokenUsage: TokenUsage; parentConversationId?: string | null; nestingDepth: number; agentName?: string | null; hasTranscript: boolean }
 /**
+ * Channel configuration
+ */
+export type ApiChannel = { 
+/**
+ * Unique identifier (UUID)
+ */
+id: string; 
+/**
+ * User-defined name
+ */
+name: string; 
+/**
+ * Channel type
+ */
+type: ChannelType; 
+/**
+ * API base URL
+ */
+baseUrl: string; 
+/**
+ * Whether the channel is enabled
+ */
+enabled: boolean; 
+/**
+ * Creation timestamp (milliseconds) - use f64 for JS compatibility
+ */
+createdAt: number }
+/**
  * Application preferences that persist to disk.
  * Only contains settings that should be saved between sessions.
  */
@@ -4021,34 +4049,6 @@ export type BlockStreamingCoalesce = { idleMs?: number | null }
  * Block streaming configuration
  */
 export type BlockStreamingConfig = { blockStreamingDefault?: string | null; blockStreamingBreak?: string | null; blockStreamingChunk?: BlockStreamingChunk | null; blockStreamingCoalesce?: BlockStreamingCoalesce | null; telegramChannel?: TelegramChannelConfig | null }
-/**
- * Channel configuration
- */
-export type Channel = { 
-/**
- * Unique identifier (UUID)
- */
-id: string; 
-/**
- * User-defined name
- */
-name: string; 
-/**
- * Channel type
- */
-type: ChannelType; 
-/**
- * API base URL
- */
-baseUrl: string; 
-/**
- * Whether the channel is enabled
- */
-enabled: boolean; 
-/**
- * Creation timestamp (milliseconds) - use f64 for JS compatibility
- */
-createdAt: number }
 /**
  * Channel filter conditions
  */

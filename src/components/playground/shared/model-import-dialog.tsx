@@ -28,7 +28,7 @@ import {
 import { isApiKeyAuthChannel } from '@/lib/channel-utils'
 import {
   commands,
-  type Channel,
+  type ApiChannel,
   type ChannelToken,
   type ModelInfo,
 } from '@/lib/bindings'
@@ -102,7 +102,7 @@ export function ModelImportDialog<TDraft>({
   const [isImporting, setIsImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const channel: Channel | undefined = channels.find(
+  const channel: ApiChannel | undefined = channels.find(
     item => item.id === channelId
   )
   const apiKeyAuth = channel ? isApiKeyAuthChannel(channel.type) : false

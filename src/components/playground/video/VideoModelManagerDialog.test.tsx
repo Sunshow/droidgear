@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Channel } from '@/lib/bindings'
+import type { ApiChannel } from '@/lib/bindings'
 import { useChannelStore } from '@/store/channel-store'
 import { usePlaygroundStore, type VideoModel } from '@/store/playground-store'
 import { render, screen } from '@/test/test-utils'
 import { VideoModelManagerDialog } from './VideoModelManagerDialog'
 
-const channel: Channel = {
+const channel: ApiChannel = {
   id: 'channel-1',
   name: 'My Gateway',
   type: 'new-api',

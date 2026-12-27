@@ -13,7 +13,7 @@ vi.mock('@/lib/bindings', () => ({
   commands: commandMocks,
 }))
 
-import type { Channel, ChannelToken } from '@/lib/bindings'
+import type { ApiChannel, ChannelToken } from '@/lib/bindings'
 import { useChannelStore } from '@/store/channel-store'
 import { render, screen, waitFor } from '@/test/test-utils'
 import { ModelImportDialog } from './model-import-dialog'
@@ -23,7 +23,7 @@ import {
   videoProtocolOptions,
 } from '../video/video-protocol'
 
-const channel: Channel = {
+const channel: ApiChannel = {
   id: 'channel-1',
   name: 'My Gateway',
   type: 'new-api',

@@ -36,7 +36,7 @@ import {
 import { normalizeBaseUrl } from '@/lib/sub2api-platform'
 import {
   commands,
-  type Channel,
+  type ApiChannel,
   type ChannelToken,
   type ModelInfo,
 } from '@/lib/bindings'
@@ -91,7 +91,7 @@ export function ImportFromChannelDialog({
   const [isResolvingKey, setIsResolvingKey] = useState(false)
   const [resolveError, setResolveError] = useState<string | null>(null)
 
-  const selectedChannel: Channel | undefined = channels.find(
+  const selectedChannel: ApiChannel | undefined = channels.find(
     c => c.id === selectedChannelId
   )
   const tokens: ChannelToken[] = keysMap[selectedChannelId] ?? []

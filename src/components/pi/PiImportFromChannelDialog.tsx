@@ -39,7 +39,7 @@ import {
 import { enrichPiModelFromRegistry } from '@/lib/pi-model-metadata'
 import {
   commands,
-  type Channel,
+  type ApiChannel,
   type ChannelToken,
   type ChannelType,
   type ModelInfo,
@@ -124,7 +124,7 @@ export function PiImportFromChannelDialog({
   const [isResolvingKey, setIsResolvingKey] = useState(false)
   const [resolveError, setResolveError] = useState<string | null>(null)
 
-  const selectedChannel: Channel | undefined = channels.find(
+  const selectedChannel: ApiChannel | undefined = channels.find(
     c => c.id === selectedChannelId
   )
   const tokens: ChannelToken[] = keysMap[selectedChannelId] ?? []
@@ -187,7 +187,7 @@ export function PiImportFromChannelDialog({
   }
 
   const computeDefaultProviderId = (
-    channel: Channel,
+    channel: ApiChannel,
     tokenName?: string
   ): string => {
     const base = sanitizeProviderId(

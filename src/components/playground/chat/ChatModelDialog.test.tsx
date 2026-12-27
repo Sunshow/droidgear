@@ -1,12 +1,12 @@
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@/test/test-utils'
-import type { Channel } from '@/lib/bindings'
+import type { ApiChannel } from '@/lib/bindings'
 import { useChannelStore } from '@/store/channel-store'
 import type { ChatModelDraft } from '@/store/chat-playground-store'
 import { ChatModelDialog } from './ChatModelDialog'
 
-const channel: Channel = {
+const channel: ApiChannel = {
   id: 'channel-1',
   name: 'My Gateway',
   type: 'new-api',

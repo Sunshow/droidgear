@@ -32,7 +32,7 @@ import {
 import { isApiKeyAuthChannel } from '@/lib/channel-utils'
 import {
   commands,
-  type Channel,
+  type ApiChannel,
   type ChannelToken,
   type MinimaxProvider,
   type ModelInfo,
@@ -97,7 +97,7 @@ export function MinimaxImportFromChannelDialog({
   const [isResolvingKey, setIsResolvingKey] = useState(false)
   const [resolveError, setResolveError] = useState<string | null>(null)
 
-  const selectedChannel: Channel | undefined = channels.find(
+  const selectedChannel: ApiChannel | undefined = channels.find(
     channel => channel.id === selectedChannelId
   )
   const tokens: ChannelToken[] = keysMap[selectedChannelId] ?? []
