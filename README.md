@@ -41,7 +41,7 @@ sudo apt install ./DroidGear_*_arm64.deb
 - **API 模型发现** - 直接从服务商 API 获取可用模型列表，自动生成 ID 和显示名称
 - **配置导入导出** - 支持配置的导入导出和批量管理
 - **多平台支持** - 支持 sub2api、antigravity、DeepSeek 等多种 API 代理平台
-- **Ollama 支持** - 支持 Ollama 频道，自动检测本地 Ollama 服务
+- **Ollama 与 LM Studio 支持** - 支持 Ollama 与 LM Studio 本地渠道，自动检测渠道类型
 - **服务商模板** - 内置 OpenAI、Gemini 等服务商模板，快速配置
 
 ### 嵌入式终端
@@ -193,7 +193,7 @@ GUI 的 MCP「快速添加」卡片或 TUI MCP 列表的 `b` 键会打开百智�
 - **CLI 设置管理** - 无损读写 `~/.gemini/antigravity-cli/settings.json`（`0600` 权限，仅保留非默认键并完整保留未知键）：默认模型与 Orchestrator（planner / executor）、`agentMode`、`toolPermission`、`artifactReviewPolicy`、终端沙箱、非工作区访问、细粒度权限规则（`allow` / `ask` / `deny`）、信任工作区（`trustedWorkspaces`）以及外观/渲染/用量指示器配置
 - **Desktop 共享配置** - 无损读写 `~/.gemini/config/config.json` 中的 `userSettings`（权限预设、命令自动执行、非工作区访问、终端沙箱、ADC、Remote Control 主机名），并只读展示已记录的 `plugins`
 - **共享 MCP 管理** - 管理 CLI 与 Desktop 共用的 `~/.gemini/config/mcp_config.json`（Stdio 与 Streamable HTTP、`serverUrl`/`url`、环境变量、请求头、超时与启用/禁用切换，保留未知字段）
-- **会话历史（只读）** - 合并并去重读取 CLI（`~/.gemini/antigravity-cli/conversation_summaries.db`）与 Desktop（`~/.gemini/antigravity/conversation_summaries.db`）会话及 `transcript.jsonl`，支持来源筛选、按工作区分组、思考与工具调用展示、Token/缓存统计、实时监听，以及在终端通过 `agy --resume <id>` 继续 CLI 会话
+- **会话历史（只读）** - 合并并去重读取 CLI（`~/.gemini/antigravity-cli/conversation_summaries.db`）与 Desktop（`~/.gemini/antigravity/conversation_summaries.db`）会话及完整转录（`transcript_full.jsonl`，自动回退 `transcript.jsonl`），支持来源筛选、按工作区分组、思考与工具调用/交互提问/子代理消息展示、纯工具中间步骤折叠切换、Token/缓存统计、实时监听，以及在终端通过 `agy --resume <id>` 继续 CLI 会话
 - **CLI 状态与配额** - 检测 `agy` 版本与 Desktop 应用、获取模型列表（`agy models`）、查询配额使用情况（`agy usage --json`），并支持内置/外部终端启动及 TUI 对等管理
 
 ### Playground（模型测试台）
@@ -210,6 +210,7 @@ GUI 的 MCP「快速添加」卡片或 TUI MCP 列表的 `b` 键会打开百智�
 
 ### 其他功能
 
+- **编码 Agent 切换器** - 侧边栏快速切换各编码 Agent，支持常用收藏置顶（GUI 与 TUI 同步）与实时搜索过滤
 - **自动更新** - 版本检查、自动更新提示和下载进度显示
 - **窗口状态** - 保存和恢复窗口状态
 - **退出保护** - 有未保存更改时关闭会提示警告

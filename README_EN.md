@@ -41,7 +41,7 @@ sudo apt install ./DroidGear_*_arm64.deb
 - **API Model Discovery** - Fetch available models directly from provider APIs with auto-generated IDs and display names
 - **Import/Export** - Support configuration import/export and batch management
 - **Multi-Platform Support** - Support sub2api, antigravity, DeepSeek and other API proxy platforms
-- **Ollama Support** - Ollama channel support with automatic local service detection
+- **Ollama & LM Studio Support** - Ollama and LM Studio local channel support with automatic channel type detection
 - **Provider Templates** - Built-in OpenAI, Gemini provider templates for quick setup
 
 ### Embedded Terminal
@@ -193,7 +193,7 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 - **CLI Settings** - Losslessly read and write `~/.gemini/antigravity-cli/settings.json` (`0600`, omitting default values and preserving unknown keys): default model & Orchestrator (`planner` / `executor`), `agentMode`, `toolPermission`, `artifactReviewPolicy`, terminal sandbox, non-workspace access, fine-grained `permissions` (`allow` / `ask` / `deny`), `trustedWorkspaces`, and display/usage indicator preferences
 - **Desktop & Shared Config** - Losslessly read and write `userSettings` in `~/.gemini/config/config.json` (permission preset, command auto-execution, non-workspace access, sandbox, ADC, remote control hostname) alongside a read-only list of recorded `plugins`
 - **Shared MCP Servers** - Manage `~/.gemini/config/mcp_config.json` shared across CLI and Desktop (Stdio & Streamable HTTP, `serverUrl`/`url`, env vars, headers, signed `timeoutSeconds`, and enable/disable toggle while preserving unknown fields)
-- **Read-only Session History** - Merge and deduplicate CLI (`~/.gemini/antigravity-cli/conversation_summaries.db`) and Desktop (`~/.gemini/antigravity/conversation_summaries.db`) conversations plus `transcript.jsonl`, with source filtering, workspace grouping, thinking & tool call rendering, token/cache stats, live watching, and `agy --resume <id>` launch for CLI sessions
+- **Read-only Session History** - Merge and deduplicate CLI (`~/.gemini/antigravity-cli/conversation_summaries.db`) and Desktop (`~/.gemini/antigravity/conversation_summaries.db`) conversations plus full transcripts (`transcript_full.jsonl` with `transcript.jsonl` fallback), with source filtering, workspace grouping, thinking / tool call / interactive `ask_question` / subagent rendering, intermediate tool-step toggle, token/cache stats, live watching, and `agy --resume <id>` launch for CLI sessions
 - **CLI Status & Quota** - Detect `agy` version and Desktop installation, fetch available models (`agy models`), inspect quota usage (`agy usage --json`), and launch `agy` from the built-in/external terminal or TUI (`droidgear-tui run antigravity`)
 
 ### Playground
@@ -210,6 +210,7 @@ Configuration remains ordinary `~/.factory/mcp.json`: this preset stores a nonse
 
 ### Other Features
 
+- **Coding Agent Switcher** - Quickly switch between coding agents from the sidebar, with pinned Favorites synced across GUI and TUI plus instant search filtering
 - **Auto Update** - Version check, auto update notification and download progress
 - **Window State** - Save and restore window state
 - **Exit Protection** - Warns before closing with unsaved changes

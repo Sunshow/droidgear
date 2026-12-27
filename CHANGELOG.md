@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.6.1
+
+**New Features / 新功能**
+
+- LM Studio channel support and hardened channel auto-detection (GUI + TUI): add `LM Studio` (`lm-studio`) across channel management, model discovery, channel import, and export templates (supporting optional API keys and `/v1` base URLs), and harden `detect_channel_type` with native server fingerprints (`LM Studio` `/api/v1/models`, `Sub2API` `/api/v1/settings/public`, `New API` `/api/status`, `Ollama`, `CLI Proxy API`, and `DeepSeek`), optional API key forwarding, `/v1` root-endpoint normalization, and duplicate/stale probe protection / LM Studio 渠道支持与渠道自动检测增强（GUI + TUI）：在渠道管理、模型拉取、从渠道导入与导出模板中新增 `LM Studio`（`lm-studio`）渠道类型（支持可选 API Key 与 `/v1` 结尾地址），并基于原生服务端指纹（`LM Studio` `/api/v1/models`、`Sub2API` `/api/v1/settings/public`、`New API` `/api/status`、`Ollama`、`CLI Proxy API` 与 `DeepSeek`）增强渠道类型自动检测，支持携带已填 API Key、`/v1` 根路径归一化以及重复/过期探测防护
+- Coding agent switcher search filter (GUI): add an auto-focused search input with clear button to the sidebar coding agent switcher dropdown to filter agents by display name or ID across Favorites and All agents / 编码 Agent 切换器搜索过滤（GUI）：在侧边栏编码 Agent 切换下拉菜单中新增自动聚焦的搜索框与清空按钮，支持按显示名称或 ID 在「常用」与「全部」分组中实时筛选编码 Agent
+
+**Bug Fixes / 问题修复**
+
+- Antigravity full transcripts and interactive steps (GUI + TUI): prefer `transcript_full.jsonl` (falling back to `transcript.jsonl`) so long messages, thinking blocks, and tool outputs are no longer truncated; classify CLI vs. Desktop session sources via `app_data_dir` and `source` columns across shared summary databases; restore `ask_question` interactive prompts and user answers, user media attachment labels, and parent/subagent `[Message]` exchanges (`subagent` role, kept within the active turn in Markdown export); and hide intermediate tool-only assistant steps by default with a new GUI toggle (`Show intermediate tool-only steps`) plus TUI `V` full-trace and `s` subagent toggles / Antigravity 完整会话转录与交互步骤还原（GUI + TUI）：优先读取 `transcript_full.jsonl`（缺失时回退到 `transcript.jsonl`），避免长消息、思考过程与工具输出被截断；结合 `app_data_dir` 与 `source` 列准确区分共用数据库中的 CLI 与 Desktop 会话来源；还原 `ask_question` 交互提问与用户回答、用户媒体附件标记以及父子 Agent 间的 `[Message]` 通信（新增 `subagent` 角色，在 Markdown 导出中归入当前对话轮次）；默认隐藏纯工具调用中间步骤，并在 GUI 新增「显示纯工具调用中间步骤」开关、在 TUI 新增 `V` 完整轨迹与 `s` 子会话切换
+- Dropdown menu misclick on mouse release (GUI): fire `ActionDropdownMenuItem` selection via Radix `onSelect` instead of `onMouseDown` (keeping `preventDefault()` on mousedown for IME safety) and disable pointer events on closing `DropdownMenuContent`, preventing mouse release from activating a shifted adjacent item in the coding agent switcher and other dropdown menus / 下拉菜单松开鼠标误触相邻项修复（GUI）：`ActionDropdownMenuItem` 改为通过 Radix `onSelect` 触发选择（仅在 `onMouseDown` 保留 `preventDefault()` 以兼容输入法），并在 `DropdownMenuContent` 关闭动画期间禁用指针事件，避免在编码 Agent 切换器等下拉菜单中松开鼠标时误选位移后的相邻项
+
 ## v1.6.0
 
 **New Features / 新功能**
