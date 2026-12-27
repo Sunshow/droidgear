@@ -65,8 +65,11 @@ pub async fn delete_channel_credentials(channel_id: String) -> Result<(), String
 /// Detects channel type by probing characteristic endpoints
 #[tauri::command]
 #[specta::specta]
-pub async fn detect_channel_type(base_url: String) -> Result<ChannelType, String> {
-    droidgear_core::channel::detect_channel_type(&base_url).await
+pub async fn detect_channel_type(
+    base_url: String,
+    api_key: Option<String>,
+) -> Result<ChannelType, String> {
+    droidgear_core::channel::detect_channel_type(&base_url, api_key.as_deref()).await
 }
 
 /// Fetches tokens from a channel (dispatches based on channel type)

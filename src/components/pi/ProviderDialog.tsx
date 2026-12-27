@@ -41,9 +41,9 @@ import { PiModelRegistryDialog } from './PiModelRegistryDialog'
 const API_TYPES = [
   { value: 'openai-completions', label: 'OpenAI Completions' },
   { value: 'openai-responses', label: 'OpenAI Responses' },
-  { value: 'openai-codex-responses', label: 'OpenAI Codex Responses' },
   { value: 'anthropic-messages', label: 'Anthropic Messages' },
   { value: 'google-generative-ai', label: 'Google Generative AI' },
+  { value: 'openai-codex-responses', label: 'OpenAI Codex Responses' },
   { value: 'google-interactions', label: 'Google Interactions (AI Ultra)' },
 ]
 

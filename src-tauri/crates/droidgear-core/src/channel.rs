@@ -25,6 +25,7 @@ pub enum ChannelType {
     Sub2Api,
     CliProxyApi,
     Ollama,
+    LmStudio,
     General,
     #[serde(rename = "deep-seek")]
     DeepSeek,
@@ -325,73 +326,292 @@ pub fn delete_channel_credentials(channel_id: &str) -> Result<(), String> {
 // Network features
 // ============================================================================
 
-pub async fn detect_channel_type(base_url: &str) -> Result<ChannelType, String> {
+/// Maximum probe body size accepted during channel detection (256 KiB).
+const DETECT_MAX_BODY_BYTES: usize = 256 * 1024;
+
+/// Probes characteristic endpoints and only accepts responses that carry
+/// product-specific structure. Generic HTTP 200, `{"status":"ok"}` health
+/// checks, SPA HTML pages and OpenAI `{"object":"list","data":[...]}` lists are
+/// shared by many gateways and are deliberately NOT used as standalone
+/// fingerprints.
+pub async fn detect_channel_type(
+    base_url: &str,
+    api_key: Option<&str>,
+) -> Result<ChannelType, String> {
+    let base = normalize_detect_input_base(base_url)?;
+    if !base.starts_with("http://") && !base.starts_with("https://") {
+        return Err("Base URL must start with http:// or https://".to_string());
+    }
+
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(6))
+        .redirect(reqwest::redirect::Policy::limited(3))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
 
-    let base = base_url.trim_end_matches('/');
+    // Root-only endpoints live at the server root even when the user pastes
+    // a URL ending in `/v1`. Product endpoints that belong to the API prefix
+    // (`/v1/models`, etc.) are probed under `base` as well.
+    let root_base = base
+        .strip_suffix("/v1")
+        .map(str::to_string)
+        .unwrap_or_else(|| base.clone());
 
-    // 1. Ollama: GET / contains "Ollama"
-    if let Ok(resp) = client.get(base).send().await {
-        if resp.status().is_success() {
-            if let Ok(text) = resp.text().await {
-                if text.contains("Ollama") || text.contains("ollama") {
-                    return Ok(ChannelType::Ollama);
-                }
+    // 1. Strong native product fingerprints (unauthenticated where possible).
+    for root in distinct_bases(&[base.clone(), root_base.clone()]) {
+        if let Some(value) = probe_json(&client, &format!("{root}/api/v1/models"), None).await {
+            if is_lm_studio_models_response(&value) {
+                return Ok(ChannelType::LmStudio);
             }
         }
     }
 
-    // 2. Sub2API: GET /health -> {"status":"ok"}
-    if let Ok(resp) = client.get(format!("{base}/health")).send().await {
-        if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
-                if data.get("status").and_then(|s| s.as_str()) == Some("ok") {
-                    return Ok(ChannelType::Sub2Api);
-                }
-            }
+    if let Some(value) = probe_json(
+        &client,
+        &format!("{root_base}/api/v1/settings/public"),
+        None,
+    )
+    .await
+    {
+        if is_sub2api_public_settings_response(&value) {
+            return Ok(ChannelType::Sub2Api);
         }
     }
 
-    // 3. New API: GET /api/status
-    if let Ok(resp) = client.get(format!("{base}/api/status")).send().await {
-        if resp.status().is_success() {
+    if let Some(value) = probe_json(&client, &format!("{root_base}/api/status"), None).await {
+        if is_new_api_status_response(&value) {
             return Ok(ChannelType::NewApi);
         }
     }
 
-    // 3.5. DeepSeek: GET /models returns OpenAI format with owned_by field
-    if let Ok(resp) = client.get(format!("{base}/models")).send().await {
-        if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(arr) = data.get("data").and_then(|d| d.as_array()) {
-                    if arr.iter().any(|m| {
-                        m.get("id").is_some()
-                            && m.get("owned_by").and_then(|v| v.as_str()) == Some("deepseek")
-                    }) {
-                        return Ok(ChannelType::DeepSeek);
-                    }
-                }
+    if let Some(text) = probe_text(&client, &root_base, None).await {
+        if is_ollama_root_response(&text) {
+            return Ok(ChannelType::Ollama);
+        }
+    }
+
+    if let Some(value) = probe_json(&client, &format!("{root_base}/"), None).await {
+        if is_cli_proxy_root_response(&value) {
+            return Ok(ChannelType::CliProxyApi);
+        }
+    }
+
+    // 2. Model-list probes (may require an API key).
+    let api_key = api_key.map(str::trim).filter(|key| !key.is_empty());
+    let openai_base = if base.ends_with("/v1") {
+        base.clone()
+    } else {
+        format!("{base}/v1")
+    };
+
+    for url in distinct_bases(&[format!("{openai_base}/models"), format!("{base}/models")]) {
+        if api_key.is_none() && probe_deepseek_challenge(&client, &url).await {
+            return Ok(ChannelType::DeepSeek);
+        }
+        if let Some(value) = probe_json(&client, &url, api_key).await {
+            if let Some(channel_type) = classify_models_response(&value, api_key.is_some()) {
+                return Ok(channel_type);
             }
         }
     }
 
-    // 4. CLI Proxy API: GET /v1/models returns OpenAI format
-    if let Ok(resp) = client.get(format!("{base}/v1/models")).send().await {
-        if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(arr) = data.get("data").and_then(|d| d.as_array()) {
-                    if arr.iter().any(|m| m.get("id").is_some()) {
-                        return Ok(ChannelType::CliProxyApi);
-                    }
-                }
-            }
+    Err(
+        "Unable to auto-detect channel type from unambiguous fingerprints; please select the type manually"
+            .to_string(),
+    )
+}
+
+fn normalize_detect_input_base(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Base URL is empty".to_string());
+    }
+    // Reject embedded credentials/query/fragment so probes never leak them
+    // into unexpected paths.
+    let rest = trimmed
+        .split_once("://")
+        .map(|(_, tail)| tail)
+        .ok_or_else(|| "Base URL must be a full URL".to_string())?;
+    if rest.contains('@') || rest.contains('?') || rest.contains('#') {
+        return Err("Base URL must not contain credentials, query or fragment".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn distinct_bases(urls: &[String]) -> Vec<String> {
+    let mut seen = Vec::new();
+    for url in urls {
+        let trimmed = url.trim_end_matches('/').to_string();
+        if !seen.contains(&trimmed) {
+            seen.push(trimmed);
         }
     }
+    seen
+}
 
-    Err("Unable to auto-detect channel type".to_string())
+async fn read_limited_body(resp: reqwest::Response) -> Option<String> {
+    if resp
+        .content_length()
+        .is_some_and(|len| len > DETECT_MAX_BODY_BYTES as u64)
+    {
+        return None;
+    }
+    let bytes = resp.bytes().await.ok()?;
+    if bytes.len() > DETECT_MAX_BODY_BYTES {
+        return None;
+    }
+    String::from_utf8(bytes.to_vec()).ok()
+}
+
+async fn probe_json(client: &reqwest::Client, url: &str, api_key: Option<&str>) -> Option<Value> {
+    let mut request = client
+        .get(url)
+        .header(reqwest::header::ACCEPT, "application/json");
+    if let Some(key) = api_key {
+        request = request.bearer_auth(key);
+    }
+    let resp = request.send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let body = read_limited_body(resp).await?;
+    let value: Value = serde_json::from_str(&body).ok()?;
+    if !value.is_object() {
+        return None;
+    }
+    Some(value)
+}
+
+async fn probe_text(client: &reqwest::Client, url: &str, api_key: Option<&str>) -> Option<String> {
+    let mut request = client.get(url);
+    if let Some(key) = api_key {
+        request = request.bearer_auth(key);
+    }
+    let resp = request.send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    read_limited_body(resp).await
+}
+
+fn is_lm_studio_models_response(data: &Value) -> bool {
+    data.get("models")
+        .and_then(Value::as_array)
+        .is_some_and(|models| {
+            models.iter().all(|m| {
+                m.get("key").and_then(Value::as_str).is_some()
+                    && m.get("type").and_then(Value::as_str).is_some()
+            })
+        })
+}
+
+/// Sub2API wraps public settings as `{"code":0,"message":"success","data":{...}}`.
+fn is_sub2api_public_settings_response(data: &Value) -> bool {
+    if data.get("code").and_then(Value::as_i64) != Some(0) {
+        return false;
+    }
+    let Some(settings) = data.get("data").and_then(Value::as_object) else {
+        return false;
+    };
+    settings
+        .get("registration_enabled")
+        .and_then(Value::as_bool)
+        .is_some()
+        && settings
+            .get("email_verify_enabled")
+            .and_then(Value::as_bool)
+            .is_some()
+        && settings.get("site_name").and_then(Value::as_str).is_some()
+        && settings
+            .get("turnstile_enabled")
+            .and_then(Value::as_bool)
+            .is_some()
+}
+
+/// New API `/api/status` returns `success: true` plus system settings inside
+/// `data` (version, start_time, system_name, quota_per_unit, ...).
+fn is_new_api_status_response(data: &Value) -> bool {
+    if data.get("success").and_then(Value::as_bool) != Some(true) {
+        return false;
+    }
+    let Some(status) = data.get("data").and_then(Value::as_object) else {
+        return false;
+    };
+    status.get("version").and_then(Value::as_str).is_some()
+        && status.get("system_name").and_then(Value::as_str).is_some()
+        && status
+            .get("quota_per_unit")
+            .and_then(Value::as_f64)
+            .is_some()
+}
+
+fn is_ollama_root_response(text: &str) -> bool {
+    let plain = text.trim().trim_matches('"').trim();
+    plain.eq_ignore_ascii_case("ollama is running")
+        || (plain.to_ascii_lowercase().starts_with("ollama is running")
+            && plain.len() <= 64
+            && !plain.contains('<'))
+}
+
+/// DeepSeek's edge answers unauthenticated requests with 401 and a dedicated
+/// `x-ds-request-id` response header. Third-party relays do not emit it.
+async fn probe_deepseek_challenge(client: &reqwest::Client, url: &str) -> bool {
+    let Ok(resp) = client
+        .get(url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+    else {
+        return false;
+    };
+    resp.status() == reqwest::StatusCode::UNAUTHORIZED
+        && resp.headers().contains_key("x-ds-request-id")
+}
+
+fn is_cli_proxy_root_response(data: &Value) -> bool {
+    let message = data
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    message.contains("cli proxy api") && data.get("endpoints").and_then(Value::as_array).is_some()
+}
+
+fn classify_models_response(data: &Value, authenticated: bool) -> Option<ChannelType> {
+    if data.get("object").and_then(Value::as_str) != Some("list") {
+        return None;
+    }
+    let arr = data.get("data")?.as_array()?;
+
+    // LM Studio native fields occasionally appear in OpenAI-compatible items.
+    if !arr.is_empty()
+        && arr
+            .iter()
+            .any(|m| m.get("compatibility_type").is_some() && m.get("state").is_some())
+    {
+        return Some(ChannelType::LmStudio);
+    }
+
+    let deepseek_models = arr
+        .iter()
+        .filter(|m| m.get("owned_by").and_then(Value::as_str) == Some("deepseek"))
+        .count();
+    if !arr.is_empty() && deepseek_models * 2 > arr.len() {
+        return Some(ChannelType::DeepSeek);
+    }
+
+    // Generic OpenAI model lists are shared by almost every gateway; only
+    // treat them as CLI Proxy API when no specific type matched and the caller
+    // explicitly supplied an API key (unauthenticated open model lists on
+    // public gateways would otherwise be misclassified as CLI Proxy API).
+    let all_have_ids = arr
+        .iter()
+        .all(|m| m.get("id").and_then(Value::as_str).is_some());
+    if authenticated && !arr.is_empty() && all_have_ids {
+        return Some(ChannelType::CliProxyApi);
+    }
+
+    None
 }
 
 pub async fn fetch_channel_tokens(
@@ -405,6 +625,7 @@ pub async fn fetch_channel_tokens(
         ChannelType::Sub2Api => fetch_sub2api_tokens(base_url, username, password).await,
         ChannelType::CliProxyApi
         | ChannelType::Ollama
+        | ChannelType::LmStudio
         | ChannelType::General
         | ChannelType::DeepSeek => Ok(vec![ChannelToken {
             id: 0.0,
@@ -1347,6 +1568,362 @@ fn parse_gemini_models(data: &Value) -> Vec<ModelInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lm_studio_models_response_matches_native_payload_only() {
+        let native = serde_json::json!({
+            "models": [{ "key": "qwen/qwen3-4b", "type": "llm" }]
+        });
+        assert!(is_lm_studio_models_response(&native));
+
+        // Fresh LM Studio installs may have zero downloaded models
+        let empty_native = serde_json::json!({ "models": [] });
+        assert!(is_lm_studio_models_response(&empty_native));
+
+        // Mixed native + unexpected shapes must not match
+        let mixed = serde_json::json!({
+            "models": [{ "key": "a", "type": "llm" }, { "id": "b" }]
+        });
+        assert!(!is_lm_studio_models_response(&mixed));
+
+        let gemini = serde_json::json!({ "models": [{ "name": "models/gemini-pro" }] });
+        assert!(!is_lm_studio_models_response(&gemini));
+
+        // LM Studio unknown-route error body (HTTP 200)
+        let express_error = serde_json::json!({
+            "error": "Unexpected endpoint or method. (GET /api/status)"
+        });
+        assert!(!is_lm_studio_models_response(&express_error));
+
+        let openai = serde_json::json!({ "object": "list", "data": [] });
+        assert!(!is_lm_studio_models_response(&openai));
+    }
+
+    #[test]
+    fn sub2api_public_settings_requires_wrapper_and_known_fields() {
+        let valid = serde_json::json!({
+            "code": 0,
+            "message": "success",
+            "data": {
+                "registration_enabled": true,
+                "email_verify_enabled": false,
+                "site_name": "Sub2API",
+                "turnstile_enabled": false
+            }
+        });
+        assert!(is_sub2api_public_settings_response(&valid));
+
+        let health_only = serde_json::json!({ "status": "ok" });
+        assert!(!is_sub2api_public_settings_response(&health_only));
+
+        let wrong_code = serde_json::json!({
+            "code": 401,
+            "data": { "registration_enabled": true }
+        });
+        assert!(!is_sub2api_public_settings_response(&wrong_code));
+
+        let new_api_style = serde_json::json!({
+            "success": true,
+            "data": { "version": "v0.1.0", "system_name": "New API", "quota_per_unit": 500000 }
+        });
+        assert!(!is_sub2api_public_settings_response(&new_api_style));
+    }
+
+    #[test]
+    fn new_api_status_requires_data_fields_not_just_success_flag() {
+        let valid = serde_json::json!({
+            "success": true,
+            "message": "",
+            "data": { "version": "v0.9.0", "system_name": "New API", "quota_per_unit": 500000 }
+        });
+        assert!(is_new_api_status_response(&valid));
+
+        // Catch-all 200 bodies must not pass
+        assert!(!is_new_api_status_response(
+            &serde_json::json!({ "success": true })
+        ));
+        assert!(!is_new_api_status_response(
+            &serde_json::json!({ "success": true, "data": {} })
+        ));
+        assert!(!is_new_api_status_response(
+            &serde_json::json!({ "error": "Unexpected endpoint" })
+        ));
+    }
+
+    #[test]
+    fn ollama_root_and_cli_proxy_root_are_strict() {
+        assert!(is_ollama_root_response("Ollama is running"));
+        assert!(is_ollama_root_response("  \"Ollama is running\"  "));
+        assert!(!is_ollama_root_response(
+            "<html><script>const ollamaUrl = '...';</script></html>"
+        ));
+        assert!(!is_ollama_root_response("powered by ollama library"));
+
+        let cpa = serde_json::json!({
+            "message": "CLI Proxy API Server",
+            "endpoints": ["GET /v1/models"]
+        });
+        assert!(is_cli_proxy_root_response(&cpa));
+        assert!(!is_cli_proxy_root_response(
+            &serde_json::json!({ "message": "Welcome to my API" })
+        ));
+    }
+
+    #[test]
+    fn models_classification_does_not_guess_cliproxy_from_public_lists() {
+        let openai_list = serde_json::json!({
+            "object": "list",
+            "data": [{ "id": "gpt-4o", "object": "model", "owned_by": "openai" }]
+        });
+        assert_eq!(classify_models_response(&openai_list, false), None);
+        assert_eq!(
+            classify_models_response(&openai_list, true),
+            Some(ChannelType::CliProxyApi)
+        );
+
+        let deepseek_list = serde_json::json!({
+            "object": "list",
+            "data": [
+                { "id": "deepseek-chat", "object": "model", "owned_by": "deepseek" },
+                { "id": "deepseek-reasoner", "object": "model", "owned_by": "deepseek" }
+            ]
+        });
+        assert_eq!(
+            classify_models_response(&deepseek_list, false),
+            Some(ChannelType::DeepSeek)
+        );
+
+        // Missing `"object": "list"` wrapper is rejected
+        let bare_data = serde_json::json!({ "data": [{ "id": "m" }] });
+        assert_eq!(classify_models_response(&bare_data, true), None);
+    }
+
+    /// Minimal local HTTP server returning canned responses by request path.
+    /// `catch_all` models Express/SPA servers that answer 200 for unknown paths.
+    fn run_with_mock_server<T>(
+        routes: Vec<(&str, &str, &str)>,
+        catch_all: Option<&str>,
+        f: impl FnOnce(String) -> T,
+    ) -> T {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+        listener
+            .set_nonblocking(true)
+            .expect("set nonblocking listener");
+        let base_url = format!("http://{}", listener.local_addr().expect("local addr"));
+
+        let routes: Vec<(String, String, String, String)> = routes
+            .into_iter()
+            .map(|(path, status, body)| {
+                (
+                    "GET".to_string(),
+                    path.to_string(),
+                    status.to_string(),
+                    body.to_string(),
+                )
+            })
+            .collect();
+        let catch_all = catch_all.map(str::to_string);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = Arc::clone(&stop);
+
+        let handle = std::thread::spawn(move || {
+            while !stop_flag.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                        let mut buf = Vec::new();
+                        let mut chunk = [0u8; 1024];
+                        loop {
+                            match stream.read(&mut chunk) {
+                                Ok(0) | Err(_) => break,
+                                Ok(n) => {
+                                    buf.extend_from_slice(&chunk[..n]);
+                                    if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        let request = String::from_utf8_lossy(&buf);
+                        let path = request
+                            .split_whitespace()
+                            .nth(1)
+                            .unwrap_or("/")
+                            .split('?')
+                            .next()
+                            .unwrap_or("/");
+
+                        let found = routes
+                            .iter()
+                            .find(|(method, p, _, _)| method == "GET" && p == path)
+                            .map(|(_, _, status, body)| (status.as_str(), body.as_str()))
+                            .or_else(|| catch_all.as_deref().map(|body| ("200 OK", body)));
+
+                        if let Some((status, body)) = found {
+                            let content_type = if body.trim_start().starts_with('{')
+                                || body.trim_start().starts_with('[')
+                            {
+                                "application/json"
+                            } else {
+                                "text/plain"
+                            };
+                            let response = format!(
+                                "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            );
+                            let _ = stream.write_all(response.as_bytes());
+                        } else {
+                            let body = r#"{"error":{"message":"Not Found"}}"#;
+                            let response = format!(
+                                "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            );
+                            let _ = stream.write_all(response.as_bytes());
+                        }
+                    }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        let result = f(base_url);
+        stop.store(true, Ordering::SeqCst);
+        handle.join().expect("mock server thread");
+        result
+    }
+
+    fn detect_with_mock(
+        routes: Vec<(&str, &str, &str)>,
+        catch_all: Option<&str>,
+        suffix: &str,
+        api_key: Option<&str>,
+    ) -> Result<ChannelType, String> {
+        run_with_mock_server(routes, catch_all, |base| {
+            let url = format!("{base}{suffix}");
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime");
+            runtime.block_on(detect_channel_type(&url, api_key))
+        })
+    }
+
+    #[test]
+    fn detect_lm_studio_despite_express_200_error_catch_all() {
+        let express_error = r#"{"error":"Unexpected endpoint or method. (GET /api/status)"}"#;
+        // Root sits above /v1, and every unknown route returns HTTP 200 JSON error
+        let detected = detect_with_mock(
+            vec![(
+                "/api/v1/models",
+                "200 OK",
+                r#"{"models":[{"key":"qwen/qwen3-4b","type":"llm"}]}"#,
+            )],
+            Some(express_error),
+            "/v1",
+            None,
+        );
+        assert_eq!(detected, Ok(ChannelType::LmStudio));
+    }
+
+    #[test]
+    fn detect_rejects_health_status_and_spa_false_positives() {
+        // Express / catch-all server returning 200 {"status":"ok"} on /health and /api/status
+        let status_ok = r#"{"status":"ok"}"#;
+        assert!(detect_with_mock(vec![], Some(status_ok), "", None).is_err());
+
+        // SPA page mentioning ollama in scripts
+        let spa_html =
+            r#"<html><body><script>const cfg={provider:"ollama"};</script></body></html>"#;
+        assert!(detect_with_mock(vec![("/", "200 OK", spa_html)], None, "", None).is_err());
+
+        // Public OpenAI-compatible `/v1/models` without any unique product fingerprint
+        let public_models =
+            r#"{"object":"list","data":[{"id":"gpt-4o","object":"model","owned_by":"openai"}]}"#;
+        assert!(detect_with_mock(
+            vec![("/v1/models", "200 OK", public_models)],
+            None,
+            "",
+            None
+        )
+        .is_err());
+
+        // New API / One API style server also exposes `/api/tags` from upstream Ollama
+        let tags = r#"{"models":[{"name":"llama3:latest","details":{"format":"gguf"}}]}"#;
+        assert!(detect_with_mock(vec![("/api/tags", "200 OK", tags)], None, "", None).is_err());
+    }
+
+    #[test]
+    fn detect_positive_fingerprints_per_product() {
+        let new_api = r#"{"success":true,"data":{"version":"v0.9.0","system_name":"New API","quota_per_unit":500000}}"#;
+        assert_eq!(
+            detect_with_mock(vec![("/api/status", "200 OK", new_api)], None, "", None),
+            Ok(ChannelType::NewApi)
+        );
+
+        let sub2api = r#"{"code":0,"message":"success","data":{"registration_enabled":true,"email_verify_enabled":false,"site_name":"Sub2API","turnstile_enabled":false}}"#;
+        assert_eq!(
+            detect_with_mock(
+                vec![("/api/v1/settings/public", "200 OK", sub2api)],
+                None,
+                "/v1",
+                None
+            ),
+            Ok(ChannelType::Sub2Api)
+        );
+
+        assert_eq!(
+            detect_with_mock(
+                vec![("/", "200 OK", "Ollama is running")],
+                None,
+                "/v1",
+                None
+            ),
+            Ok(ChannelType::Ollama)
+        );
+
+        let cpa_root = r#"{"message":"CLI Proxy API Server","endpoints":["GET /v1/models"]}"#;
+        assert_eq!(
+            detect_with_mock(vec![("/", "200 OK", cpa_root)], None, "", None),
+            Ok(ChannelType::CliProxyApi)
+        );
+
+        let public_models =
+            r#"{"object":"list","data":[{"id":"gpt-4o","object":"model","owned_by":"openai"}]}"#;
+        assert_eq!(
+            detect_with_mock(
+                vec![("/v1/models", "200 OK", public_models)],
+                None,
+                "",
+                Some("sk-test-key")
+            ),
+            Ok(ChannelType::CliProxyApi)
+        );
+
+        let deepseek_models = r#"{"object":"list","data":[{"id":"deepseek-chat","object":"model","owned_by":"deepseek"}]}"#;
+        assert_eq!(
+            detect_with_mock(vec![("/models", "200 OK", deepseek_models)], None, "", None),
+            Ok(ChannelType::DeepSeek)
+        );
+    }
+
+    #[test]
+    fn detect_input_normalization_rejects_unsafe_urls() {
+        assert_eq!(
+            normalize_detect_input_base("  http://localhost:1235/v1/ ").unwrap(),
+            "http://localhost:1235/v1"
+        );
+        assert!(normalize_detect_input_base("").is_err());
+        assert!(normalize_detect_input_base("http://user:pw@host/v1").is_err());
+        assert!(normalize_detect_input_base("http://host/v1?token=1").is_err());
+    }
 
     #[test]
     fn body_snippet_redacts_json_credentials_but_keeps_diagnostics() {

@@ -111,6 +111,7 @@ fn channel_uses_api_key(channel_type: &ChannelType) -> bool {
         channel_type,
         ChannelType::CliProxyApi
             | ChannelType::Ollama
+            | ChannelType::LmStudio
             | ChannelType::General
             | ChannelType::DeepSeek
     )

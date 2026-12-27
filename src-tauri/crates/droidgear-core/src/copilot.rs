@@ -110,7 +110,10 @@ pub fn prepare_channel_import(
     let platform = selection.platform.as_deref().unwrap_or("").to_lowercase();
     let uses_model_protocol = matches!(
         selection.channel_type,
-        ChannelType::NewApi | ChannelType::CliProxyApi | ChannelType::General
+        ChannelType::NewApi
+            | ChannelType::CliProxyApi
+            | ChannelType::LmStudio
+            | ChannelType::General
     );
     let anthropic = match selection.provider {
         Some(Provider::Anthropic) => true,

@@ -574,9 +574,9 @@ async deleteChannelCredentials(channelId: string) : Promise<Result<null, string>
 /**
  * Detects channel type by probing characteristic endpoints
  */
-async detectChannelType(baseUrl: string) : Promise<Result<ChannelType, string>> {
+async detectChannelType(baseUrl: string, apiKey: string | null) : Promise<Result<ChannelType, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("detect_channel_type", { baseUrl }) };
+    return { status: "ok", data: await TAURI_INVOKE("detect_channel_type", { baseUrl, apiKey }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -4108,7 +4108,7 @@ groupName: string | null }
 /**
  * Channel types supported
  */
-export type ChannelType = "new-api" | "sub-2-api" | "cli-proxy-api" | "ollama" | "general" | "deep-seek"
+export type ChannelType = "new-api" | "sub-2-api" | "cli-proxy-api" | "ollama" | "lm-studio" | "general" | "deep-seek"
 /**
  * Normalized result of one chat request.
  */

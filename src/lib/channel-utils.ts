@@ -4,6 +4,7 @@ export function isApiKeyAuthChannel(type: ChannelType): boolean {
   return (
     type === 'cli-proxy-api' ||
     type === 'ollama' ||
+    type === 'lm-studio' ||
     type === 'general' ||
     type === 'deep-seek'
   )

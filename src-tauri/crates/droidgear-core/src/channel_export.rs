@@ -351,6 +351,7 @@ fn fetch_tokens_for_channel(channel: &Channel) -> Result<Vec<ChannelToken>, Stri
         }
         ChannelType::CliProxyApi
         | ChannelType::Ollama
+        | ChannelType::LmStudio
         | ChannelType::General
         | ChannelType::DeepSeek => {
             let api_key = get_channel_api_key(&channel.id)?;

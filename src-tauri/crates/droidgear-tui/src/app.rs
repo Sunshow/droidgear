@@ -2561,6 +2561,7 @@ impl App {
                     c.channel_type,
                     droidgear_core::channel::ChannelType::CliProxyApi
                         | droidgear_core::channel::ChannelType::Ollama
+                        | droidgear_core::channel::ChannelType::LmStudio
                         | droidgear_core::channel::ChannelType::General
                 );
                 if uses_api_key {

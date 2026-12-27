@@ -42,6 +42,7 @@ const channelTypes: ChannelType[] = [
   'sub-2-api',
   'cli-proxy-api',
   'ollama',
+  'lm-studio',
   'general',
   'deep-seek',
 ]

@@ -1056,6 +1056,7 @@ pub(super) fn run_select_action(
                 droidgear_core::channel::ChannelType::Sub2Api => "",
                 droidgear_core::channel::ChannelType::CliProxyApi => "",
                 droidgear_core::channel::ChannelType::Ollama => "http://localhost:11434",
+                droidgear_core::channel::ChannelType::LmStudio => "http://localhost:1234",
                 droidgear_core::channel::ChannelType::General => "",
                 droidgear_core::channel::ChannelType::DeepSeek => "https://api.deepseek.com",
             };
@@ -1070,6 +1071,8 @@ pub(super) fn run_select_action(
                 "sub-2-api" => droidgear_core::channel::ChannelType::Sub2Api,
                 "cli-proxy-api" => droidgear_core::channel::ChannelType::CliProxyApi,
                 "ollama" => droidgear_core::channel::ChannelType::Ollama,
+                "lm-studio" => droidgear_core::channel::ChannelType::LmStudio,
+                "deep-seek" => droidgear_core::channel::ChannelType::DeepSeek,
                 _ => droidgear_core::channel::ChannelType::General,
             };
 

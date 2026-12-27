@@ -41,9 +41,9 @@ pub const MINIMAX_MANAGED_PROVIDER_KEY: &str = "provider";
 
 /// Wire protocols a custom provider may declare.
 pub const MINIMAX_API_FORMATS: [&str; 4] = [
-    "anthropic-messages",
     "openai-completions",
     "openai-responses",
+    "anthropic-messages",
     "google-generative-ai",
 ];
 

@@ -68,6 +68,7 @@ const channelTypeI18nKeys: Record<string, string> = {
   'sub-2-api': 'channels.typeSub2Api',
   'cli-proxy-api': 'channels.typeCliProxyApi',
   ollama: 'channels.typeOllama',
+  'lm-studio': 'channels.typeLmStudio',
   general: 'channels.typeGeneral',
 }
 

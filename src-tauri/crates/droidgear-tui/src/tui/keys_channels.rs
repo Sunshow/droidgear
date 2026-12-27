@@ -77,6 +77,7 @@ pub(super) fn channel_type_uses_api_key(
         channel_type,
         droidgear_core::channel::ChannelType::CliProxyApi
             | droidgear_core::channel::ChannelType::Ollama
+            | droidgear_core::channel::ChannelType::LmStudio
             | droidgear_core::channel::ChannelType::General
             | droidgear_core::channel::ChannelType::DeepSeek
     )
@@ -225,16 +226,18 @@ pub(super) fn handle_channels_edit_key(app: &mut app::App, code: KeyCode) -> Opt
                     "sub-2-api".to_string(),
                     "cli-proxy-api".to_string(),
                     "ollama".to_string(),
-                    "general".to_string(),
+                    "lm-studio".to_string(),
                     "deep-seek".to_string(),
+                    "general".to_string(),
                 ];
                 let index = match draft.channel_type {
                     droidgear_core::channel::ChannelType::NewApi => 0,
                     droidgear_core::channel::ChannelType::Sub2Api => 1,
                     droidgear_core::channel::ChannelType::CliProxyApi => 2,
                     droidgear_core::channel::ChannelType::Ollama => 3,
-                    droidgear_core::channel::ChannelType::General => 4,
+                    droidgear_core::channel::ChannelType::LmStudio => 4,
                     droidgear_core::channel::ChannelType::DeepSeek => 5,
+                    droidgear_core::channel::ChannelType::General => 6,
                 };
                 app.modal = Some(app::Modal::Select {
                     title: "Channel type".to_string(),

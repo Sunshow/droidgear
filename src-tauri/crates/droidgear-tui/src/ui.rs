@@ -3392,6 +3392,7 @@ fn draw_channels_edit(frame: &mut Frame, app: &app::App, area: Rect) {
         droidgear_core::channel::ChannelType::Sub2Api => "sub-2-api",
         droidgear_core::channel::ChannelType::CliProxyApi => "cli-proxy-api",
         droidgear_core::channel::ChannelType::Ollama => "ollama",
+        droidgear_core::channel::ChannelType::LmStudio => "lm-studio",
         droidgear_core::channel::ChannelType::General => "general",
         droidgear_core::channel::ChannelType::DeepSeek => "deep-seek",
     };
@@ -3400,7 +3401,9 @@ fn draw_channels_edit(frame: &mut Frame, app: &app::App, area: Rect) {
         channel.channel_type,
         droidgear_core::channel::ChannelType::CliProxyApi
             | droidgear_core::channel::ChannelType::Ollama
+            | droidgear_core::channel::ChannelType::LmStudio
             | droidgear_core::channel::ChannelType::General
+            | droidgear_core::channel::ChannelType::DeepSeek
     );
     let enabled = if channel.enabled { "yes" } else { "no" };
     let api_key_set = !app.channels_edit_api_key.trim().is_empty();

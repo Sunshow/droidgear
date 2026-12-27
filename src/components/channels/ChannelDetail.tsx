@@ -61,6 +61,7 @@ const channelTypeI18nKeys: Record<ChannelType, string> = {
   'sub-2-api': 'channels.typeSub2Api',
   'cli-proxy-api': 'channels.typeCliProxyApi',
   ollama: 'channels.typeOllama',
+  'lm-studio': 'channels.typeLmStudio',
   general: 'channels.typeGeneral',
   'deep-seek': 'channels.typeDeepSeek',
 }
@@ -120,6 +121,7 @@ export function ChannelDetail({ channel, onEdit }: ChannelDetailProps) {
       channel.type === 'new-api' ||
       channel.type === 'cli-proxy-api' ||
       channel.type === 'ollama' ||
+      channel.type === 'lm-studio' ||
       channel.type === 'general' ||
       channel.type === 'deep-seek'
     ) {
@@ -226,6 +228,7 @@ export function ChannelDetail({ channel, onEdit }: ChannelDetailProps) {
         channel.type === 'new-api' ||
         channel.type === 'cli-proxy-api' ||
         channel.type === 'ollama' ||
+        channel.type === 'lm-studio' ||
         channel.type === 'general'
           ? getBaseUrlForNewApi(config.provider, channel.baseUrl)
           : channel.type === 'deep-seek'
