@@ -4989,6 +4989,15 @@ fn present_label(present: bool) -> &'static str {
 fn dsh_config_json_text(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Object(object) if object.len() == 2 => {
+            if let (Some(provider), Some(model)) = (
+                object.get("provider").and_then(serde_json::Value::as_str),
+                object.get("model").and_then(serde_json::Value::as_str),
+            ) {
+                return format!("{provider}/{model}");
+            }
+            value.to_string()
+        }
         other => other.to_string(),
     }
 }

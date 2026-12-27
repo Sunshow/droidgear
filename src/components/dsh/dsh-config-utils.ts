@@ -90,6 +90,11 @@ export type EntryTitleKey =
   | 'dsh.entry.title.ui-settings'
   | 'dsh.entry.title.session-log-deepseek'
   | 'dsh.entry.title.agent-default-model'
+  | 'dsh.entry.title.auxiliary-model'
+  | 'dsh.entry.title.auxiliary-model-session-title'
+  | 'dsh.entry.title.auxiliary-model-timeline-report'
+  | 'dsh.entry.title.auxiliary-model-translation'
+  | 'dsh.entry.title.auxiliary-model-auto-review'
   | 'dsh.entry.title.agent-loop'
   | 'dsh.entry.title.subagent'
   | 'dsh.entry.title.subagent-model-selection-settings'
@@ -97,6 +102,7 @@ export type EntryTitleKey =
   | 'dsh.entry.title.sandbox-policy'
   | 'dsh.entry.title.approval'
   | 'dsh.entry.title.agent-preset-registry'
+  | 'dsh.entry.title.session-search-sqlite'
   | 'dsh.entry.title.web'
   | 'dsh.entry.title.web-search-deepseek'
   | 'dsh.entry.title.web-deepseek-api'
@@ -123,6 +129,16 @@ export function entryTitleKey(entryId: string): EntryTitleKey | null {
       return 'dsh.entry.title.session-log-deepseek'
     case 'agent-default-model':
       return 'dsh.entry.title.agent-default-model'
+    case 'auxiliary-model':
+      return 'dsh.entry.title.auxiliary-model'
+    case 'auxiliary-model-session-title':
+      return 'dsh.entry.title.auxiliary-model-session-title'
+    case 'auxiliary-model-timeline-report':
+      return 'dsh.entry.title.auxiliary-model-timeline-report'
+    case 'auxiliary-model-translation':
+      return 'dsh.entry.title.auxiliary-model-translation'
+    case 'auxiliary-model-auto-review':
+      return 'dsh.entry.title.auxiliary-model-auto-review'
     case 'agent-loop':
       return 'dsh.entry.title.agent-loop'
     case 'subagent':
@@ -137,6 +153,8 @@ export function entryTitleKey(entryId: string): EntryTitleKey | null {
       return 'dsh.entry.title.approval'
     case 'agent-preset-registry':
       return 'dsh.entry.title.agent-preset-registry'
+    case 'session-search-sqlite':
+      return 'dsh.entry.title.session-search-sqlite'
     case 'web':
       return 'dsh.entry.title.web'
     case 'web-search-deepseek':

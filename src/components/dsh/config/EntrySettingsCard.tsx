@@ -329,10 +329,12 @@ export function EntrySettingsCard({
                   </span>
                 )
               } else if (kind === 'boolean') {
+                const effectiveBool =
+                  typeof value === 'boolean' ? value : field.default === true
                 control = (
                   <SwitchField
                     id={fieldId}
-                    value={value === true}
+                    value={effectiveBool}
                     disabled={disabled}
                     dirty={fieldDirty}
                     onChange={next => setDraft(field, next)}

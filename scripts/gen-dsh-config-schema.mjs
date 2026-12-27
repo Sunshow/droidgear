@@ -95,7 +95,7 @@ const BUNDLE_PACKAGES = [
 ]
 
 /**
- * Desktop/web bundle compositions in DSH 0.3.x. Only used to decide which
+ * Desktop/web bundle compositions in DSH 0.4.x. Only used to decide which
  * entries are "active" for the top-level `entries` metadata map (an entry is
  * included when it is enabled for at least one profile/os combination).
  * Runtime composition itself (profile patch/home patch/last-wins) lives in
@@ -124,7 +124,13 @@ const ENTRY_TIER = {
   'attachment-local': 'C',
   authorization: 'C',
   'auto-review': 'C',
+  'auxiliary-model': 'A',
+  'auxiliary-model-auto-review': 'B',
+  'auxiliary-model-session-title': 'B',
+  'auxiliary-model-timeline-report': 'B',
+  'auxiliary-model-translation': 'B',
   'bash-sandbox': 'B',
+  'client-commands': 'C',
   'client-hmr': 'C',
   'command-feedback': 'C',
   commands: 'C',
@@ -147,6 +153,7 @@ const ENTRY_TIER = {
   'harness-dev-context': 'C',
   hmr: 'C',
   'image-offload': 'C',
+  'input-trigger': 'C',
   'job-controller': 'C',
   jobs: 'C',
   llm: 'C',
@@ -182,6 +189,7 @@ const ENTRY_TIER = {
   session: 'C',
   'session-checkpoint-policy': 'C',
   'session-controller': 'C',
+  'session-environment': 'C',
   'session-log-deepseek': 'B',
   'session-log-download': 'C',
   'session-persistence-jsonl': 'C',
@@ -189,6 +197,7 @@ const ENTRY_TIER = {
   'session-projection-cache': 'C',
   'session-query-sqlite': 'C',
   'session-reference': 'B',
+  'session-search-sqlite': 'B',
   'session-stats': 'C',
   'session-telemetry-otel': 'B',
   'session-title': 'C',
@@ -230,6 +239,7 @@ const ENTRY_TIER = {
   'ui-attachment': 'C',
   'ui-brand-official': 'C',
   'ui-chat': 'A',
+  'ui-code-viewer': 'C',
   'ui-commands': 'C',
   'ui-conversation': 'C',
   'ui-cordis': 'C',
@@ -275,7 +285,6 @@ const ENTRY_TIER = {
   'ui-tool': 'C',
   'ui-trajectory': 'C',
   'ui-user-questions': 'C',
-  'ui-workflow-run': 'C',
   'ui-workspace': 'C',
   'user-questions': 'C',
   web: 'A',
@@ -290,6 +299,7 @@ const ENTRY_TIER = {
   'workspace-changes': 'C',
   'workspace-controller': 'C',
   'workspace-files': 'C',
+  'worktree-ui': 'C',
 }
 
 /** Per-field tier overrides where a field is not the same tier as its entry. */
@@ -299,6 +309,27 @@ const FIELD_TIER = {
   'agent-preset-registry': { default: 'A', selectedDefault: 'A' },
   'agent-team': { disposalTimeoutMs: 'C', maxMessageBytes: 'C' },
   'attachment-local': { maxImageBytes: 'B', maxImagesPerMessage: 'B' },
+  'auxiliary-model': {
+    candidates: 'C',
+    model: 'A',
+    reasoningEffort: 'A',
+  },
+  'auxiliary-model-auto-review': {
+    model: 'A',
+    reasoningEffort: 'A',
+  },
+  'auxiliary-model-session-title': {
+    model: 'A',
+    reasoningEffort: 'A',
+  },
+  'auxiliary-model-timeline-report': {
+    model: 'A',
+    reasoningEffort: 'A',
+  },
+  'auxiliary-model-translation': {
+    model: 'A',
+    reasoningEffort: 'A',
+  },
   'bash-sandbox': {
     cwd: 'C',
     graceMs: 'C',
@@ -370,10 +401,34 @@ const FIELD_TIER = {
     environmentQueryTimeoutMillis: 'C',
     maxBytes: 'C',
   },
-  'session-query-sqlite': { openAt: 'B' },
   'session-reference': {
     maxReferenceBytes: 'C',
     referenceContextFraction: 'C',
+  },
+  'session-search-sqlite': {
+    activeSearchRefreshMs: 'C',
+    backgroundPauseMs: 'C',
+    buildSessions: 'C',
+    buildSliceMs: 'C',
+    busyTimeoutMs: 'C',
+    candidateDepth: 'C',
+    candidateLimit: 'C',
+    candidateWindow: 'C',
+    compressDocBytes: 'C',
+    defaultFields: 'C',
+    indexPath: 'C',
+    journalMode: 'C',
+    maxLimit: 'C',
+    maxLiveBufferEvents: 'C',
+    maxMessageBytes: 'C',
+    maxToolCallBytes: 'C',
+    maxToolResultBytes: 'C',
+    maxWarmupPauseMs: 'C',
+    queryWaitMs: 'C',
+    refreshIntervalMs: 'C',
+    warmupCooldownMultiplier: 'C',
+    warmupDelayMs: 'C',
+    weights: 'C',
   },
   'session-telemetry-otel': {
     exporter: 'C',
@@ -3341,20 +3396,20 @@ function validateGenerated(context, document) {
   }
 
   const entryCount = Object.keys(document.entries).length
-  if (entryCount < 211 || entryCount > 231) {
-    problems.push(`entry metadata count ${entryCount} outside expected 221±10`)
+  if (entryCount < 221 || entryCount > 241) {
+    problems.push(`entry metadata count ${entryCount} outside expected 231±10`)
   }
-  if (fieldCount < 512 || fieldCount > 592) {
+  if (fieldCount < 555 || fieldCount > 635) {
     problems.push(
-      `field count ${fieldCount} outside expected ~552 (0.3.0-rc.4 inventory minus nested)`
+      `field count ${fieldCount} outside expected ~595 (0.4.0-rc.1 inventory minus nested)`
     )
   }
 
   const { activeByProfileOs } = buildEntries(context, document.bundles)
   const desktopDarwin = activeByProfileOs.desktop.darwin.active.size
-  if (desktopDarwin !== 220) {
+  if (desktopDarwin !== 230) {
     problems.push(
-      `desktop/darwin active entry count ${desktopDarwin} != 220 (0.3.0-rc.4 baseline)`
+      `desktop/darwin active entry count ${desktopDarwin} != 230 (0.4.0-rc.1 baseline)`
     )
   }
   return { problems, fieldCount, entryCount, rowsWithDisabled, desktopDarwin }
@@ -3413,14 +3468,14 @@ function runCheck(context, options) {
   if (serializedExisting.includes('!!js'))
     problems.push('committed JSON still contains raw !!js')
   const entryIds = Object.keys(existing.entries ?? {})
-  if (entryIds.length < 211 || entryIds.length > 231) {
-    problems.push(`entries count ${entryIds.length} outside expected ~221`)
+  if (entryIds.length < 221 || entryIds.length > 241) {
+    problems.push(`entries count ${entryIds.length} outside expected ~231`)
   }
   let fieldCount = 0
   for (const entry of Object.values(existing.entries ?? {}))
     fieldCount += entry.fields?.length ?? 0
-  if (fieldCount < 512 || fieldCount > 592)
-    problems.push(`fields count ${fieldCount} outside expected ~552`)
+  if (fieldCount < 555 || fieldCount > 635)
+    problems.push(`fields count ${fieldCount} outside expected ~595`)
   for (const [bundleName, bundle] of Object.entries(existing.bundles ?? {})) {
     for (const row of bundle.entries ?? []) {
       if (!row.disabledByProfileOs) continue

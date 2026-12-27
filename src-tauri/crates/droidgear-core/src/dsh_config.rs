@@ -1,6 +1,6 @@
 //! Generic DeepSeek Harness profile configuration (`cordis.patch.yml`).
 //!
-//! DSH 0.3 has a single user-writable configuration layer per profile:
+//! DSH 0.4 has a single user-writable configuration layer per profile:
 //! `~/.dsh/profiles/<profile>/cordis.patch.yml`. It is a YAML sequence of
 //! loader patch rows (`- id: <entry>`, `name: <package>`, `config: {...}`,
 //! `disabled: true`). A row's `config` **replaces** the whole configuration
@@ -80,23 +80,23 @@ const PRESET_ONLY_ENTRIES: &[&str] = &[
     "tool-subagent-fork",
     "tool-todo",
     "tool-web",
-    "tool-workflow",
-    "workflow-ptc",
     "workspace-dependencies",
 ];
 
-/// Profile bundle packages retired by DSH 0.3 (removed by DSH on startup, or
-/// migrated into a built-in profile setting).
+/// Profile bundle packages retired by DSH 0.3 / 0.4 (removed by DSH on
+/// startup, or migrated into a built-in profile setting).
 const RETIRED_BUNDLES: &[&str] = &[
     "@deepseek-ai/dsh-experimental-schedule-bundle",
     "@deepseek-ai/dsh-experimental-agent-team-profile",
+    "@deepseek-ai/dsh-experimental-ralph-bundle",
     "@deepseek-ai/dsh-personalized-recommendations",
     "@deepseek-ai/dsh-deepseek-chat-import",
     "@deepseek-ai/dsh-cua-bundle",
     "@deepseek-ai/dsh-client-ui-rewind",
 ];
 
-/// Entry ids DSH 0.3 renamed (`exec-host` migration or equivalent).
+/// Entry ids DSH 0.3 / 0.4 renamed (`exec-host` / `exec-host-policy` migration
+/// or equivalent).
 const RENAMED_ENTRIES: &[(&str, &str)] = &[
     ("cua", "cua-macos"),
     ("environment", "exec-host"),
@@ -105,13 +105,14 @@ const RENAMED_ENTRIES: &[(&str, &str)] = &[
     ("environment-ssh-config", "exec-host-ssh-config"),
     ("forge-worktree", "worktree"),
     ("optional-forge-panel", "forge-panel"),
-    ("tool-environment", "tool-exec-host"),
+    ("tool-environment", "exec-host-policy"),
+    ("tool-exec-host", "exec-host-policy"),
     ("client-ui-environment", "client-ui-exec-host"),
     ("tool-executor-native", "tool-registry-native"),
     ("tool-executor-ptc", "tool-registry-ptc"),
 ];
 
-/// Entry ids DSH 0.3 removed.
+/// Entry ids DSH 0.3 / 0.4 removed.
 const REMOVED_ENTRIES: &[(&str, &str)] = &[
     (
         "tool-working-directory",
@@ -144,6 +145,22 @@ const REMOVED_ENTRIES: &[(&str, &str)] = &[
     (
         "ui-settings-plugins",
         "The Built-in plugins settings section was removed; remove this override.",
+    ),
+    (
+        "workflow-ptc",
+        "The workflow engine and tool were removed in DSH 0.4; use subagent tools instead and remove this override.",
+    ),
+    (
+        "tool-workflow",
+        "The workflow tool was removed in DSH 0.4; use subagent tools instead and remove this override.",
+    ),
+    (
+        "ui-workflow-run",
+        "The workflow run card was removed in DSH 0.4; remove this override.",
+    ),
+    (
+        "tool-ralph",
+        "The Ralph tool was removed in DSH 0.4; remove this override and the retired ralph bundle.",
     ),
 ];
 
@@ -1211,25 +1228,193 @@ fn build_warnings(
             .and_then(|object| object.get("enabled"))
             .and_then(JsonValue::as_bool)
             .unwrap_or(true);
-        let has_explicit_enabled = |config: &Option<JsonValue>| {
+        let block_system_input = entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .and_then(|object| object.get("blockSystemInput"))
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let has_explicit_key = |config: &Option<JsonValue>, key: &str| {
             config
                 .as_ref()
                 .and_then(JsonValue::as_object)
-                .map(|object| object.contains_key("enabled"))
+                .map(|object| object.contains_key(key))
                 .unwrap_or(false)
         };
-        if !entry.disabled
-            && enabled
-            && !has_explicit_enabled(&entry.profile_config)
-            && !has_explicit_enabled(&entry.home_config)
-        {
+        if !entry.disabled && enabled {
+            if !has_explicit_key(&entry.profile_config, "enabled")
+                && !has_explicit_key(&entry.home_config, "enabled")
+            {
+                warnings.push(DshMigrationWarning {
+                    code: "DSH_CONFIG_CUA_DEFAULT_ENABLED".to_string(),
+                    severity: "warning".to_string(),
+                    entry_id: Some(entry.id.clone()),
+                    message: "Computer use (ui-cua) is enabled by default in DSH 0.3.0-rc.3"
+                        .to_string(),
+                    hint: "Set ui-cua.enabled to false to keep Computer use off, or set it explicitly to true to confirm the new default."
+                        .to_string(),
+                });
+            }
+            if !block_system_input
+                && !has_explicit_key(&entry.profile_config, "blockSystemInput")
+                && !has_explicit_key(&entry.home_config, "blockSystemInput")
+            {
+                warnings.push(DshMigrationWarning {
+                    code: "DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT".to_string(),
+                    severity: "warning".to_string(),
+                    entry_id: Some(entry.id.clone()),
+                    message: "Computer use (ui-cua) allows system mouse and keyboard requests by default in DSH 0.4"
+                        .to_string(),
+                    hint: "Set ui-cua.blockSystemInput to true to keep blocking system input requests, or set it explicitly to false to confirm the new default."
+                        .to_string(),
+                });
+            }
+        }
+    }
+
+    if let Some(entry) = find("session-title-llm") {
+        let moved: Vec<&str> = entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .map(|object| {
+                ["provider", "model"]
+                    .into_iter()
+                    .filter(|field| object.contains_key(*field))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !moved.is_empty() {
             warnings.push(DshMigrationWarning {
-                code: "DSH_CONFIG_CUA_DEFAULT_ENABLED".to_string(),
+                code: "DSH_CONFIG_SESSION_TITLE_MODEL_MOVED".to_string(),
                 severity: "warning".to_string(),
                 entry_id: Some(entry.id.clone()),
-                message: "Computer use (ui-cua) is enabled by default in DSH 0.3.0-rc.3"
+                message: format!(
+                    "session-title-llm fields {} moved to auxiliary-model-session-title in DSH 0.4",
+                    moved.join(", ")
+                ),
+                hint: "Remove provider/model from session-title-llm and set auxiliary-model-session-title.model instead."
                     .to_string(),
-                hint: "Set ui-cua.enabled to false to keep Computer use off, or set it explicitly to true to confirm the new default."
+            });
+        }
+    }
+
+    if let Some(entry) = find("ptc-runtime") {
+        if let Some(object) = entry.config.as_ref().and_then(JsonValue::as_object) {
+            let mut present = Vec::new();
+            let mut has_rejected = false;
+            if let Some(val) = object.get("executionMode") {
+                present.push("executionMode");
+                if val != &json!("persistent-in-memory") {
+                    has_rejected = true;
+                }
+            }
+            if let Some(val) = object.get("scriptPersistence") {
+                present.push("scriptPersistence");
+                if val != &json!(false) {
+                    has_rejected = true;
+                }
+            }
+            if let Some(val) = object.get("replScoped") {
+                present.push("replScoped");
+                if val != &json!(true) {
+                    has_rejected = true;
+                }
+            }
+            if !present.is_empty() {
+                warnings.push(DshMigrationWarning {
+                    code: "DSH_CONFIG_PTC_LEGACY_FIELDS".to_string(),
+                    severity: if has_rejected { "error" } else { "warning" }.to_string(),
+                    entry_id: Some(entry.id.clone()),
+                    message: if has_rejected {
+                        format!(
+                            "ptc-runtime fields {} with non-default values are rejected by DSH 0.4",
+                            present.join(", ")
+                        )
+                    } else {
+                        format!(
+                            "ptc-runtime fields {} were removed in DSH 0.4 (former defaults are no-ops)",
+                            present.join(", ")
+                        )
+                    },
+                    hint: "Remove executionMode, scriptPersistence, and replScoped from ptc-runtime; scoped-repl is now the only execution mode."
+                        .to_string(),
+                });
+            }
+        }
+    }
+
+    if let Some(entry) = find("forge-panel") {
+        if entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .map(|object| object.contains_key("worktreePrefix"))
+            .unwrap_or(false)
+        {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_FORGE_WORKTREE_PREFIX".to_string(),
+                severity: "warning".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "forge-panel.worktreePrefix moved to worktree.namePrefix in DSH 0.4"
+                    .to_string(),
+                hint: "Move worktreePrefix to the worktree entry's namePrefix field and remove it from forge-panel."
+                    .to_string(),
+            });
+        }
+    }
+
+    if let Some(entry) = find("ui-sidebar-documentpreview") {
+        if entry
+            .config
+            .as_ref()
+            .and_then(JsonValue::as_object)
+            .map(|object| object.contains_key("newFilePreview"))
+            .unwrap_or(false)
+        {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_NEW_FILE_PREVIEW_REMOVED".to_string(),
+                severity: "info".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "ui-sidebar-documentpreview.newFilePreview no longer has an effect in DSH 0.4"
+                    .to_string(),
+                hint: "Code previews always open in the read-only CodeMirror viewer now; remove newFilePreview."
+                    .to_string(),
+            });
+        }
+    }
+
+    if let Some(entry) = find("session-query-sqlite") {
+        let explicit_open_at = entry
+            .home_config
+            .as_ref()
+            .or(entry.profile_config.as_ref())
+            .and_then(JsonValue::as_object)
+            .and_then(|object| object.get("openAt"))
+            .and_then(JsonValue::as_str);
+        if matches!(explicit_open_at, Some(value) if value != "never") {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_SESSION_QUERY_OPEN_AT".to_string(),
+                severity: "info".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "session-query-sqlite.openAt no longer affects Session content search in DSH 0.4"
+                    .to_string(),
+                hint: "Session content search moved to session-search-sqlite; remove openAt from session-query-sqlite."
+                    .to_string(),
+            });
+        }
+    }
+
+    for entry in entries {
+        if entry_has_compaction_retries(entry) {
+            warnings.push(DshMigrationWarning {
+                code: "DSH_CONFIG_COMPACTION_RETRIES_REMOVED".to_string(),
+                severity: "error".to_string(),
+                entry_id: Some(entry.id.clone()),
+                message: "compaction-basic.compactionRetries was removed in DSH 0.4 and fails plugin load"
+                    .to_string(),
+                hint: "Delete compactionRetries from compaction-basic (and any modelPolicies entries); compaction now summarizes once per check."
                     .to_string(),
             });
         }
@@ -1247,7 +1432,7 @@ fn build_warnings(
                 code: "DSH_CONFIG_RENAMED_ENTRY".to_string(),
                 severity: "warning".to_string(),
                 entry_id: Some(entry.id.clone()),
-                message: format!("Entry `{old}` was renamed to `{new}` in DSH 0.3"),
+                message: format!("Entry `{old}` was renamed to `{new}` in DSH"),
                 hint: format!(
                     "Move this override to the `{new}` entry and remove `{old}` from the profile patch."
                 ),
@@ -1262,7 +1447,7 @@ fn build_warnings(
                 code: "DSH_CONFIG_REMOVED_ENTRY".to_string(),
                 severity: "warning".to_string(),
                 entry_id: Some(entry.id.clone()),
-                message: format!("Entry `{removed}` was removed in DSH 0.3"),
+                message: format!("Entry `{removed}` was removed in DSH"),
                 hint: (*hint).to_string(),
             });
         }
@@ -1275,8 +1460,8 @@ fn build_warnings(
                 code: "DSH_CONFIG_RETIRED_BUNDLE".to_string(),
                 severity: "warning".to_string(),
                 entry_id: None,
-                message: format!("Profile bundle `{bundle}` is retired in DSH 0.3"),
-                hint: "Start DSH 0.3 once to migrate this profile's bundle list, or remove the bundle from package.json."
+                message: format!("Profile bundle `{bundle}` is retired in DSH"),
+                hint: "Start DSH once to migrate this profile's bundle list, or remove the bundle from package.json."
                     .to_string(),
             });
         } else if !schema.bundles.contains_key(bundle) {
@@ -1292,6 +1477,67 @@ fn build_warnings(
     }
 
     warnings
+}
+
+fn config_has_compaction_retries(config: &JsonValue) -> bool {
+    let Some(object) = config.as_object() else {
+        return false;
+    };
+    if object.contains_key("compactionRetries") {
+        return true;
+    }
+    object
+        .get("modelPolicies")
+        .and_then(JsonValue::as_array)
+        .map(|policies| {
+            policies.iter().any(|policy| {
+                policy
+                    .as_object()
+                    .map(|policy| policy.contains_key("compactionRetries"))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn plugins_have_compaction_retries(plugins: &[JsonValue]) -> bool {
+    for item in plugins {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        let is_compaction = object.get("id").and_then(JsonValue::as_str)
+            == Some("compaction-basic")
+            || object.get("name").and_then(JsonValue::as_str)
+                == Some("@deepseek-ai/dsh-compaction-basic");
+        if let Some(config) = object.get("config") {
+            if is_compaction && config_has_compaction_retries(config) {
+                return true;
+            }
+            if let Some(nested) = config.as_array() {
+                if plugins_have_compaction_retries(nested) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn entry_has_compaction_retries(entry: &ComposedEntry) -> bool {
+    let Some(config) = entry.config.as_ref() else {
+        return false;
+    };
+    if entry.id == "compaction-basic" {
+        return config_has_compaction_retries(config);
+    }
+    if entry.id.starts_with("preset-") {
+        return config
+            .get("plugins")
+            .and_then(JsonValue::as_array)
+            .map(|plugins| plugins_have_compaction_retries(plugins))
+            .unwrap_or(false);
+    }
+    false
 }
 
 /// Content hash used by the UI for optimistic concurrency.
@@ -1868,6 +2114,74 @@ fn validate_config(entry_id: &str, config: &JsonValue, schema: &SchemaDoc) -> Re
             _ => {}
         }
     }
+    validate_auxiliary_model_config(entry_id, object)?;
+    Ok(())
+}
+
+fn validate_auxiliary_model_route(value: &JsonValue) -> Result<(), String> {
+    let Some(object) = value.as_object() else {
+        return Err(
+            "Field 'model' must be a valid keyword or { provider, model } route".to_string(),
+        );
+    };
+    let valid_provider = object
+        .get("provider")
+        .and_then(JsonValue::as_str)
+        .map(|provider| !provider.trim().is_empty())
+        .unwrap_or(false);
+    let valid_model = object
+        .get("model")
+        .and_then(JsonValue::as_str)
+        .map(|model| !model.trim().is_empty())
+        .unwrap_or(false);
+    if !valid_provider || !valid_model || object.len() != 2 {
+        return Err(
+            "Field 'model' route must have non-empty string 'provider' and 'model' keys"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn validate_auxiliary_model_config(
+    entry_id: &str,
+    object: &JsonMap<String, JsonValue>,
+) -> Result<(), String> {
+    let is_shared = entry_id == "auxiliary-model";
+    let is_slot = entry_id.starts_with("auxiliary-model-");
+    if !is_shared && !is_slot {
+        return Ok(());
+    }
+    if let Some(model) = object.get("model") {
+        if !model.is_null() && !is_js_marker(model) {
+            match model.as_str() {
+                Some("automatic") if is_shared => {}
+                Some("auxiliary" | "primary") if is_slot => {}
+                Some(other) => {
+                    let expected = if is_shared {
+                        "'automatic' or { provider, model }"
+                    } else {
+                        "'auxiliary', 'primary', or { provider, model }"
+                    };
+                    return Err(format!(
+                        "Field 'model' value '{other}' is invalid; expected {expected}"
+                    ));
+                }
+                None => validate_auxiliary_model_route(model)?,
+            }
+        }
+    }
+    if let Some(effort) = object.get("reasoningEffort") {
+        if !effort.is_null()
+            && !is_js_marker(effort)
+            && effort
+                .as_str()
+                .map(|value| value.trim().is_empty())
+                .unwrap_or(true)
+        {
+            return Err("Field 'reasoningEffort' must be a non-empty string".to_string());
+        }
+    }
     Ok(())
 }
 
@@ -2165,14 +2479,86 @@ mod tests {
                 package: "@deepseek-ai/dsh-cua".to_string(),
                 tier: "B".to_string(),
                 description: "Computer use".to_string(),
-                fields: vec![field(
-                    "enabled",
-                    "boolean",
-                    Some(json!(true)),
-                    true,
-                    false,
-                    &[],
-                )],
+                fields: vec![
+                    field("enabled", "boolean", Some(json!(true)), true, false, &[]),
+                    field(
+                        "blockSystemInput",
+                        "boolean",
+                        Some(json!(false)),
+                        true,
+                        false,
+                        &[],
+                    ),
+                ],
+            },
+        );
+        entries.insert(
+            "auxiliary-model".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-auxiliary-model".to_string(),
+                tier: "A".to_string(),
+                description: "Shared auxiliary model".to_string(),
+                fields: vec![
+                    field("model", "json", Some(json!("automatic")), true, false, &[]),
+                    field("reasoningEffort", "string", None, true, false, &[]),
+                ],
+            },
+        );
+        entries.insert(
+            "auxiliary-model-session-title".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-auxiliary-model".to_string(),
+                tier: "B".to_string(),
+                description: "Session title auxiliary model".to_string(),
+                fields: vec![
+                    field("model", "json", None, true, false, &[]),
+                    field("reasoningEffort", "string", None, true, false, &[]),
+                ],
+            },
+        );
+        entries.insert(
+            "session-title-llm".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-session-title-first-prompt-llm".to_string(),
+                tier: "B".to_string(),
+                description: "Session title LLM".to_string(),
+                fields: vec![],
+            },
+        );
+        entries.insert(
+            "ptc-runtime".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-ptc-runtime-node".to_string(),
+                tier: "C".to_string(),
+                description: "PTC runtime".to_string(),
+                fields: vec![],
+            },
+        );
+        entries.insert(
+            "forge-panel".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-experimental-client-ui-forge".to_string(),
+                tier: "C".to_string(),
+                description: "Forge panel".to_string(),
+                fields: vec![],
+            },
+        );
+        entries.insert(
+            "ui-sidebar-documentpreview".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-client-ui-sidebar-documentpreview".to_string(),
+                tier: "C".to_string(),
+                description: "Document preview".to_string(),
+                fields: vec![],
+            },
+        );
+        entries.insert(
+            "session-query-sqlite".to_string(),
+            SchemaEntry {
+                package: "@deepseek-ai/dsh-session-query-sqlite".to_string(),
+                tier: "C".to_string(),
+                description: "Session query".to_string(),
+                fields: vec![],
             },
         );
 
@@ -2182,6 +2568,36 @@ mod tests {
                     "agent-default-model",
                     "@deepseek-ai/dsh-agent-default-model",
                     None,
+                    None,
+                ),
+                row(
+                    "auxiliary-model",
+                    "@deepseek-ai/dsh-auxiliary-model",
+                    None,
+                    None,
+                ),
+                row(
+                    "auxiliary-model-session-title",
+                    "@deepseek-ai/dsh-auxiliary-model/slot",
+                    None,
+                    None,
+                ),
+                row(
+                    "session-title-llm",
+                    "@deepseek-ai/dsh-session-title-first-prompt-llm",
+                    None,
+                    None,
+                ),
+                row(
+                    "ptc-runtime",
+                    "@deepseek-ai/dsh-ptc-runtime-node",
+                    None,
+                    None,
+                ),
+                row(
+                    "session-query-sqlite",
+                    "@deepseek-ai/dsh-session-query-sqlite",
+                    Some(json!({"path": ":memory:", "openAt": "never"})),
                     None,
                 ),
                 row(
@@ -2215,10 +2631,16 @@ mod tests {
                 row(
                     "compaction-basic",
                     "@deepseek-ai/dsh-compaction-basic",
-                    Some(json!({"thresholdRatio": 0.8})),
+                    Some(json!({"thresholdRatio": 0.9})),
                     Some(true),
                 ),
                 row("ui-cua", "@deepseek-ai/dsh-cua", None, None),
+                row(
+                    "ui-sidebar-documentpreview",
+                    "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+                    None,
+                    None,
+                ),
             ],
         };
         web_app.entries[1].config = None;
@@ -2228,7 +2650,7 @@ mod tests {
         bundles.insert("@deepseek-ai/dsh-web-app".to_string(), web_app);
         SchemaDoc {
             schema_version: 1,
-            dsh_version: "0.3.0-rc.4".to_string(),
+            dsh_version: "0.4.0-rc.1".to_string(),
             bundles,
             entries,
         }
@@ -2676,6 +3098,10 @@ mod tests {
             codes.contains(&"DSH_CONFIG_CUA_DEFAULT_ENABLED"),
             "{codes:?}"
         );
+        assert!(
+            codes.contains(&"DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT"),
+            "{codes:?}"
+        );
 
         write_patch(home, "- id: ui-cua\n  config:\n    enabled: false\n");
         let snapshot =
@@ -2684,14 +3110,175 @@ mod tests {
             .warnings
             .iter()
             .any(|warning| warning.code == "DSH_CONFIG_CUA_DEFAULT_ENABLED"));
+        assert!(!snapshot
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT"));
 
-        write_patch(home, "- id: ui-cua\n  config:\n    enabled: true\n");
+        write_patch(
+            home,
+            "- id: ui-cua\n  config:\n    enabled: true\n    blockSystemInput: true\n",
+        );
         let snapshot =
             read_dsh_config_snapshot_with_schema(home, None, &test_schema()).expect("snapshot");
         assert!(!snapshot
             .warnings
             .iter()
             .any(|warning| warning.code == "DSH_CONFIG_CUA_DEFAULT_ENABLED"));
+        assert!(!snapshot
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT"));
+    }
+
+    #[test]
+    fn reports_dsh_04_migration_warnings() {
+        let temp = TempDir::new().expect("temp");
+        let home = desktop_home(&temp);
+        let manifest = json!({
+            "name": "dsh-profile-desktop",
+            "private": true,
+            "dsh": {
+                "profile": {
+                    "bundles": [
+                        "@deepseek-ai/dsh-base",
+                        "@deepseek-ai/dsh-web-app",
+                        "@deepseek-ai/dsh-experimental-ralph-bundle"
+                    ]
+                }
+            }
+        });
+        fs::write(
+            dsh_profile_dir_for_home(home, "desktop").join("package.json"),
+            serde_json::to_string_pretty(&manifest).expect("manifest"),
+        )
+        .expect("write manifest");
+        write_patch(
+            home,
+            "\
+- id: session-title-llm
+  config:
+    provider: deepseek-official
+    model: deepseek-flash
+- id: ptc-runtime
+  config:
+    executionMode: per-call
+- id: forge-panel
+  config:
+    worktreePrefix: team-
+- id: ui-sidebar-documentpreview
+  config:
+    newFilePreview: true
+- id: session-query-sqlite
+  config:
+    openAt: first-search
+- id: compaction-basic
+  config:
+    compactionRetries: 2
+- id: tool-exec-host
+  config: {}
+- id: workflow-ptc
+  config: {}
+",
+        );
+        let snapshot =
+            read_dsh_config_snapshot_with_schema(home, None, &test_schema()).expect("snapshot");
+        let codes: Vec<_> = snapshot
+            .warnings
+            .iter()
+            .map(|warning| warning.code.as_str())
+            .collect();
+        assert!(
+            codes.contains(&"DSH_CONFIG_SESSION_TITLE_MODEL_MOVED"),
+            "{codes:?}"
+        );
+        assert!(codes.contains(&"DSH_CONFIG_PTC_LEGACY_FIELDS"), "{codes:?}");
+        let ptc_warning = snapshot
+            .warnings
+            .iter()
+            .find(|warning| warning.code == "DSH_CONFIG_PTC_LEGACY_FIELDS")
+            .expect("ptc warning");
+        assert_eq!(ptc_warning.severity, "error");
+        assert!(
+            codes.contains(&"DSH_CONFIG_FORGE_WORKTREE_PREFIX"),
+            "{codes:?}"
+        );
+        assert!(
+            codes.contains(&"DSH_CONFIG_NEW_FILE_PREVIEW_REMOVED"),
+            "{codes:?}"
+        );
+        assert!(
+            codes.contains(&"DSH_CONFIG_SESSION_QUERY_OPEN_AT"),
+            "{codes:?}"
+        );
+        assert!(
+            codes.contains(&"DSH_CONFIG_COMPACTION_RETRIES_REMOVED"),
+            "{codes:?}"
+        );
+        assert!(codes.contains(&"DSH_CONFIG_RENAMED_ENTRY"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_REMOVED_ENTRY"), "{codes:?}");
+        assert!(codes.contains(&"DSH_CONFIG_RETIRED_BUNDLE"), "{codes:?}");
+    }
+
+    #[test]
+    fn validates_auxiliary_model_config() {
+        let temp = TempDir::new().expect("temp");
+        let home = desktop_home(&temp);
+        write_patch(home, "[]\n");
+        let schema = test_schema();
+
+        save_dsh_config_entry_with_schema(
+            home,
+            Some("desktop".to_string()),
+            "auxiliary-model",
+            Some(json!({"model": "automatic", "reasoningEffort": "low"})),
+            None,
+            &schema,
+        )
+        .expect("automatic shared auxiliary model");
+
+        save_dsh_config_entry_with_schema(
+            home,
+            Some("desktop".to_string()),
+            "auxiliary-model-session-title",
+            Some(json!({"model": {"provider": "deepseek-official", "model": "deepseek-flash"}, "reasoningEffort": "off"})),
+            None,
+            &schema,
+        )
+        .expect("exact slot auxiliary model");
+
+        let invalid_shared = save_dsh_config_entry_with_schema(
+            home,
+            Some("desktop".to_string()),
+            "auxiliary-model",
+            Some(json!({"model": "primary"})),
+            None,
+            &schema,
+        )
+        .expect_err("shared auxiliary model rejects primary");
+        assert!(invalid_shared.contains("automatic"), "{invalid_shared}");
+
+        let invalid_slot = save_dsh_config_entry_with_schema(
+            home,
+            Some("desktop".to_string()),
+            "auxiliary-model-session-title",
+            Some(json!({"model": "automatic"})),
+            None,
+            &schema,
+        )
+        .expect_err("slot rejects automatic");
+        assert!(invalid_slot.contains("auxiliary"), "{invalid_slot}");
+
+        let invalid_route = save_dsh_config_entry_with_schema(
+            home,
+            Some("desktop".to_string()),
+            "auxiliary-model",
+            Some(json!({"model": {"provider": "deepseek-official"}})),
+            None,
+            &schema,
+        )
+        .expect_err("incomplete route fails");
+        assert!(invalid_route.contains("provider"), "{invalid_route}");
     }
 
     #[test]
@@ -2723,7 +3310,7 @@ mod tests {
     #[test]
     fn embedded_schema_covers_the_shipped_bundles() {
         let schema = schema();
-        assert_eq!(schema.dsh_version, "0.3.0-rc.4");
+        assert_eq!(schema.dsh_version, "0.4.0-rc.1");
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-base"));
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-web-app"));
         assert!(schema.bundles.contains_key("@deepseek-ai/dsh-desktop-host"));
@@ -2731,7 +3318,7 @@ mod tests {
             .bundles
             .contains_key("@deepseek-ai/dsh-subagent-claude-code"));
         assert!(
-            schema.entries.len() >= 60,
+            schema.entries.len() >= 220,
             "expected the full DSH config catalog, got {} entries",
             schema.entries.len()
         );
@@ -2768,10 +3355,43 @@ mod tests {
             .find(|field| field.name == "enabled")
             .expect("ui-cua.enabled schema");
         assert_eq!(cua_enabled.default, Some(json!(true)));
-        assert!(cua
+        let cua_block_input = cua
             .fields
             .iter()
-            .any(|field| field.name == "blockSystemInput"));
+            .find(|field| field.name == "blockSystemInput")
+            .expect("ui-cua.blockSystemInput schema");
+        assert_eq!(cua_block_input.default, Some(json!(false)));
+        let aux = schema
+            .entries
+            .get("auxiliary-model")
+            .expect("auxiliary-model schema");
+        assert!(aux
+            .fields
+            .iter()
+            .any(|field| field.name == "model" && field.volatile));
+        assert!(schema.entries.contains_key("auxiliary-model-session-title"));
+        let title_llm = schema
+            .entries
+            .get("session-title-llm")
+            .expect("session-title-llm schema");
+        assert!(title_llm
+            .fields
+            .iter()
+            .all(|field| field.name != "provider" && field.name != "model"));
+        let session_search = schema
+            .entries
+            .get("session-search-sqlite")
+            .expect("session-search-sqlite schema");
+        assert!(session_search
+            .fields
+            .iter()
+            .any(|field| field.name == "warmup"));
+        assert!(!schema.entries.contains_key("ui-workflow-run"));
+        let agent_team = schema.entries.get("agent-team").expect("agent-team schema");
+        assert!(agent_team
+            .fields
+            .iter()
+            .any(|field| field.name == "defaultEnabled" && field.volatile));
         let working_directory_context = schema
             .entries
             .get("working-directory-context")

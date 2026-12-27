@@ -131,7 +131,7 @@ describe('DshOfficialDeepseekCard', () => {
 
     expect(
       screen.getByText(
-        'The reference may contain only letters, digits, underscores, and hyphens.'
+        'The reference must be a POSIX identifier (start with a letter or underscore, followed by letters, digits, or underscores).'
       )
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()

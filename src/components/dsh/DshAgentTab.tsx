@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDshStore } from '@/store/dsh-store'
 import type { DshConfigEntryView } from '@/lib/bindings'
@@ -6,7 +6,9 @@ import {
   EntrySettingsCard,
   type FieldOverride,
 } from './config/EntrySettingsCard'
+import { DshAuxiliaryModelsCard } from './DshAuxiliaryModelsCard'
 import {
+  AUXILIARY_MODEL_ENTRY_IDS,
   collectModelOptions,
   collectProviderOptions,
 } from './dsh-agent-candidates'
@@ -135,8 +137,14 @@ export function DshAgentTab() {
   const entries = AGENT_ENTRIES.map(entryId =>
     findEntry(snapshot, entryId)
   ).filter((entry): entry is DshConfigEntryView => entry !== undefined)
+  const hasAuxiliaryEntries = AUXILIARY_MODEL_ENTRY_IDS.some(
+    entryId => findEntry(snapshot, entryId) !== undefined
+  )
+  const hasDefaultModelEntry = entries.some(
+    entry => entry.id === 'agent-default-model'
+  )
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && !hasAuxiliaryEntries) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
         {t('dsh.config.noEntries')}
@@ -164,21 +172,28 @@ export function DshAgentTab() {
 
   return (
     <div className="space-y-4">
+      {!hasDefaultModelEntry && hasAuxiliaryEntries ? (
+        <DshAuxiliaryModelsCard />
+      ) : null}
       {entries.map(entry => {
         const spec = fieldSpec(entry.id)
         return (
-          <EntrySettingsCard
-            key={entry.id}
-            entry={entry}
-            fields={spec.fields}
-            labels={spec.labels}
-            hints={spec.hints}
-            fieldOverrides={fieldOverrides(entry)}
-            editableTiers={['A', 'B', 'C']}
-            optionLabel={optionLabel}
-            saving={savingEntryId === entry.id}
-            onSave={config => saveEntry(entry.id, config)}
-          />
+          <Fragment key={entry.id}>
+            <EntrySettingsCard
+              entry={entry}
+              fields={spec.fields}
+              labels={spec.labels}
+              hints={spec.hints}
+              fieldOverrides={fieldOverrides(entry)}
+              editableTiers={['A', 'B', 'C']}
+              optionLabel={optionLabel}
+              saving={savingEntryId === entry.id}
+              onSave={config => saveEntry(entry.id, config)}
+            />
+            {entry.id === 'agent-default-model' && hasAuxiliaryEntries ? (
+              <DshAuxiliaryModelsCard />
+            ) : null}
+          </Fragment>
         )
       })}
     </div>

@@ -2224,8 +2224,8 @@ fn dsh_config_snapshot(
     warnings: Vec<droidgear_core::dsh_config::DshMigrationWarning>,
 ) -> droidgear_core::dsh_config::DshConfigSnapshot {
     droidgear_core::dsh_config::DshConfigSnapshot {
-        schema_version: "0.3.0-rc.4".to_string(),
-        installed_version: Some("0.3.0-rc.4".to_string()),
+        schema_version: "0.4.0-rc.1".to_string(),
+        installed_version: Some("0.4.0-rc.1".to_string()),
         profile: Some("desktop".to_string()),
         profile_patch_path: "/tmp/home/.dsh/profiles/desktop/cordis.patch.yml".to_string(),
         home_patch_path: "/tmp/home/.dsh/cordis.patch.yml".to_string(),
@@ -2374,8 +2374,8 @@ fn dsh_config_renders_header_tiered_entries_and_warnings() {
     for visible in [
         "Dsh Config",
         "Profile: desktop",
-        "Schema: 0.3.0-rc.4",
-        "Installed: 0.3.0-rc.4",
+        "Schema: 0.4.0-rc.1",
+        "Installed: 0.4.0-rc.1",
         "Profile patch: /tmp/home/.dsh/profiles/desktop/cordis.patch.yml",
         "Patch hash: 0123456789abcdef",
         "Warnings (3)",
@@ -2998,6 +2998,10 @@ fn dsh_provider_derived_api_key_env_sanitizes_hyphens() {
         super::keys_dsh::dsh_default_api_key_env("my-route"),
         "MY_ROUTE_API_KEY"
     );
+    assert_eq!(
+        super::keys_dsh::dsh_default_api_key_env("302ai"),
+        "_302AI_API_KEY"
+    );
     let temp = TempDir::new().unwrap();
     dsh_config_write_profile(temp.path(), "[]\n");
     let mut app = dsh_provider_create_app(temp.path());
@@ -3012,6 +3016,87 @@ fn dsh_provider_derived_api_key_env_sanitizes_hyphens() {
         Some("MY_ROUTE_2_API_KEY")
     );
     assert!(dsh_patch_text(temp.path()).contains("apiKeyEnv: MY_ROUTE_2_API_KEY"));
+}
+
+#[test]
+fn dsh_config_auxiliary_model_fields_select_keywords_routes_and_effort() {
+    let temp = TempDir::new().unwrap();
+    let dir = temp.path().join(".dsh/profiles/desktop");
+    std::fs::create_dir_all(&dir).unwrap();
+    write_file(
+        &dir.join("package.json"),
+        r#"{"name":"dsh-profile-desktop","private":true,"dsh":{"profile":{"bundles":["@deepseek-ai/dsh-base","@deepseek-ai/dsh-web-app"]}}}"#,
+    );
+    write_file(&dir.join("cordis.yml"), "[]\n");
+    write_file(&dir.join("cordis.patch.yml"), "[]\n");
+    let mut app = app::App::new(temp.path().to_path_buf());
+    app.dsh_active_profile = Some("desktop".to_string());
+    app.screen = app::Screen::DshConfig;
+    super::refresh::request_dsh_config_refresh(&mut app);
+    wait_dsh_config(&mut app);
+
+    let ordered = app.dsh_config_ordered_entries();
+    let title_index = ordered
+        .iter()
+        .position(|entry| entry.id == "auxiliary-model-session-title")
+        .expect("auxiliary-model-session-title in snapshot");
+    app.dsh_config_index = title_index;
+    app.dsh_config_expanded
+        .insert("auxiliary-model-session-title".to_string());
+    app.dsh_config_focus = app::DshConfigFocus::Fields;
+    app.dsh_config_field_index = 0; // model
+
+    super::keys_dsh_config::handle_dsh_config_key(&mut app, KeyCode::Enter);
+    let (action, options) = match app.modal.take() {
+        Some(app::Modal::Select {
+            action, options, ..
+        }) => (action, options),
+        other => panic!("expected Select modal for auxiliary-model, got {other:?}"),
+    };
+    assert!(options.contains(&"auxiliary".to_string()), "{options:?}");
+    assert!(options.contains(&"primary".to_string()), "{options:?}");
+    assert!(
+        options.contains(&"deepseek-official/deepseek-flash".to_string()),
+        "{options:?}"
+    );
+
+    let route_index = options
+        .iter()
+        .position(|option| option == "deepseek-official/deepseek-flash")
+        .unwrap();
+    super::modal::run_select_action(
+        &mut app,
+        action,
+        route_index,
+        Some("deepseek-official/deepseek-flash".to_string()),
+    )
+    .unwrap();
+    wait_dsh_config(&mut app);
+
+    let patch = dsh_patch_text(temp.path());
+    assert!(patch.contains("auxiliary-model-session-title"), "{patch}");
+    assert!(patch.contains("provider: deepseek-official"), "{patch}");
+    assert!(patch.contains("model: deepseek-flash"), "{patch}");
+
+    // Also edit reasoningEffort via Select modal.
+    app.dsh_config_field_index = 1;
+    super::keys_dsh_config::handle_dsh_config_key(&mut app, KeyCode::Enter);
+    let (action, options) = match app.modal.take() {
+        Some(app::Modal::Select {
+            action, options, ..
+        }) => (action, options),
+        other => panic!("expected Select modal for reasoningEffort, got {other:?}"),
+    };
+    assert!(options.contains(&"off".to_string()), "{options:?}");
+    let off_index = options.iter().position(|option| option == "off").unwrap();
+    super::modal::run_select_action(&mut app, action, off_index, Some("off".to_string())).unwrap();
+    wait_dsh_config(&mut app);
+
+    let patch = dsh_patch_text(temp.path());
+    assert!(
+        patch.contains("reasoningEffort: 'off'") || patch.contains("reasoningEffort: off"),
+        "{patch}"
+    );
 }
 
 // --- DSH official DeepSeek API key (task-16) ---

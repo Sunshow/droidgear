@@ -1026,14 +1026,23 @@ pub fn dsh_credentials_path_for_home(home_dir: &Path) -> PathBuf {
 /// The credentials document layout understood by this build (mirrors DSH).
 const CREDENTIALS_VERSION: u32 = 1;
 
+/// Mirror DSH's `REF_PATTERN` (`/^[A-Za-z_][A-Za-z0-9_]*$/`): DSH 0.4 marks
+/// `credentials` as required at startup and rejects any `.credentials.yaml`
+/// `refs` entry whose name is not a POSIX shell identifier.
 fn validate_credential_name(name: &str) -> Result<(), String> {
-    let ok = name
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    if ok && !name.is_empty() {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Err("Invalid credential env var name".to_string());
+    };
+    let first_ok = first.is_ascii_alphabetic() || first == '_';
+    let rest_ok = chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if first_ok && rest_ok {
         Ok(())
     } else {
-        Err("Invalid credential env var name".to_string())
+        Err(
+            "Invalid credential env var name: must match ^[A-Za-z_][A-Za-z0-9_]*$ (POSIX identifier)"
+                .to_string(),
+        )
     }
 }
 
@@ -1074,7 +1083,7 @@ fn read_credentials_yaml_for_home(home_dir: &Path) -> Result<YamlValue, String> 
 }
 
 /// Write the credentials document with owner-only permissions (0600) and an
-/// atomic temp-file + rename, so the format DSH expects is never violated.
+/// atomic unique temp-file + rename, so the format DSH expects is never violated.
 fn write_credentials_yaml_for_home(home_dir: &Path, value: &YamlValue) -> Result<(), String> {
     let path = dsh_credentials_path_for_home(home_dir);
     let dir = dsh_config_dir_for_home(home_dir);
@@ -1085,25 +1094,7 @@ fn write_credentials_yaml_for_home(home_dir: &Path, value: &YamlValue) -> Result
     let yaml_str = serde_norway::to_string(value)
         .map_err(|e| format!("Failed to serialize Dsh credentials: {e}"))?;
 
-    let temp_path = path.with_extension("tmp");
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    std::io::Write::write_all(
-        &mut options
-            .open(&temp_path)
-            .map_err(|e| format!("Failed to create credentials temp file: {e}"))?,
-        yaml_str.as_bytes(),
-    )
-    .map_err(|e| format!("Failed to write credentials temp file: {e}"))?;
-    std::fs::rename(&temp_path, &path).map_err(|e| {
-        let _ = std::fs::remove_file(&temp_path);
-        format!("Failed to finalize credentials file: {e}")
-    })
+    storage::atomic_write_private(&path, yaml_str.as_bytes())
 }
 
 /// Read `~/.dsh/.credentials.yaml` (version + refs map).
@@ -1156,7 +1147,13 @@ pub fn save_dsh_credential_ref_for_home(
     value: &str,
 ) -> Result<(), String> {
     let name = name.trim();
-    validate_credential_name(name)?;
+    if value.trim().is_empty() {
+        if name.is_empty() {
+            return Err("Invalid credential env var name".to_string());
+        }
+    } else {
+        validate_credential_name(name)?;
+    }
 
     let mut root = read_credentials_yaml_for_home(home_dir)?;
     let root_map = root
@@ -1195,7 +1192,9 @@ pub fn save_dsh_credential_ref_for_home(
 /// Remove one `refs` entry from `~/.dsh/.credentials.yaml`.
 pub fn delete_dsh_credential_ref_for_home(home_dir: &Path, name: &str) -> Result<(), String> {
     let name = name.trim();
-    validate_credential_name(name)?;
+    if name.is_empty() {
+        return Err("Invalid credential env var name".to_string());
+    }
 
     let mut root = read_credentials_yaml_for_home(home_dir)?;
     let root_map = root
@@ -2212,9 +2211,28 @@ records:
     #[test]
     fn test_validate_credential_name() {
         assert!(validate_credential_name("OPENAI_API_KEY").is_ok());
-        assert!(validate_credential_name("DEEPSEEK-API-KEY").is_ok());
+        assert!(validate_credential_name("_302AI_API_KEY").is_ok());
+        assert!(validate_credential_name("DEEPSEEK-API-KEY").is_err());
+        assert!(validate_credential_name("302AI_API_KEY").is_err());
         assert!(validate_credential_name("").is_err());
         assert!(validate_credential_name("has space").is_err());
+    }
+
+    #[test]
+    fn test_delete_credential_ref_allows_cleaning_invalid_legacy_name() {
+        let temp = TempDir::new().unwrap();
+        std::fs::create_dir_all(dsh_config_dir_for_home(home(&temp))).unwrap();
+        std::fs::write(
+            dsh_credentials_path_for_home(home(&temp)),
+            "version: 1\nrefs:\n  BAD-NAME: sk-old\n  GOOD_KEY: sk-keep\n",
+        )
+        .unwrap();
+
+        delete_dsh_credential_ref_for_home(home(&temp), "BAD-NAME").unwrap();
+
+        let credentials = read_dsh_credentials_for_home(home(&temp)).unwrap();
+        assert!(!credentials.refs.contains_key("BAD-NAME"));
+        assert_eq!(credentials.refs["GOOD_KEY"], "sk-keep");
     }
 
     #[test]

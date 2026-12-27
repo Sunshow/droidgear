@@ -51,6 +51,20 @@ export function DshOverviewTab() {
         return t('dsh.warning.DSH_CONFIG_AGENT_LOOP_AGENTS.title')
       case 'DSH_CONFIG_CUA_DEFAULT_ENABLED':
         return t('dsh.warning.DSH_CONFIG_CUA_DEFAULT_ENABLED.title')
+      case 'DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT':
+        return t('dsh.warning.DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT.title')
+      case 'DSH_CONFIG_SESSION_TITLE_MODEL_MOVED':
+        return t('dsh.warning.DSH_CONFIG_SESSION_TITLE_MODEL_MOVED.title')
+      case 'DSH_CONFIG_PTC_LEGACY_FIELDS':
+        return t('dsh.warning.DSH_CONFIG_PTC_LEGACY_FIELDS.title')
+      case 'DSH_CONFIG_FORGE_WORKTREE_PREFIX':
+        return t('dsh.warning.DSH_CONFIG_FORGE_WORKTREE_PREFIX.title')
+      case 'DSH_CONFIG_NEW_FILE_PREVIEW_REMOVED':
+        return t('dsh.warning.DSH_CONFIG_NEW_FILE_PREVIEW_REMOVED.title')
+      case 'DSH_CONFIG_SESSION_QUERY_OPEN_AT':
+        return t('dsh.warning.DSH_CONFIG_SESSION_QUERY_OPEN_AT.title')
+      case 'DSH_CONFIG_COMPACTION_RETRIES_REMOVED':
+        return t('dsh.warning.DSH_CONFIG_COMPACTION_RETRIES_REMOVED.title')
       case 'DSH_CONFIG_RENAMED_ENTRY':
         return t('dsh.warning.DSH_CONFIG_RENAMED_ENTRY.title')
       case 'DSH_CONFIG_REMOVED_ENTRY':
@@ -94,6 +108,20 @@ export function DshOverviewTab() {
         return t('dsh.warning.DSH_CONFIG_AGENT_LOOP_AGENTS.hint')
       case 'DSH_CONFIG_CUA_DEFAULT_ENABLED':
         return t('dsh.warning.DSH_CONFIG_CUA_DEFAULT_ENABLED.hint')
+      case 'DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT':
+        return t('dsh.warning.DSH_CONFIG_CUA_SYSTEM_INPUT_DEFAULT.hint')
+      case 'DSH_CONFIG_SESSION_TITLE_MODEL_MOVED':
+        return t('dsh.warning.DSH_CONFIG_SESSION_TITLE_MODEL_MOVED.hint')
+      case 'DSH_CONFIG_PTC_LEGACY_FIELDS':
+        return t('dsh.warning.DSH_CONFIG_PTC_LEGACY_FIELDS.hint')
+      case 'DSH_CONFIG_FORGE_WORKTREE_PREFIX':
+        return t('dsh.warning.DSH_CONFIG_FORGE_WORKTREE_PREFIX.hint')
+      case 'DSH_CONFIG_NEW_FILE_PREVIEW_REMOVED':
+        return t('dsh.warning.DSH_CONFIG_NEW_FILE_PREVIEW_REMOVED.hint')
+      case 'DSH_CONFIG_SESSION_QUERY_OPEN_AT':
+        return t('dsh.warning.DSH_CONFIG_SESSION_QUERY_OPEN_AT.hint')
+      case 'DSH_CONFIG_COMPACTION_RETRIES_REMOVED':
+        return t('dsh.warning.DSH_CONFIG_COMPACTION_RETRIES_REMOVED.hint')
       case 'DSH_CONFIG_RENAMED_ENTRY':
         return t('dsh.warning.DSH_CONFIG_RENAMED_ENTRY.hint')
       case 'DSH_CONFIG_REMOVED_ENTRY':
